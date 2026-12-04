@@ -42,6 +42,12 @@ static bool sta_connected;
 static bool ap_running;
 static bool wifi_ready;
 
+/* Set when an AP request timed out or a disable never answered: the RPU
+ * is then in an unknown state and the next bring-up must cold-boot it
+ * instead of trusting the interface. Without this, an AP_ENABLE sent to
+ * a wedged RPU never answers (no result event) and every retry fails. */
+static bool rpu_state_suspect;
+
 static struct net_mgmt_event_callback wifi_mgmt_cb;
 static K_SEM_DEFINE(wifi_ready_sem, 0, 1);
 static K_SEM_DEFINE(ap_enabled_sem, 0, 1);
@@ -248,7 +254,58 @@ static int wifi_set_reg_domain(struct net_if *iface)
 	return ret;
 }
 
+static int wifi_set_reg_domain(struct net_if *iface);
+static int wifi_enable_ap(struct net_if *iface);
+static int wifi_rpu_cold_boot(struct net_if *iface);
+
 #define WIFI_AP_ENABLE_RETRIES 2
+
+/* Cold-boot the RPU: interface down, a settle delay, then back up and
+ * wait for the ready callback. This is the only reliable way out of a
+ * wedged RPU — the driver's own RPU_RECOVERY mechanism is unavailable
+ * here (it depends on NRF_WIFI_LOW_POWER, which AP mode forces off),
+ * so an AP_ENABLE sent to a stuck RPU just never answers.
+ * Returns 0 when the interface is up and the RPU reported ready. */
+static int wifi_rpu_cold_boot(struct net_if *iface)
+{
+	int64_t t0 = k_uptime_get();
+	int ret;
+
+	LOG_WRN("RPU cold boot (state suspect)");
+
+	wifi_ready = false;
+	k_sem_reset(&wifi_ready_sem);
+
+	if (net_if_is_admin_up(iface)) {
+		ret = net_if_down(iface);
+		if (ret) {
+			LOG_WRN("RPU cold boot: net_if_down %d", ret);
+		}
+	}
+
+	/* Let the down propagate through the host stack and the RPU before
+	 * powering it back up (mirrors the driver's own recovery delay). */
+	k_sleep(K_MSEC(2000));
+
+	ret = net_if_up(iface);
+	if (ret) {
+		LOG_ERR("RPU cold boot: net_if_up %d", ret);
+		return ret;
+	}
+
+	if (!wifi_ready) {
+		ret = k_sem_take(&wifi_ready_sem, K_SECONDS(8));
+		if (ret) {
+			LOG_ERR("RPU cold boot: ready timeout");
+			net_if_down(iface);
+			return -ETIMEDOUT;
+		}
+	}
+
+	rpu_state_suspect = false;
+	LOG_WRN("RPU cold boot done in %d ms", (int)(k_uptime_get() - t0));
+	return 0;
+}
 
 static int wifi_enable_ap(struct net_if *iface)
 {
@@ -270,6 +327,7 @@ static int wifi_enable_ap(struct net_if *iface)
 
 	for (int attempt = 0; attempt <= WIFI_AP_ENABLE_RETRIES; attempt++) {
 		k_sem_reset(&ap_enabled_sem);
+		int64_t t0 = k_uptime_get();
 
 		ret = net_mgmt(NET_REQUEST_WIFI_AP_ENABLE, iface, &req, sizeof(req));
 		if (ret) {
@@ -298,7 +356,18 @@ static int wifi_enable_ap(struct net_if *iface)
 					attempt);
 				return 0;
 			}
-			LOG_WRN("AP enable timeout (attempt %d)", attempt);
+			LOG_WRN("AP enable timeout (attempt %d, %d ms)",
+				attempt, (int)(k_uptime_get() - t0));
+
+			/* No answer at all: the RPU is wedged (typically still
+			 * digesting a previous AP_DISABLE). Retrying the same
+			 * request against the same stuck RPU never succeeds —
+			 * cold-boot it before the next attempt. */
+			rpu_state_suspect = true;
+			if (attempt < WIFI_AP_ENABLE_RETRIES) {
+				wifi_rpu_cold_boot(iface);
+				wifi_set_reg_domain(iface);
+			}
 			continue;
 		}
 
@@ -309,7 +378,9 @@ static int wifi_enable_ap(struct net_if *iface)
 			continue;
 		}
 
-	return 0;
+		LOG_WRN("AP enabled (attempt %d, %d ms)",
+			attempt, (int)(k_uptime_get() - t0));
+		return 0;
 	}
 
 	/* Last chance: a success straggling in past the final grace window
@@ -362,27 +433,58 @@ static int wifi_on(void)
 		return -ENODEV;
 	}
 
-	/* Bring up interface if not already up */
-	if (!net_if_is_admin_up(iface))
+	int64_t t_start = k_uptime_get();
+
+	/* WiFi bring-up holds the radio for seconds. Relax the BLE link
+	 * parameters for the duration so coexistence doesn't supervise the
+	 * connection out (restored below, on both the success and the
+	 * failure path). */
+	ble_set_wifi_busy(true);
+
+	/* A previous request never answered: the RPU is in an unknown state.
+	 * Cold-boot it first — sending AP_ENABLE to a wedged RPU produces no
+	 * result event at all, which is exactly the failure this guards. */
+	if (rpu_state_suspect)
 	{
-		LOG_DBG("Interface is down, bringing up");
+		ret = wifi_rpu_cold_boot(iface);
+		if (ret)
+		{
+			LOG_ERR("wifi_on: RPU cold boot failed %d", ret);
+			ap_running = false;
+			ble_set_wifi_busy(false);
+			return ret;
+		}
+	}
+	/* Bring up interface if not already up */
+	else if (!net_if_is_admin_up(iface))
+	{
+		LOG_WRN("Interface is down, bringing up");
 		ret = net_if_up(iface);
 		if (ret)
 		{
 			LOG_ERR("net_if_up failed: %d", ret);
+			ble_set_wifi_busy(false);
 			return ret;
 		}
 
-		/* Wait for WiFi driver ready */
+		/* Wait for WiFi driver ready. RPU cold start (QSPI firmware
+		 * download, patching, calibration) regularly exceeds 3 s,
+		 * especially on a 5 GHz channel — the old 3 s budget made
+		 * first-time bring-up a coin flip. */
 		if (!wifi_ready) {
-			ret = k_sem_take(&wifi_ready_sem, K_SECONDS(3));
+			ret = k_sem_take(&wifi_ready_sem, K_SECONDS(8));
 			if (ret) {
 				LOG_ERR("WiFi ready timeout");
+				rpu_state_suspect = true;
 				net_if_down(iface);
+				ble_set_wifi_busy(false);
 				return -ETIMEDOUT;
 			}
 		}
 	}
+
+	LOG_WRN("wifi_on: iface ready in %d ms (rpu_suspect=%d)",
+		(int)(k_uptime_get() - t_start), rpu_state_suspect);
 
 	/* Set regulatory domain */
 	wifi_set_reg_domain(iface);
@@ -394,6 +496,7 @@ static int wifi_on(void)
 		LOG_WRN("wifi_on: AP failed, cleaning up");
 		net_if_down(iface);
 		ap_running = false;
+		ble_set_wifi_busy(false);
 		return ret;
 	}
 
@@ -437,6 +540,10 @@ static int wifi_on(void)
 	/* Start auto-off timeout */
 	schedule_wifi_timeout();
 
+	/* Bring-up is done and the radio is no longer monopolised: put the
+	 * BLE link back on its normal cadence. */
+	ble_set_wifi_busy(false);
+
 	LOG_DBG("AP up: %s ch=%d %s:%d",
 			ap_ssid, WIFI_AP_CHANNEL, CONFIG_NET_CONFIG_MY_IPV4_ADDR, WIFI_AP_UDP_PORT);
 
@@ -469,15 +576,24 @@ static int wifi_off(void)
 
 	/* Disable AP mode — wait for the result before powering down,
 	 * otherwise a fast re-enable (wifi_on) can race the still-pending
-	 * disable and fail. */
+	 * disable and fail. The old 3 s budget gave up while the RPU was
+	 * still processing the disable; the next AP_ENABLE then landed on a
+	 * busy RPU and never got a result event. */
 	k_sem_reset(&ap_disabled_sem);
 	net_mgmt(NET_REQUEST_WIFI_AP_DISABLE, iface, NULL, 0);
-	ret = k_sem_take(&ap_disabled_sem, K_SECONDS(3));
+	ret = k_sem_take(&ap_disabled_sem, K_SECONDS(8));
 	if (ret) {
-		LOG_WRN("WiFi AP disable timeout: %d", ret);
+		LOG_WRN("WiFi AP disable timeout: %d (RPU state unknown)", ret);
+		/* Never answered: mark the RPU so the next wifi_on cold-boots
+		 * it instead of trusting the interface state. */
+		rpu_state_suspect = true;
 	}
 	ap_running = false;
 	sta_connected = false;
+
+	/* Radio is free again: restore the BLE link's normal cadence in case
+	 * a failed bring-up left the relaxed params in place. */
+	ble_set_wifi_busy(false);
 
 	/* Reset WiFi ready state so next wifi_on() waits properly */
 	wifi_ready = false;
