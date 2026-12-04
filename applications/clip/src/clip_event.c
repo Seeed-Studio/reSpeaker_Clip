@@ -1071,10 +1071,17 @@ static enum clip_event_result execute_transition(enum clip_event event,
             /* A bring-up is queued or in flight. Either this OFF is the
              * worker's own failure-revert for an OLDER ON (the newer ON
              * supersedes it — executing it would tear down the newer
-             * bring-up), or a host OFF raced a bring-up. Drop it and keep
-             * WIFI_SYNC: non-OK result refuses the state commit. The ON's
-             * own outcome (or a retried OFF once it settles) resolves the
-             * state. */
+             * bring-up), or a host OFF raced a bring-up. Drop the teardown
+             * but STILL COMMIT the state when nothing is actually running:
+             * returning BUSY here refused the commit and wedged the machine
+             * in WIFI_SYNC (where recording is refused) whenever a failed
+             * bring-up's revert raced a newer ON. The newer ON re-commits
+             * WIFI_SYNC itself if it succeeds, and its own revert lands
+             * afterwards if it fails. */
+            if (!wifi_ap_is_running()) {
+                LOG_INF("wifi off: bring-up pending, AP down — commit IDLE");
+                return CLIP_EVENT_OK;
+            }
             LOG_INF("wifi off dropped, bring-up pending");
             return CLIP_EVENT_BUSY;
         }
