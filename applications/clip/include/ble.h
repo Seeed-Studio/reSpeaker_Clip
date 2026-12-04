@@ -208,6 +208,10 @@ void ble_activity_refresh(void);
  */
 void ble_request_rtc_conn_params(bool rtc);
 
+/* Relax / restore BLE connection parameters around a WiFi bring-up so the
+ * radio-hungry RPU start doesn't supervise the link out. */
+void ble_set_wifi_busy(bool busy);
+
 /**
  * @brief Get the currently negotiated connection interval
  *

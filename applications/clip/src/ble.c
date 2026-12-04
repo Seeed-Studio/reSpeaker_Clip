@@ -195,25 +195,29 @@ static void transfer_cancel_work_handler(struct k_work *work)
 }
 
 /* Coexistence-friendly defaults: moderate interval + long supervision
- * timeout (8s) so a WiFi-AP cold start (~8s) doesn't supervise the BLE
- * link out. Was interval=6/timeout=500 -> disconnects on WiFi-on. */
+ * timeout so a WiFi-AP cold start doesn't supervise the BLE link out.
+ * History: interval=6/timeout=500 (5 s) disconnected on WiFi-on; 8 s
+ * survived a normal AP start but not the RPU cold-boot path now used to
+ * recover a wedged RPU (down + 2 s settle + up + ready wait can exceed
+ * 10 s of effectively unavailable airtime). 16 s covers that with margin
+ * while still dropping a genuinely dead link in reasonable time. */
 static const struct bt_le_conn_param conn_params_default = {
     .interval_min = 15,   /* 18.75 ms */
     .interval_max = 30,   /* 37.5 ms */
     .latency = 0,
-    .timeout = 800,       /* 8 s */
+    .timeout = 1600,      /* 16 s */
 };
 
 /* Tight params for the duration of an RTC stream: 20 ms Opus frames need a
- * sub-20 ms connection cadence. Same 8 s supervision timeout keeps the WiFi
- * coexistence margin. */
+ * sub-20 ms connection cadence. Same generous supervision timeout keeps the
+ * WiFi coexistence margin. */
 static uint16_t conn_interval_units;
 
 static const struct bt_le_conn_param conn_params_rtc = {
     .interval_min = 6,    /* 7.5 ms */
     .interval_max = 12,   /* 15 ms */
     .latency = 0,
-    .timeout = 800,       /* 8 s */
+    .timeout = 1600,      /* 16 s */
 };
 
 /* True while tight RTC connection parameters are in effect. Prevents the
@@ -242,6 +246,37 @@ uint16_t ble_get_conn_interval(void)
     return conn_interval_units;
 }
 
+/* Relaxed params while the nRF70 RPU is being brought up / cold-booted:
+ * the WiFi bring-up holds the radio for seconds at a time, so BLE should
+ * demand as little airtime as possible. The long interval also means
+ * fewer anchor points that could be missed while the coexistence arbiter
+ * favours WiFi. Restored to the default set once bring-up finishes. */
+static const struct bt_le_conn_param conn_params_wifi_busy = {
+    .interval_min = 60,   /* 75 ms */
+    .interval_max = 90,   /* 112.5 ms */
+    .latency = 0,
+    .timeout = 1600,      /* 16 s */
+};
+
+void ble_set_wifi_busy(bool busy)
+{
+    if (!ble_ctx.conn) {
+        return;
+    }
+
+    /* RTC streaming keeps its tight cadence: its audio would starve at
+     * 75 ms intervals. The generous supervision timeout is its shield. */
+    if (rtc_params_active) {
+        return;
+    }
+
+    int err = bt_conn_le_param_update(ble_ctx.conn,
+                    busy ? &conn_params_wifi_busy : &conn_params_default);
+    if (err && err != -EALREADY) {
+        LOG_DBG("wifi-busy param update (%d) failed: %d", busy, err);
+    }
+}
+
 void ble_request_rtc_conn_params(bool rtc)
 {
     if (!ble_ctx.conn) {
@@ -260,11 +295,12 @@ void ble_request_rtc_conn_params(bool rtc)
 /* Reject connection parameters that are too aggressive */
 static bool le_param_req(struct bt_conn *conn, struct bt_le_conn_param *param)
 {
-    /* Require a coexistence-friendly minimum so WiFi AP bring-up (~5-8s,
-     * monopolizes the radio) can't supervise the link out. */
-    if (param->timeout < 800) {
+    /* Require a coexistence-friendly minimum so WiFi AP bring-up (and the
+     * RPU cold-boot recovery path, which can hold the radio for 10 s+)
+     * can't supervise the link out. */
+    if (param->timeout < 1600) {
         LOG_WRN("Clamping conn params: timeout %u", param->timeout);
-        param->timeout = 800;
+        param->timeout = 1600;
         param->interval_min = 30;
         param->interval_max = 50;
         param->latency = 0;
