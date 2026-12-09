@@ -5,7 +5,7 @@
 ```sh
 cd sdk
 python -m pip install -e '.[dev,ble]'   # development + BLE transport
-pytest                                   # 21 tests, no hardware needed
+pytest                                   # no hardware needed
 ```
 
 The Wi-Fi/UDP transport needs only the Python standard library. `bleak`
@@ -53,8 +53,8 @@ Large sessions download much faster over Wi-Fi — see
 
 ## Wi-Fi / UDP only
 
-If the AP is already running (`ClipAP_XXXX`, default password
-`12345678`, device at `192.168.4.1:8089`):
+If the AP is already running (`ClipAP_XXXX`; the per-device password comes
+from `AT+WIFI?`; device at `192.168.4.1:8089`):
 
 ```python
 from clip import ClipClient, UdpTransport

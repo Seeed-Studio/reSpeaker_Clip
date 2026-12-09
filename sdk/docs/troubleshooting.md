@@ -22,8 +22,8 @@ makes this a `async with` re-entry). This is by design, not a bug.
 ## UDP: no responses
 
 - The AP must be running and the host joined to `ClipAP_XXXX`
-  (default password `12345678`, unless it was re-randomized at
-  pairing — read it over BLE with `AT+WIFI?`).
+  (the password is generated per device at first boot — read it over BLE
+  with `AT+WIFI?`).
 - The AP **auto-turns off** after idle time with no station; bring it
   back with `AT+WIFI=on` (BLE) before using `UdpTransport`.
 - Device IP is `192.168.4.1:8089` — if the host picked a different

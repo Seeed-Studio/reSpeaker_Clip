@@ -5,7 +5,7 @@
 | Property | Value |
 |----------|-------|
 | SSID | `ClipAP_XXXX` (4 hex of the chip id) |
-| Password | `12345678` by default — **re-randomized on first pairing/bond change**; read the current one from `AT+WIFI?` |
+| Password | **Per device** — a random 8-character string generated at first boot; read it from `AT+WIFI?` (there is no universal default) |
 | Device IP | `192.168.4.1` (DHCP server for clients) |
 | UDP service | port `8089` — AT commands and the binary transfer frames multiplexed on one socket |
 
