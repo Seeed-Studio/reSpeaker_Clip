@@ -23,6 +23,12 @@ Native USB-DFU (`dfu-util`) is **not** used — see
 
 ## What happens during an update
 
+<figure>
+  <img src="../assets/diagrams/update-paths.svg" alt="Four ways in: phone app, nRF Connect, USB serial recovery, programmer; the first three upload into the secondary slot, then MCUboot copies the image over the primary slot">
+  <figcaption>The everyday paths upload into the secondary slot; a programmer writes the full image.</figcaption>
+</figure>
+
+
 The new image is uploaded into the device's **secondary slot** while the
 current firmware keeps running. Nothing active is touched until the whole
 image has arrived and its signature has been verified. On the next reboot

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 310" width="100%" role="img" aria-labelledby="user-workflow-t user-workflow-d">
+<title id="user-workflow-t">From speech to structured notes</title>
+<desc id="user-workflow-d">Five steps: record on the Clip, sync to a phone or computer, transcribe with a speech-to-text service, summarize with a language model, keep and export.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="user-workflow-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="310" class="card" rx="14"/>
+<rect x="18.0" y="98.0" width="164.0" height="96.0" rx="10" class="hi"/>
+<text x="100.0" y="140.8" font-size="17" text-anchor="middle" font-weight="600" class="t">Record</text>
+<text x="100.0" y="162.2" font-size="12.5" text-anchor="middle" class="t2">on the Clip</text>
+<text x="100.0" y="220.0" font-size="12.5" text-anchor="middle" class="t2">Action Button</text>
+<text x="30.0" y="88.0" font-size="13" text-anchor="start" font-weight="600" class="tb">1</text>
+<rect x="208.0" y="98.0" width="164.0" height="96.0" rx="10" class="hi"/>
+<text x="290.0" y="140.8" font-size="17" text-anchor="middle" font-weight="600" class="t">Sync</text>
+<text x="290.0" y="162.2" font-size="12.5" text-anchor="middle" class="t2">phone or computer</text>
+<text x="290.0" y="220.0" font-size="12.5" text-anchor="middle" class="t2">Bluetooth · Wi-Fi · USB</text>
+<text x="220.0" y="88.0" font-size="13" text-anchor="start" font-weight="600" class="tb">2</text>
+<path d="M185.0 146.0 L205.0 146.0" fill="none" class="lnb" marker-end="url(#user-workflow-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="398.0" y="98.0" width="164.0" height="96.0" rx="10" class="box"/>
+<text x="480.0" y="140.8" font-size="17" text-anchor="middle" font-weight="600" class="t">Transcribe</text>
+<text x="480.0" y="162.2" font-size="12.5" text-anchor="middle" class="t2">speech-to-text</text>
+<text x="480.0" y="220.0" font-size="12.5" text-anchor="middle" class="t2">cloud or your own server</text>
+<text x="410.0" y="88.0" font-size="13" text-anchor="start" font-weight="600" class="tb">3</text>
+<path d="M375.0 146.0 L395.0 146.0" fill="none" class="lnb" marker-end="url(#user-workflow-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="588.0" y="98.0" width="164.0" height="96.0" rx="10" class="box"/>
+<text x="670.0" y="140.8" font-size="17" text-anchor="middle" font-weight="600" class="t">Summarize</text>
+<text x="670.0" y="162.2" font-size="12.5" text-anchor="middle" class="t2">language model</text>
+<text x="670.0" y="220.0" font-size="12.5" text-anchor="middle" class="t2">with a template</text>
+<text x="600.0" y="88.0" font-size="13" text-anchor="start" font-weight="600" class="tb">4</text>
+<path d="M565.0 146.0 L585.0 146.0" fill="none" class="lnb" marker-end="url(#user-workflow-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="778.0" y="98.0" width="164.0" height="96.0" rx="10" class="box"/>
+<text x="860.0" y="140.8" font-size="17" text-anchor="middle" font-weight="600" class="t">Keep</text>
+<text x="860.0" y="162.2" font-size="12.5" text-anchor="middle" class="t2">on the phone</text>
+<text x="860.0" y="220.0" font-size="12.5" text-anchor="middle" class="t2">play · trim · export</text>
+<text x="790.0" y="88.0" font-size="13" text-anchor="start" font-weight="600" class="tb">5</text>
+<path d="M755.0 146.0 L775.0 146.0" fill="none" class="lnb" marker-end="url(#user-workflow-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">On the device</text>
+<text x="209.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">In the app, in an SDK or in your own code</text>
+<path d="M195.0 56 V90" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24.0" y="290.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">The Clip only records. Transcription and summaries run wherever you choose.</text>
+</svg>

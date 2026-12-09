@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="100%" role="img" aria-labelledby="sync-paths-t sync-paths-d">
+<title id="sync-paths-t">How the app syncs a recording</title>
+<desc id="sync-paths-d">Sequence between the SenseCraft Voice app and the Clip: the app reads the Wi-Fi credentials over Bluetooth and switches the access point on, joins it, pulls the files over UDP, then returns to Bluetooth and deletes the verified copy on the device.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="sync-paths-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="sync-paths-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="470" class="card" rx="14"/>
+<rect x="140.0" y="24.0" width="220.0" height="60.0" rx="10" class="hi"/>
+<text x="250.0" y="48.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Phone app</text>
+<text x="250.0" y="69.8" font-size="12.5" text-anchor="middle" class="t2">SenseCraft Voice</text>
+<rect x="600.0" y="24.0" width="220.0" height="60.0" rx="10" class="hi"/>
+<text x="710.0" y="60.3" font-size="16" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<rect x="22.0" y="100.0" width="916.0" height="110.0" rx="8" class="soft"/>
+<text x="36.0" y="122.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Bluetooth</text>
+<text x="924.0" y="122.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">read the network, switch it on</text>
+<rect x="22.0" y="222.0" width="916.0" height="124.0" rx="8" class="soft"/>
+<text x="36.0" y="244.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Wi-Fi</text>
+<text x="924.0" y="244.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">the Clip is the access point; UDP port 8089</text>
+<rect x="22.0" y="358.0" width="916.0" height="84.0" rx="8" class="soft"/>
+<text x="36.0" y="380.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Bluetooth again</text>
+<text x="924.0" y="380.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">after merging the files</text>
+<path d="M250 87 V420" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M710 87 V420" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M264.0 136.0 L696.0 136.0" fill="none" class="lnb" marker-end="url(#sync-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="394.8" y="110.2" width="170.5" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="122.0" font-size="12.5" text-anchor="middle" class="t">AT+WIFI?  ·  AT+WIFI=on</text>
+<path d="M724.0 166.0 L236.0 166.0" fill="none" class="lnb" marker-end="url(#sync-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="366.8" y="140.2" width="226.5" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="152.0" font-size="12.5" text-anchor="middle" class="t">SSID, password, 192.168.4.1:8089</text>
+<rect x="268.0" y="184.2" width="186.8" height="16.5" rx="4" class="card"/>
+<text x="272.0" y="196.0" font-size="12.5" text-anchor="start" class="t2">stop BLE, join ClipAP_XXXX</text>
+<path d="M264.0 258.0 L696.0 258.0" fill="none" class="ln" marker-end="url(#sync-paths-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="390.8" y="232.2" width="178.4" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="244.0" font-size="12.5" text-anchor="middle" class="t">AT+DOWNLOAD=&lt;session&gt;</text>
+<path d="M724.0 288.0 L236.0 288.0" fill="none" class="ln" marker-end="url(#sync-paths-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="361.2" y="262.2" width="237.5" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="274.0" font-size="12.5" text-anchor="middle" class="t">FILE_START · DATA … · FILE_END</text>
+<path d="M264.0 318.0 L696.0 318.0" fill="none" class="ln" marker-end="url(#sync-paths-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="388.6" y="292.2" width="182.9" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="304.0" font-size="12.5" text-anchor="middle" class="t">FILE_ACK — CRC32 verified</text>
+<path d="M264.0 394.0 L696.0 394.0" fill="none" class="lnb" marker-end="url(#sync-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="401.1" y="368.2" width="157.9" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="380.0" font-size="12.5" text-anchor="middle" class="t">AT+DELETE=&lt;session&gt;</text>
+<rect x="317.2" y="400.2" width="325.6" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="412.0" font-size="12.5" text-anchor="middle" class="t2">the device copy is removed once the phone holds it</text>
+<text x="480.0" y="458.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">Small recordings take the Bluetooth path throughout — same commands, no Wi-Fi.</text>
+</svg>

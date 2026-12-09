@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="100%" role="img" aria-labelledby="mobile-app-architecture-t mobile-app-architecture-d">
+<title id="mobile-app-architecture-t">SenseCraft Voice app architecture</title>
+<desc id="mobile-app-architecture-d">The Flutter app — pages, controllers and services — stands on the SenseCraft Voice SDK, which owns the device link: BLE and the AT transport, recording sessions, Wi-Fi fast sync and OTA. The app talks to a backend over HTTPS for the account and for the speech-to-text and language-model providers.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="mobile-app-architecture-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="mobile-app-architecture-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker><marker id="mobile-app-architecture-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker><marker id="mobile-app-architecture-mkm-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="460" class="card" rx="14"/>
+<rect x="22.0" y="40.0" width="520.0" height="110.0" rx="10" class="hi"/>
+<text x="282.0" y="74.3" font-size="17" text-anchor="middle" font-weight="600" class="t">SenseCraft Voice app — Flutter</text>
+<text x="282.0" y="95.8" font-size="12.5" text-anchor="middle" class="t2">pages: FILES · AI CONFIG · device</text>
+<text x="282.0" y="111.2" font-size="12.5" text-anchor="middle" class="t2">controllers and services:</text>
+<text x="282.0" y="126.8" font-size="12.5" text-anchor="middle" class="t2">recordings, transfers, AI configuration, OTA</text>
+<rect x="22.0" y="200.0" width="520.0" height="110.0" rx="10" class="box"/>
+<text x="282.0" y="234.3" font-size="17" text-anchor="middle" font-weight="600" class="t">SenseCraft Voice SDK</text>
+<text x="282.0" y="255.8" font-size="12.5" text-anchor="middle" class="t2">SenseCraftVoiceClient · AtTransport · RecordingSession</text>
+<text x="282.0" y="271.2" font-size="12.5" text-anchor="middle" class="t2">WifiFastSyncSession · OtaSession</text>
+<text x="282.0" y="286.8" font-size="12.5" text-anchor="middle" class="t2">Flutter · Android · iOS — device logic only</text>
+<path d="M282.0 153.0 L282.0 197.0" fill="none" class="lnb" marker-end="url(#mobile-app-architecture-mkb-e)" marker-start="url(#mobile-app-architecture-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="350.0" width="520.0" height="84.0" rx="10" class="hi"/>
+<text x="282.0" y="386.9" font-size="17" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<text x="282.0" y="408.2" font-size="12.5" text-anchor="middle" class="t2">BLE GATT · Wi-Fi UDP · mcumgr SMP over BLE</text>
+<path d="M282.0 313.0 L282.0 347.0" fill="none" class="lnb" marker-end="url(#mobile-app-architecture-mkb-e)" marker-start="url(#mobile-app-architecture-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="640.0" y="110.0" width="298.0" height="170.0" rx="10" class="soft"/>
+<text x="789.0" y="166.3" font-size="16" text-anchor="middle" font-weight="600" class="t">Backend — HTTPS</text>
+<text x="789.0" y="187.5" font-size="12.5" text-anchor="middle" class="t2">account and sign-in</text>
+<text x="789.0" y="203.0" font-size="12.5" text-anchor="middle" class="t2">speech-to-text and</text>
+<text x="789.0" y="218.5" font-size="12.5" text-anchor="middle" class="t2">language-model providers</text>
+<text x="789.0" y="234.0" font-size="12.5" text-anchor="middle" class="t2">keys stored per account</text>
+<path d="M545.0 95.0 L637.0 150.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#mobile-app-architecture-mkm-e)" marker-start="url(#mobile-app-architecture-mkm-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="592.0" y="116.0" font-size="12" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">REST</text>
+<text x="22.0" y="452.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">The SDK is UI- and backend-agnostic: accounts, databases and AI providers stay in the app.</text>
+</svg>

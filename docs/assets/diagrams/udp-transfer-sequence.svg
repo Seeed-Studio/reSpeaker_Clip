@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="100%" role="img" aria-labelledby="udp-transfer-sequence-t udp-transfer-sequence-d">
+<title id="udp-transfer-sequence-t">UDP file transfer</title>
+<desc id="udp-transfer-sequence-d">Sequence between a client and the Clip over Wi-Fi: plain-text AT+DOWNLOAD, AT_RESP, then per file FILE_START, DATA frames with a per-frame CRC32, FILE_END, FILE_ACK — with a bitmap of missing frames on a mismatch — and TRANSFER_DONE.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="udp-transfer-sequence-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="udp-transfer-sequence-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="udp-transfer-sequence-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="540" class="card" rx="14"/>
+<rect x="205.0" y="22.0" width="230.0" height="60.0" rx="10" class="hi"/>
+<text x="320.0" y="46.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Client</text>
+<text x="320.0" y="67.8" font-size="12.5" text-anchor="middle" class="t2">phone, computer or server</text>
+<path d="M320.0 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="525.0" y="22.0" width="230.0" height="60.0" rx="10" class="hi"/>
+<text x="640.0" y="46.5" font-size="16" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<text x="640.0" y="67.8" font-size="12.5" text-anchor="middle" class="t2">UDP port 8089</text>
+<path d="M640.0 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M332.0 120.0 L628.0 120.0" fill="none" class="lnb" marker-end="url(#udp-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="353.8" y="94.2" width="252.4" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="106.0" font-size="12.5" text-anchor="middle" class="t">AT+DOWNLOAD=&lt;session&gt;  (plain text)</text>
+<path d="M628.0 146.0 L332.0 146.0" fill="none" class="lnb" marker-end="url(#udp-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="395.6" y="120.2" width="168.8" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="132.0" font-size="12.5" text-anchor="middle" class="t">AT_RESP — {&quot;ok&quot;:true,…}</text>
+<rect x="22.0" y="170.0" width="916.0" height="258.0" rx="8" class="soft"/>
+<text x="36.0" y="192.0" font-size="13" text-anchor="start" font-weight="600" class="tb">for every file of the session</text>
+<text x="924.0" y="192.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">fire-and-forget DATA, one ACK per file</text>
+<path d="M628.0 200.0 L332.0 200.0" fill="none" class="ln" marker-end="url(#udp-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="380.9" y="174.2" width="198.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="186.0" font-size="12.5" text-anchor="middle" class="t">FILE_START — name and size</text>
+<path d="M628.0 228.0 L332.0 228.0" fill="none" class="ln" marker-end="url(#udp-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="309.3" y="202.2" width="341.4" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="214.0" font-size="12.5" text-anchor="middle" class="t">DATA seq 0 … n — up to 1024 bytes, per-frame CRC32</text>
+<path d="M628.0 256.0 L332.0 256.0" fill="none" class="ln" marker-end="url(#udp-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="361.4" y="230.2" width="237.1" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="242.0" font-size="12.5" text-anchor="middle" class="t">FILE_END — CRC32 of the whole file</text>
+<path d="M332.0 284.0 L628.0 284.0" fill="none" class="lnb" marker-end="url(#udp-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="392.9" y="258.2" width="174.3" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="270.0" font-size="12.5" text-anchor="middle" class="t">FILE_ACK 0x00 — CRC OK</text>
+<path d="M332.0 318.0 L628.0 318.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#udp-transfer-sequence-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="327.9" y="292.2" width="304.1" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="304.0" font-size="12.5" text-anchor="middle" class="t">FILE_ACK 0x01 + bitmap of the missing frames</text>
+<path d="M628.0 346.0 L332.0 346.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#udp-transfer-sequence-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="310.7" y="320.2" width="338.6" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="332.0" font-size="12.5" text-anchor="middle" class="t">only the missing DATA frames, then FILE_END again</text>
+<path d="M332.0 386.0 L628.0 386.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#udp-transfer-sequence-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="290.7" y="360.2" width="378.6" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="372.0" font-size="12.5" text-anchor="middle" class="t">HEARTBEAT every few seconds keeps the connection open</text>
+<path d="M628.0 460.0 L332.0 460.0" fill="none" class="lnb" marker-end="url(#udp-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="316.9" y="434.2" width="326.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="446.0" font-size="12.5" text-anchor="middle" class="t">TRANSFER_DONE — session id and number of files</text>
+<text x="480.0" y="512.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">Dashed: only when frames were lost.  Without activity for 30 s the device drops the connection.</text>
+</svg>

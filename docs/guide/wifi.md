@@ -6,6 +6,12 @@ The Clip has two Wi-Fi modes.
 
 ## The two modes
 
+<figure>
+  <img src="../assets/diagrams/wifi-modes.svg" alt="Two panels: access-point mode, where a phone joins the Clip’s own network; router mode, where the Clip and the clients share a router">
+  <figcaption>In access-point mode the Clip is the network; in router mode it is one of its clients.</figcaption>
+</figure>
+
+
 | | Access-point mode (default) | Router mode |
 |---|---|---|
 | What it is | The Clip is its own access point | The Clip joins your router, like a phone or a laptop |

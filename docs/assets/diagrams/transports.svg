@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="100%" role="img" aria-labelledby="transports-t transports-d">
+<title id="transports-t">One AT command set over three transports</title>
+<desc id="transports-d">Three clients — a phone over BLE GATT, a computer over Wi-Fi UDP, a serial terminal over USB CDC — all feed one AT server, whose handlers post to the event system; the JSON answer returns on the transport the command came from.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="transports-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="transports-mk-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mk"/></marker><marker id="transports-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="transports-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="520" class="card" rx="14"/>
+<rect x="22.0" y="40.0" width="170.0" height="112.0" rx="10" class="box"/>
+<text x="107.0" y="82.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Phone</text>
+<text x="107.0" y="104.0" font-size="12.5" text-anchor="middle" class="t2">SenseCraft Voice app</text>
+<text x="107.0" y="119.5" font-size="12.5" text-anchor="middle" class="t2">mobile SDKs</text>
+<rect x="236.0" y="40.0" width="190.0" height="112.0" rx="10" class="hi"/>
+<text x="331.0" y="67.3" font-size="16" text-anchor="middle" font-weight="600" class="t">BLE GATT</text>
+<text x="331.0" y="88.5" font-size="12.5" text-anchor="middle" class="t2">service 6E400001</text>
+<text x="331.0" y="104.0" font-size="12.5" text-anchor="middle" class="t2">CMD: AT lines written</text>
+<text x="331.0" y="119.5" font-size="12.5" text-anchor="middle" class="t2">RESP: JSON notified</text>
+<text x="331.0" y="135.0" font-size="12.5" text-anchor="middle" class="t2">FILE_DATA: file frames</text>
+<path d="M195.0 96.0 L233.0 96.0" fill="none" class="lnb" marker-end="url(#transports-mkb-e)" marker-start="url(#transports-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="196.0" width="170.0" height="112.0" rx="10" class="box"/>
+<text x="107.0" y="238.7" font-size="15.5" text-anchor="middle" font-weight="600" class="t">Computer / server</text>
+<text x="107.0" y="259.8" font-size="12.5" text-anchor="middle" class="t2">Python SDK · CLI</text>
+<text x="107.0" y="275.2" font-size="12.5" text-anchor="middle" class="t2">sync server</text>
+<rect x="236.0" y="196.0" width="190.0" height="112.0" rx="10" class="hi"/>
+<text x="331.0" y="231.1" font-size="16" text-anchor="middle" font-weight="600" class="t">Wi-Fi UDP</text>
+<text x="331.0" y="252.2" font-size="12.5" text-anchor="middle" class="t2">port 8089</text>
+<text x="331.0" y="267.8" font-size="12.5" text-anchor="middle" class="t2">plain-text AT lines</text>
+<text x="331.0" y="283.2" font-size="12.5" text-anchor="middle" class="t2">binary file frames</text>
+<path d="M195.0 252.0 L233.0 252.0" fill="none" class="lnb" marker-end="url(#transports-mkb-e)" marker-start="url(#transports-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="352.0" width="170.0" height="112.0" rx="10" class="box"/>
+<text x="107.0" y="402.6" font-size="16" text-anchor="middle" font-weight="600" class="t">Serial terminal</text>
+<text x="107.0" y="423.8" font-size="12.5" text-anchor="middle" class="t2">any terminal program</text>
+<rect x="236.0" y="352.0" width="190.0" height="112.0" rx="10" class="hi"/>
+<text x="331.0" y="394.8" font-size="16" text-anchor="middle" font-weight="600" class="t">USB CDC</text>
+<text x="331.0" y="416.0" font-size="12.5" text-anchor="middle" class="t2">line-based AT commands</text>
+<text x="331.0" y="431.5" font-size="12.5" text-anchor="middle" class="t2">virtual serial port</text>
+<path d="M195.0 408.0 L233.0 408.0" fill="none" class="lnb" marker-end="url(#transports-mkb-e)" marker-start="url(#transports-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="510.0" y="150.0" width="180.0" height="150.0" rx="10" class="box"/>
+<text x="600.0" y="204.3" font-size="17" text-anchor="middle" font-weight="600" class="t">AT server</text>
+<text x="600.0" y="225.8" font-size="12.5" text-anchor="middle" class="t2">one queue</text>
+<text x="600.0" y="241.2" font-size="12.5" text-anchor="middle" class="t2">parse · dispatch</text>
+<text x="600.0" y="256.8" font-size="12.5" text-anchor="middle" class="t2">one JSON contract</text>
+<path d="M429.0 96.0 L466.0 96.0 L466.0 225.0 L507.0 225.0" fill="none" class="ln" marker-end="url(#transports-mk-e)" marker-start="url(#transports-mk-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M429.0 252.0 L466.0 252.0 L466.0 225.0 L507.0 225.0" fill="none" class="ln" marker-end="url(#transports-mk-e)" marker-start="url(#transports-mk-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M429.0 408.0 L466.0 408.0 L466.0 225.0 L507.0 225.0" fill="none" class="ln" marker-end="url(#transports-mk-e)" marker-start="url(#transports-mk-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="726.0" y="150.0" width="212.0" height="150.0" rx="10" class="box"/>
+<text x="832.0" y="204.3" font-size="17" text-anchor="middle" font-weight="600" class="t">Command handlers</text>
+<text x="832.0" y="225.8" font-size="12.5" text-anchor="middle" class="t2">recording · sessions</text>
+<text x="832.0" y="241.2" font-size="12.5" text-anchor="middle" class="t2">configuration · Wi-Fi</text>
+<text x="832.0" y="256.8" font-size="12.5" text-anchor="middle" class="t2">events to the state machine</text>
+<path d="M693.0 225.0 L723.0 225.0" fill="none" class="lnb" marker-end="url(#transports-mkb-e)" marker-start="url(#transports-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="688.8" y="201.2" width="38.4" height="16.5" rx="4" class="card"/>
+<text x="708.0" y="213.0" font-size="12.5" text-anchor="middle" class="t">calls</text>
+<text x="22.0" y="492.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Every arrow works both ways: the JSON answer returns on the transport the command came from.</text>
+<text x="22.0" y="510.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">USB is a command channel only: file downloads go over BLE or UDP.</text>
+</svg>

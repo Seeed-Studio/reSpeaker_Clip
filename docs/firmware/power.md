@@ -71,6 +71,12 @@ to `/SD:/LOG` at INF level.
 
 ## Regulator map
 
+<figure>
+  <img src="../assets/diagrams/power-tree.svg" alt="Battery and USB-C feed the nPM1300, which provides BUCK1 for the motor, BUCK2 as main 3.3 V rail, LDO1 at 1.8 V for the microphones and LDO2 for the SD card">
+  <figcaption>The regulators of the nPM1300 and what each one powers.</figcaption>
+</figure>
+
+
 PMIC (NPM1300, I2C1 @ 0x6b) regulators:
 
 | Rail | Consumer | Notes |

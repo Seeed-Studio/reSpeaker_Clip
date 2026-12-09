@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="100%" role="img" aria-labelledby="firmware-layers-t firmware-layers-d">
+<title id="firmware-layers-t">Firmware layers</title>
+<desc id="firmware-layers-d">Five layers, each depending only on the one below: application and events, services (transports, transfer, AT server, configuration), processing (audio, Opus, storage), drivers, and the Zephyr kernel with NCS.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs></defs>
+<rect x="0" y="0" width="960" height="530" class="card" rx="14"/>
+<rect x="22.0" y="30.0" width="916.0" height="82.0" rx="12" class="hi"/>
+<text x="40.0" y="66.0" font-size="17" text-anchor="start" font-weight="600" class="t">Application</text>
+<text x="40.0" y="88.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">events and side effects</text>
+<rect x="250.0" y="56.0" width="129.9" height="30.0" rx="15.0" class="card"/>
+<text x="314.9" y="75.7" font-size="13.5" text-anchor="middle" class="t">event dispatcher</text>
+<rect x="387.9" y="56.0" width="60.8" height="30.0" rx="15.0" class="card"/>
+<text x="418.3" y="75.7" font-size="13.5" text-anchor="middle" class="t">button</text>
+<rect x="456.7" y="56.0" width="68.7" height="30.0" rx="15.0" class="card"/>
+<text x="491.0" y="75.7" font-size="13.5" text-anchor="middle" class="t">display</text>
+<rect x="533.4" y="56.0" width="68.7" height="30.0" rx="15.0" class="card"/>
+<text x="567.8" y="75.7" font-size="13.5" text-anchor="middle" class="t">haptics</text>
+<rect x="610.1" y="56.0" width="52.8" height="30.0" rx="15.0" class="card"/>
+<text x="636.5" y="75.7" font-size="13.5" text-anchor="middle" class="t">main</text>
+<rect x="22.0" y="124.0" width="916.0" height="82.0" rx="12" class="box"/>
+<text x="40.0" y="160.0" font-size="17" text-anchor="start" font-weight="600" class="t">Service</text>
+<text x="40.0" y="182.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">moving bytes and settings</text>
+<rect x="250.0" y="150.0" width="209.7" height="30.0" rx="15.0" class="card"/>
+<text x="354.8" y="169.7" font-size="13.5" text-anchor="middle" class="t">transport: BLE · UDP · USB</text>
+<rect x="467.7" y="150.0" width="95.5" height="30.0" rx="15.0" class="card"/>
+<text x="515.4" y="169.7" font-size="13.5" text-anchor="middle" class="t">file transfer</text>
+<rect x="571.1" y="150.0" width="84.7" height="30.0" rx="15.0" class="card"/>
+<text x="613.5" y="169.7" font-size="13.5" text-anchor="middle" class="t">AT server</text>
+<rect x="663.8" y="150.0" width="73.2" height="30.0" rx="15.0" class="card"/>
+<text x="700.4" y="169.7" font-size="13.5" text-anchor="middle" class="t">settings</text>
+<rect x="745.0" y="150.0" width="98.8" height="30.0" rx="15.0" class="card"/>
+<text x="794.4" y="169.7" font-size="13.5" text-anchor="middle" class="t">RTC stream</text>
+<rect x="22.0" y="218.0" width="916.0" height="82.0" rx="12" class="box"/>
+<text x="40.0" y="254.0" font-size="17" text-anchor="start" font-weight="600" class="t">Processing</text>
+<text x="40.0" y="276.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">audio and files</text>
+<rect x="250.0" y="244.0" width="105.0" height="30.0" rx="15.0" class="card"/>
+<text x="302.5" y="263.7" font-size="13.5" text-anchor="middle" class="t">PDM capture</text>
+<rect x="363.1" y="244.0" width="106.8" height="30.0" rx="15.0" class="card"/>
+<text x="416.5" y="263.7" font-size="13.5" text-anchor="middle" class="t">merge + DSP</text>
+<rect x="477.9" y="244.0" width="90.7" height="30.0" rx="15.0" class="card"/>
+<text x="523.2" y="263.7" font-size="13.5" text-anchor="middle" class="t">SpeexDSP</text>
+<rect x="576.6" y="244.0" width="110.3" height="30.0" rx="15.0" class="card"/>
+<text x="631.8" y="263.7" font-size="13.5" text-anchor="middle" class="t">Opus encoder</text>
+<rect x="694.9" y="244.0" width="124.5" height="30.0" rx="15.0" class="card"/>
+<text x="757.2" y="263.7" font-size="13.5" text-anchor="middle" class="t">sessions on SD</text>
+<rect x="22.0" y="312.0" width="916.0" height="82.0" rx="12" class="box"/>
+<text x="40.0" y="348.0" font-size="17" text-anchor="start" font-weight="600" class="t">Drivers</text>
+<text x="40.0" y="370.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">the board</text>
+<rect x="250.0" y="338.0" width="51.9" height="30.0" rx="15.0" class="card"/>
+<text x="275.9" y="357.7" font-size="13.5" text-anchor="middle" class="t">PDM</text>
+<rect x="309.9" y="338.0" width="58.9" height="30.0" rx="15.0" class="card"/>
+<text x="339.3" y="357.7" font-size="13.5" text-anchor="middle" class="t">OLED</text>
+<rect x="376.7" y="338.0" width="142.3" height="30.0" rx="15.0" class="card"/>
+<text x="447.9" y="357.7" font-size="13.5" text-anchor="middle" class="t">PMIC + fuel gauge</text>
+<rect x="527.0" y="338.0" width="81.2" height="30.0" rx="15.0" class="card"/>
+<text x="567.6" y="357.7" font-size="13.5" text-anchor="middle" class="t">SPI flash</text>
+<rect x="616.2" y="338.0" width="72.2" height="30.0" rx="15.0" class="card"/>
+<text x="652.3" y="357.7" font-size="13.5" text-anchor="middle" class="t">SD card</text>
+<rect x="696.4" y="338.0" width="81.4" height="30.0" rx="15.0" class="card"/>
+<text x="737.2" y="357.7" font-size="13.5" text-anchor="middle" class="t">nRF7002</text>
+<rect x="785.9" y="338.0" width="86.4" height="30.0" rx="15.0" class="card"/>
+<text x="829.1" y="357.7" font-size="13.5" text-anchor="middle" class="t">BLE (IPC)</text>
+<rect x="22.0" y="406.0" width="916.0" height="82.0" rx="12" class="soft"/>
+<text x="40.0" y="442.0" font-size="17" text-anchor="start" font-weight="600" class="t">Zephyr + NCS</text>
+<text x="40.0" y="464.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">kernel and boot</text>
+<rect x="250.0" y="432.0" width="134.3" height="30.0" rx="15.0" class="card"/>
+<text x="317.2" y="451.7" font-size="13.5" text-anchor="middle" class="t">threads · queues</text>
+<rect x="392.3" y="432.0" width="73.2" height="30.0" rx="15.0" class="card"/>
+<text x="428.9" y="451.7" font-size="13.5" text-anchor="middle" class="t">settings</text>
+<rect x="473.5" y="432.0" width="150.3" height="30.0" rx="15.0" class="card"/>
+<text x="548.7" y="451.7" font-size="13.5" text-anchor="middle" class="t">power management</text>
+<rect x="631.8" y="432.0" width="80.2" height="30.0" rx="15.0" class="card"/>
+<text x="671.9" y="451.7" font-size="13.5" text-anchor="middle" class="t">MCUboot</text>
+<text x="480.0" y="514.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">A button press or an AT command becomes an event; only the application layer changes the state and triggers side effects.</text>
+</svg>

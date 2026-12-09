@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="100%" role="img" aria-labelledby="wifi-modes-t wifi-modes-d">
+<title id="wifi-modes-t">Wi-Fi modes: access point and router</title>
+<desc id="wifi-modes-d">Left: in access-point mode a phone or computer joins the Clip&#x27;s own network ClipAP_XXXX and reaches it at 192.168.4.1:8089. Right: in router mode the Clip joins the user&#x27;s router and everything on that network reaches it at its leased address.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="wifi-modes-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="wifi-modes-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="430" class="card" rx="14"/>
+<rect x="14.0" y="14.0" width="460.0" height="360.0" rx="14" class="grp"/>
+<text x="34.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Access-point mode — the default</text>
+<rect x="36.0" y="150.0" width="170.0" height="84.0" rx="10" class="box"/>
+<text x="121.0" y="186.1" font-size="14.5" text-anchor="middle" font-weight="600" class="t">Phone or computer</text>
+<text x="121.0" y="207.0" font-size="12.5" text-anchor="middle" class="t2">joins the Clip&#x27;s network</text>
+<rect x="288.0" y="136.0" width="168.0" height="112.0" rx="10" class="hi"/>
+<text x="372.0" y="178.5" font-size="15" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<text x="372.0" y="199.5" font-size="12.5" text-anchor="middle" class="t2">ClipAP_XXXX</text>
+<text x="372.0" y="215.0" font-size="12.5" text-anchor="middle" class="t2">192.168.4.1 : 8089</text>
+<path d="M209.0 178.0 L285.0 178.0" fill="none" class="lnb" marker-end="url(#wifi-modes-mkb-e)" marker-start="url(#wifi-modes-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M209.0 206.0 L285.0 206.0" fill="none" class="lnb" stroke-dasharray="5 4" marker-end="url(#wifi-modes-mkb-e)" marker-start="url(#wifi-modes-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="224.9" y="152.2" width="44.1" height="16.5" rx="4" class="card"/>
+<text x="247.0" y="164.0" font-size="12.5" text-anchor="middle" class="t">Wi-Fi</text>
+<text x="372.0" y="276.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">password: generated per device</text>
+<rect x="36.0" y="300.0" width="127.2" height="26.0" rx="13.0" class="soft"/>
+<text x="99.6" y="317.4" font-size="12.5" text-anchor="middle" class="t">3-minute timeout</text>
+<rect x="171.2" y="300.0" width="80.8" height="26.0" rx="13.0" class="soft"/>
+<text x="211.6" y="317.4" font-size="12.5" text-anchor="middle" class="t">one client</text>
+<rect x="260.0" y="300.0" width="97.4" height="26.0" rx="13.0" class="soft"/>
+<text x="308.7" y="317.4" font-size="12.5" text-anchor="middle" class="t">15 % battery</text>
+<text x="36.0" y="358.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Used by the phone app&#x27;s Fast Sync and by tools that join the Clip.</text>
+<rect x="486.0" y="14.0" width="460.0" height="360.0" rx="14" class="grp"/>
+<text x="506.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Router mode — firmware 1.0.0 and later</text>
+<rect x="636.0" y="74.0" width="160.0" height="64.0" rx="10" class="box"/>
+<text x="716.0" y="100.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Router</text>
+<text x="716.0" y="121.2" font-size="12.5" text-anchor="middle" class="t2">your network</text>
+<rect x="508.0" y="220.0" width="170.0" height="96.0" rx="10" class="hi"/>
+<text x="593.0" y="254.5" font-size="15" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<text x="593.0" y="275.5" font-size="12.5" text-anchor="middle" class="t2">address from the router</text>
+<text x="593.0" y="291.0" font-size="12.5" text-anchor="middle" class="t2">port 8089</text>
+<rect x="760.0" y="220.0" width="170.0" height="96.0" rx="10" class="box"/>
+<text x="845.0" y="253.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Phone · computer</text>
+<text x="845.0" y="271.2" font-size="15" text-anchor="middle" font-weight="600" class="t">sync server</text>
+<text x="845.0" y="292.2" font-size="12.5" text-anchor="middle" class="t2">on the same network</text>
+<path d="M676.0 141.0 L612.0 217.0" fill="none" class="lnb" marker-end="url(#wifi-modes-mkb-e)" marker-start="url(#wifi-modes-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M756.0 141.0 L822.0 217.0" fill="none" class="lnb" marker-end="url(#wifi-modes-mkb-e)" marker-start="url(#wifi-modes-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="539.4" y="164.2" width="114.6" height="16.5" rx="4" class="card"/>
+<text x="650.0" y="176.0" font-size="12.5" text-anchor="end" class="t2">joins (AT+WSTA)</text>
+<rect x="508.0" y="336.0" width="84.9" height="26.0" rx="13.0" class="soft"/>
+<text x="550.4" y="353.4" font-size="12.5" text-anchor="middle" class="t">no timeout</text>
+<rect x="600.9" y="336.0" width="96.0" height="26.0" rx="13.0" class="soft"/>
+<text x="648.9" y="353.4" font-size="12.5" text-anchor="middle" class="t">prefer 5 GHz</text>
+<text x="508.0" y="372.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">For servers and your own clients: nothing has to leave its network.</text>
+<text x="480.0" y="412.0" font-size="13" text-anchor="middle" font-style="italic" class="t2">Same protocol and same port in both modes — only the address changes.</text>
+</svg>

@@ -64,6 +64,11 @@ to you:
   repository — the audio pipeline, the button behaviour, the display and the
   protocol are all yours to modify.
 
+<figure>
+  <img src="./assets/diagrams/user-workflow.svg" alt="Record on the Clip, sync to a phone or computer, transcribe, summarize, keep">
+  <figcaption>From speech to structured notes.</figcaption>
+</figure>
+
 ## Pick your path
 
 | I want to… | Start here |

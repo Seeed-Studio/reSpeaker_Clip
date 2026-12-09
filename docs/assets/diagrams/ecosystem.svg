@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="100%" role="img" aria-labelledby="ecosystem-t ecosystem-d">
+<title id="ecosystem-t">The reSpeaker Clip ecosystem</title>
+<desc id="ecosystem-d">The Clip in the centre, connected over Bluetooth and Wi-Fi to the SenseCraft Voice app and to computers running the Python SDK, over USB to its charging base, and through the app or your own code to speech-to-text and language-model services.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="ecosystem-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="ecosystem-mk-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mk"/></marker><marker id="ecosystem-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="ecosystem-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker><marker id="ecosystem-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker><marker id="ecosystem-mkm-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="560" class="card" rx="14"/>
+<rect x="365.0" y="238.0" width="230.0" height="110.0" rx="10" class="hi"/>
+<text x="480.0" y="280.7" font-size="19" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<text x="480.0" y="302.5" font-size="12.5" text-anchor="middle" class="t2">nRF5340 + nRF7002</text>
+<text x="480.0" y="318.0" font-size="12.5" text-anchor="middle" class="t2">records Opus on its own storage</text>
+<rect x="22.0" y="232.0" width="222.0" height="116.0" rx="10" class="box"/>
+<text x="133.0" y="277.1" font-size="17" text-anchor="middle" font-weight="600" class="t">Phone</text>
+<text x="133.0" y="298.5" font-size="12.5" text-anchor="middle" class="t2">SenseCraft Voice app</text>
+<text x="133.0" y="314.0" font-size="12.5" text-anchor="middle" class="t2">pair · sync · transcribe</text>
+<rect x="716.0" y="232.0" width="222.0" height="116.0" rx="10" class="box"/>
+<text x="827.0" y="277.1" font-size="17" text-anchor="middle" font-weight="600" class="t">Computer / server</text>
+<text x="827.0" y="298.5" font-size="12.5" text-anchor="middle" class="t2">Python SDK · CLI</text>
+<text x="827.0" y="314.0" font-size="12.5" text-anchor="middle" class="t2">sync server · your code</text>
+<path d="M247.0 258.0 L362.0 262.0" fill="none" class="lnb" marker-end="url(#ecosystem-mkb-e)" marker-start="url(#ecosystem-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M247.0 306.0 L362.0 310.0" fill="none" class="lnb" stroke-dasharray="5 4" marker-end="url(#ecosystem-mkb-e)" marker-start="url(#ecosystem-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="260.3" y="230.2" width="88.4" height="16.5" rx="4" class="card"/>
+<text x="304.5" y="242.0" font-size="12.5" text-anchor="middle" class="t">Bluetooth LE</text>
+<rect x="282.4" y="320.2" width="44.1" height="16.5" rx="4" class="card"/>
+<text x="304.5" y="332.0" font-size="12.5" text-anchor="middle" class="t">Wi-Fi</text>
+<path d="M713.0 258.0 L598.0 262.0" fill="none" class="lnb" marker-end="url(#ecosystem-mkb-e)" marker-start="url(#ecosystem-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M713.0 306.0 L598.0 310.0" fill="none" class="lnb" stroke-dasharray="5 4" marker-end="url(#ecosystem-mkb-e)" marker-start="url(#ecosystem-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="600.1" y="230.2" width="110.9" height="16.5" rx="4" class="card"/>
+<text x="655.5" y="242.0" font-size="12.5" text-anchor="middle" class="t">Wi-Fi UDP 8089</text>
+<rect x="618.7" y="320.2" width="73.6" height="16.5" rx="4" class="card"/>
+<text x="655.5" y="332.0" font-size="12.5" text-anchor="middle" class="t">USB serial</text>
+<rect x="365.0" y="436.0" width="230.0" height="76.0" rx="10" class="box"/>
+<text x="480.0" y="468.9" font-size="17" text-anchor="middle" font-weight="600" class="t">Charging base</text>
+<text x="480.0" y="490.2" font-size="12.5" text-anchor="middle" class="t2">USB-C: power and USB data</text>
+<path d="M480.0 433.0 L480.0 351.0" fill="none" class="ln" marker-end="url(#ecosystem-mk-e)" marker-start="url(#ecosystem-mk-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="486.0" y="380.2" width="159.5" height="16.5" rx="4" class="card"/>
+<text x="490.0" y="392.0" font-size="12.5" text-anchor="start" class="t2">4-pin magnetic contacts</text>
+<rect x="245.0" y="28.0" width="470.0" height="92.0" rx="10" class="soft"/>
+<text x="480.0" y="68.8" font-size="17" text-anchor="middle" font-weight="600" class="t">AI services</text>
+<text x="480.0" y="90.2" font-size="12.5" text-anchor="middle" class="t2">speech-to-text · language model · account</text>
+<path d="M163.0 229.0 L345.0 123.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#ecosystem-mkm-e)" marker-start="url(#ecosystem-mkm-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M797.0 229.0 L615.0 123.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#ecosystem-mkm-e)" marker-start="url(#ecosystem-mkm-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="153.0" y="166.2" width="218.8" height="16.5" rx="4" class="card"/>
+<text x="157.0" y="178.0" font-size="12.5" text-anchor="start" class="t2">HTTPS through the app&#x27;s backend</text>
+<rect x="593.8" y="166.2" width="213.2" height="16.5" rx="4" class="card"/>
+<text x="803.0" y="178.0" font-size="12.5" text-anchor="end" class="t2">your code calls its own providers</text>
+<text x="22.0" y="526.0" font-size="12.5" text-anchor="start" font-weight="600" class="tb">Bluetooth LE</text>
+<text x="120.4" y="526.0" font-size="12.5" text-anchor="start" class="t2">control and small transfers</text>
+<text x="320.0" y="526.0" font-size="12.5" text-anchor="start" font-weight="600" class="tb">Wi-Fi</text>
+<text x="369.7" y="526.0" font-size="12.5" text-anchor="start" class="t2">bulk download: the Clip&#x27;s own access point or your router</text>
+<text x="22.0" y="548.0" font-size="12.5" text-anchor="start" font-weight="600" class="tb">USB</text>
+<text x="61.7" y="548.0" font-size="12.5" text-anchor="start" class="t2">serial AT port and the storage as a drive</text>
+</svg>

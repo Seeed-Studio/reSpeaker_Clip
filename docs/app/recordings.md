@@ -38,6 +38,12 @@ list you find:
 
 ## How recordings reach the phone
 
+<figure>
+  <img src="../assets/diagrams/sync-paths.svg" alt="Sequence between the app and the Clip: Wi-Fi credentials over Bluetooth, phone joins the Clip’s network, files over UDP, then back to Bluetooth to delete the device copy">
+  <figcaption>A Wi-Fi fast sync, step by step.</figcaption>
+</figure>
+
+
 Recordings are stored on the Clip until the app has downloaded them. Bluetooth
 is the everyday path; Wi-Fi fast sync is there when there is a lot to transfer:
 

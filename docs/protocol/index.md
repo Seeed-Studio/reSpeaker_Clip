@@ -1,5 +1,6 @@
 # AT Command Protocol
 
+
 The reSpeaker Clip is controlled with a JSON **AT-command protocol**. The same
 commands travel over three transports — **BLE** (the everyday link for phones
 and desktops), **Wi-Fi UDP** (fast file transfer, in AP or router mode) and the
@@ -19,6 +20,12 @@ The specification is organised as follows:
 
 This page is the overview: design principles, the BLE GATT service and the
 transport rules that all of the above share.
+
+<figure>
+  <img src="../assets/diagrams/transports.svg" alt="Three clients over BLE GATT, Wi-Fi UDP and USB CDC feed one AT server, whose handlers post to the event system; answers return on the same transport">
+  <figcaption>One command set, three transports, one AT server.</figcaption>
+</figure>
+
 
 ---
 

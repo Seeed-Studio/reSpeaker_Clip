@@ -1,9 +1,16 @@
 # BLE File Transfer
 
+
 Recordings are downloaded as **binary frames** on the File Data characteristic
 (`0x6E400004`), not as JSON. This page defines the frame types, the transfer
 flow with resume, the live-streaming (RTC) frames, and the on-device file
 formats the frames carry. For the Wi-Fi path see [UDP File Transfer](udp.md).
+
+<figure>
+  <img src="../assets/diagrams/ble-transfer-sequence.svg" alt="Sequence: AT+DOWNLOAD, then per file FILE_START, DATA frames, FILE_END with CRC32, finally TRANSFER_DONE">
+  <figcaption>A download, file by file.</figcaption>
+</figure>
+
 
 ## 4. File Transfer Protocol (BLE Binary Frame)
 

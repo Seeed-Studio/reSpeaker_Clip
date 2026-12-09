@@ -87,6 +87,12 @@ recording mode, the radio use and the temperature.
 
 ## Inside the device
 
+<figure>
+  <img src="../assets/diagrams/hardware-blocks.svg" alt="Block diagram: nRF5340 application and network cores, nRF7002 Wi-Fi on QSPI, PDM microphones, OLED, microSD, SPI flash, USB, and the nPM1300 power manager with battery and vibration motor">
+  <figcaption>The application core owns the peripherals; the network core runs the BLE controller; the nRF7002 adds Wi-Fi.</figcaption>
+</figure>
+
+
 For anyone who wants to go deeper — the firmware section describes each of
 these in detail.
 

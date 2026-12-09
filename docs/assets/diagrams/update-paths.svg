@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="100%" role="img" aria-labelledby="update-paths-t update-paths-d">
+<title id="update-paths-t">Firmware update paths</title>
+<desc id="update-paths-d">Four ways in: the phone app, nRF Connect over Bluetooth, USB serial recovery from the charging base, or a programmer. The first three upload into the secondary slot; on the next reboot MCUboot verifies the signature and copies the image over the primary slot — overwrite-only, with no automatic revert.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="update-paths-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="update-paths-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="500" class="card" rx="14"/>
+<rect x="22.0" y="60.0" width="260.0" height="76.0" rx="10" class="box"/>
+<text x="152.0" y="92.2" font-size="15" text-anchor="middle" font-weight="600" class="t">SenseCraft Voice app</text>
+<text x="152.0" y="113.2" font-size="12.5" text-anchor="middle" class="t2">cloud update or a local file</text>
+<rect x="22.0" y="160.0" width="260.0" height="76.0" rx="10" class="box"/>
+<text x="152.0" y="192.2" font-size="15" text-anchor="middle" font-weight="600" class="t">nRF Connect (phone)</text>
+<text x="152.0" y="213.2" font-size="12.5" text-anchor="middle" class="t2">BLE OTA with the -ota.zip</text>
+<rect x="22.0" y="260.0" width="260.0" height="76.0" rx="10" class="box"/>
+<text x="152.0" y="284.5" font-size="15" text-anchor="middle" font-weight="600" class="t">USB serial recovery</text>
+<text x="152.0" y="305.5" font-size="12.5" text-anchor="middle" class="t2">charging base + data cable</text>
+<text x="152.0" y="321.0" font-size="12.5" text-anchor="middle" class="t2">nrfutil or mcumgr</text>
+<rect x="390.0" y="110.0" width="240.0" height="190.0" rx="10" class="soft"/>
+<text x="510.0" y="184.1" font-size="16" text-anchor="middle" font-weight="600" class="t">Secondary slot</text>
+<text x="510.0" y="205.2" font-size="12.5" text-anchor="middle" class="t2">app image, 960 KB</text>
+<text x="510.0" y="220.8" font-size="12.5" text-anchor="middle" class="t2">net-core image, 256 KB</text>
+<text x="510.0" y="236.2" font-size="12.5" text-anchor="middle" class="t2">external SPI flash</text>
+<path d="M285.0 98.0 L338.0 98.0 L338.0 205.0 L387.0 205.0" fill="none" class="lnb" marker-end="url(#update-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M285.0 198.0 L338.0 198.0 L338.0 205.0 L387.0 205.0" fill="none" class="lnb" marker-end="url(#update-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M285.0 298.0 L338.0 298.0 L338.0 205.0 L387.0 205.0" fill="none" class="lnb" marker-end="url(#update-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="313.5" y="86.2" width="49.0" height="16.5" rx="4" class="card"/>
+<text x="338.0" y="98.0" font-size="12.5" text-anchor="middle" class="t">upload</text>
+<text x="22.0" y="372.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">The running firmware stays on:</text>
+<text x="22.0" y="391.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">nothing active is touched</text>
+<text x="22.0" y="410.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">until the whole image has arrived.</text>
+<rect x="390.0" y="340.0" width="240.0" height="110.0" rx="10" class="hi"/>
+<text x="510.0" y="374.1" font-size="16" text-anchor="middle" font-weight="600" class="t">MCUboot</text>
+<text x="510.0" y="395.2" font-size="12.5" text-anchor="middle" class="t2">verifies the signature</text>
+<text x="510.0" y="410.8" font-size="12.5" text-anchor="middle" class="t2">copies over the primary slot</text>
+<text x="510.0" y="426.2" font-size="12.5" text-anchor="middle" class="t2">shows the progress on the OLED</text>
+<path d="M510.0 303.0 L510.0 337.0" fill="none" class="lnb" marker-end="url(#update-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="458.2" y="314.2" width="45.7" height="16.5" rx="4" class="card"/>
+<text x="500.0" y="326.0" font-size="12.5" text-anchor="end" class="t">reboot</text>
+<rect x="710.0" y="340.0" width="228.0" height="110.0" rx="10" class="hi"/>
+<text x="824.0" y="390.6" font-size="16" text-anchor="middle" font-weight="600" class="t">New firmware</text>
+<text x="824.0" y="410.1" font-size="10.5" text-anchor="middle" class="t2">runs; settings erased by an app update</text>
+<path d="M633.0 395.0 L707.0 395.0" fill="none" class="lnb" marker-end="url(#update-paths-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="710.0" y="110.0" width="228.0" height="120.0" rx="10" class="soft"/>
+<text x="824.0" y="148.8" font-size="15" text-anchor="middle" font-weight="600" class="t">Programmer (J-Link)</text>
+<text x="824.0" y="169.8" font-size="12.5" text-anchor="middle" class="t2">full image,</text>
+<text x="824.0" y="185.2" font-size="12.5" text-anchor="middle" class="t2">MCUboot included</text>
+<text x="824.0" y="200.8" font-size="12.5" text-anchor="middle" class="t2">development only</text>
+<path d="M824.0 233.0 L824.0 337.0" fill="none" class="lnm" stroke-dasharray="4 5" marker-end="url(#update-paths-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="812.0" y="290.0" font-size="12" text-anchor="end" font-style="italic" class="t2">writes the full image,</text>
+<text x="812.0" y="306.0" font-size="12" text-anchor="end" font-style="italic" class="t2">no slots involved</text>
+<text x="22.0" y="486.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Overwrite-only: there is no test-and-confirm and no automatic revert. A bad image is replaced by entering recovery again.</text>
+</svg>

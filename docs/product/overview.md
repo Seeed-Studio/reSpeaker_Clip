@@ -11,7 +11,7 @@ structured note can be inspected, scripted and changed.
 
 ## At a glance
 
-| | |
+| Area | What it is |
 |---|---|
 | **Pickup** | Two PDM microphones, 360° omnidirectional, up to 3 metres |
 | **Recording** | Works without a phone: 2 GB of internal storage, 14–18 hours of recording per charge |
@@ -35,6 +35,12 @@ structured note can be inspected, scripted and changed.
   device behaviour in the firmware.
 
 ## How it works
+
+<figure>
+  <img src="../assets/diagrams/user-workflow.svg" alt="Record on the Clip, sync to a phone or computer, transcribe, summarize, keep">
+  <figcaption>Five steps from the microphone to a structured note.</figcaption>
+</figure>
+
 
 1. **Record.** Hold the Action Button for about a second and release. The
    device vibrates and records to its own storage — no phone has to be
@@ -68,6 +74,12 @@ others.
 The details are in the [AT command protocol](../protocol/index.md).
 
 ## What is in the ecosystem
+
+<figure>
+  <img src="../assets/diagrams/ecosystem.svg" alt="The Clip in the centre, linked over Bluetooth and Wi-Fi to the phone app and to computers, over USB to the charging base, and through the app or your own code to AI services">
+  <figcaption>The Clip in the middle: phones and computers talk to it directly; AI services are reached through the app or your own code.</figcaption>
+</figure>
+
 
 | Piece | What it is |
 |-------|------------|

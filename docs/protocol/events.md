@@ -1,9 +1,16 @@
 # States, Events and the Button
 
+
 How the device reports what it is doing: the device and connection state
 machines, the unsolicited event notifications on the Response Send
 characteristic, and the button gestures that trigger them. For command
 responses see the [AT Command Reference](at-commands.md).
+
+<figure>
+  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF with WIFI_SYNC; TRANSMITTING, ERROR and OTA are dashed">
+  <figcaption>The states of the device and the events that move between them.</figcaption>
+</figure>
+
 
 ## 5. State Machines
 

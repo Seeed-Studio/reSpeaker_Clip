@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="100%" role="img" aria-labelledby="flash-partitions-t flash-partitions-d">
+<title id="flash-partitions-t">Flash partitions</title>
+<desc id="flash-partitions-d">Internal flash of the application core (1 MB): MCUboot 88 KB, then the 936 KB primary slot with the application, ending with the 4 KB serial-number page at 0xFE000. The external 8 MB SPI flash: a 960 KB app update slot, a 256 KB net-core update slot and a 6.8 MB LittleFS. The network core has its own 256 KB with MCUboot and two images.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs></defs>
+<rect x="0" y="0" width="960" height="560" class="card" rx="14"/>
+<text x="22.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Internal flash, application core — 1 MB</text>
+<rect x="22.0" y="58.0" width="170.0" height="96.0" rx="10" class="box"/>
+<text x="107.0" y="92.5" font-size="15" text-anchor="middle" font-weight="600" class="t">MCUboot</text>
+<text x="107.0" y="113.5" font-size="12.5" text-anchor="middle" class="t2">88 KB</text>
+<text x="107.0" y="129.0" font-size="12.5" text-anchor="middle" class="t2">0x000000</text>
+<rect x="206.0" y="58.0" width="732.0" height="96.0" rx="10" class="hi"/>
+<text x="572.0" y="92.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Primary slot — application image</text>
+<text x="572.0" y="114.0" font-size="12.5" text-anchor="middle" class="t2">936 KB · starts at 0x016000</text>
+<text x="572.0" y="129.5" font-size="12.5" text-anchor="middle" class="t2">ends with the 4 KB serial-number page at 0xFE000</text>
+<text x="938.0" y="174.0" font-size="12" text-anchor="end" font-style="italic" class="t2">the serial-number page is frozen in the field; the image must stay below it</text>
+<text x="22.0" y="222.0" font-size="13" text-anchor="start" font-weight="600" class="tb">External SPI flash — 8 MB</text>
+<rect x="22.0" y="236.0" width="430.0" height="90.0" rx="10" class="hi"/>
+<text x="237.0" y="267.8" font-size="16" text-anchor="middle" font-weight="600" class="t">App update slot</text>
+<text x="237.0" y="289.0" font-size="12.5" text-anchor="middle" class="t2">960 KB · 0x000000</text>
+<text x="237.0" y="304.5" font-size="12.5" text-anchor="middle" class="t2">the new app image during an update</text>
+<rect x="468.0" y="236.0" width="470.0" height="90.0" rx="10" class="hi"/>
+<text x="703.0" y="267.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Net-core update slot</text>
+<text x="703.0" y="289.0" font-size="12.5" text-anchor="middle" class="t2">256 KB · 0x0F0000</text>
+<text x="703.0" y="304.5" font-size="12.5" text-anchor="middle" class="t2">the new BLE controller image</text>
+<rect x="22.0" y="340.0" width="916.0" height="84.0" rx="10" class="soft"/>
+<text x="480.0" y="368.8" font-size="16" text-anchor="middle" font-weight="600" class="t">LittleFS</text>
+<text x="480.0" y="390.0" font-size="12.5" text-anchor="middle" class="t2">6960 KB · 0x130000 to 0x7FFFFF</text>
+<text x="480.0" y="405.5" font-size="12.5" text-anchor="middle" class="t2">settings · Bluetooth bonds · serial-number mirror</text>
+<text x="22.0" y="462.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Internal flash, network core — 256 KB</text>
+<rect x="22.0" y="476.0" width="167.8" height="60.0" rx="8" class="box"/>
+<text x="105.9" y="501.8" font-size="13.5" text-anchor="middle" font-weight="600" class="t">MCUboot</text>
+<text x="105.9" y="518.3" font-size="13.5" text-anchor="middle" font-weight="600" class="t">48 KB</text>
+<text x="24.0" y="556.0" font-size="12" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x00000</text>
+<rect x="193.8" y="476.0" width="325.2" height="60.0" rx="8" class="hi"/>
+<text x="356.3" y="501.8" font-size="13.5" text-anchor="middle" font-weight="600" class="t">Image 0</text>
+<text x="356.3" y="518.3" font-size="13.5" text-anchor="middle" font-weight="600" class="t">92 KB</text>
+<text x="195.8" y="556.0" font-size="12" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x0C000</text>
+<rect x="522.9" y="476.0" width="325.2" height="60.0" rx="8" class="hi"/>
+<text x="685.5" y="501.8" font-size="13.5" text-anchor="middle" font-weight="600" class="t">Image 1</text>
+<text x="685.5" y="518.3" font-size="13.5" text-anchor="middle" font-weight="600" class="t">92 KB</text>
+<text x="524.9" y="556.0" font-size="12" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x23000</text>
+<rect x="852.1" y="476.0" width="81.9" height="60.0" rx="8" class="soft"/>
+<text x="893.1" y="501.8" font-size="13.5" text-anchor="middle" font-weight="600" class="t">Settings</text>
+<text x="893.1" y="518.3" font-size="13.5" text-anchor="middle" font-weight="600" class="t">24 KB</text>
+<text x="854.1" y="556.0" font-size="12" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x3A000</text>
+<text x="938.0" y="440.0" font-size="12" text-anchor="end" font-style="italic" class="t2">An update is uploaded into a secondary slot; MCUboot copies it over the primary slot on the next boot.</text>
+</svg>

@@ -43,6 +43,12 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 
 ## 2. High-Level Architecture
 
+<figure>
+  <img src="../assets/diagrams/firmware-layers.svg" alt="Five layers: application, service, processing, drivers, Zephyr and NCS, each with its modules">
+  <figcaption>The five layers and what lives in each.</figcaption>
+</figure>
+
+
 ### 2.1 Layered Architecture
 
 ```
@@ -409,6 +415,12 @@ the next recording start (`audio_start_recording_internal` reads
 
 ### 3.6 Storage (storage.c)
 
+<figure>
+  <img src="../assets/diagrams/storage-layout.svg" alt="The microSD card with REC and LOG; the SPI flash with the two update slots and LittleFS">
+  <figcaption>Where the recordings, the settings and the update images live.</figcaption>
+</figure>
+
+
 **Purpose**: SD card file management with FAT32 filesystem.
 
 **Mount Point**: `/SD:`
@@ -739,6 +751,12 @@ enum ui_state {
 
 ## 4. Data Flow Architecture
 
+<figure>
+  <img src="../assets/diagrams/audio-pipeline.svg" alt="Audio pipeline: PDM microphones, merge, high-pass, AGC, limiter, optional noise suppression and dereverberation, Opus, then SD card or live stream">
+  <figcaption>The audio path, one 20 ms frame at a time.</figcaption>
+</figure>
+
+
 ### 4.1 Audio Recording Flow
 
 ```
@@ -834,6 +852,12 @@ Main thread: clip_event_process()
 
 ## 5. Thread Architecture
 
+<figure>
+  <img src="../assets/diagrams/threads.svg" alt="Thread map around the main event loop: button driver and AT server post events; audio, transfer, UDP, RTC stream, Wi-Fi worker, display and shutdown threads with their priorities">
+  <figcaption>The threads and what they exchange.</figcaption>
+</figure>
+
+
 ### 5.1 Thread Overview
 
 *Effective values — `applications/clip/prj.conf` overrides several Kconfig defaults (noted below).*
@@ -881,6 +905,12 @@ Main thread: clip_event_process()
 - `reboot_work`: Delayed reboot (allows AT response to be sent first)
 
 ## 6. State Machine Design
+
+<figure>
+  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF with WIFI_SYNC; TRANSMITTING, ERROR and OTA are dashed">
+  <figcaption>States and transitions; dashed boxes are in the table but not entered today.</figcaption>
+</figure>
+
 
 ### 6.1 Device State Machine
 
@@ -1042,6 +1072,12 @@ Managed independently by the transfer subsystem. Does not affect device state di
 
 ## 9. Memory Architecture
 
+<figure>
+  <img src="../assets/diagrams/flash-partitions.svg" alt="Internal flash: MCUboot 88 KB and the 936 KB primary slot ending with the serial-number page; external flash: 960 KB and 256 KB update slots and LittleFS; network core: MCUboot, two images, settings">
+  <figcaption>Where the bootloader, the application, the update slots and the settings live.</figcaption>
+</figure>
+
+
 ### 9.1 Key Memory Consumers
 
 | Component | Size | Allocation |
@@ -1081,6 +1117,12 @@ RAM (`ram_flash`), not internal flash. Layout (see
 | LittleFS (lfs_storage) | 0x130000 | ~6.8 MB | Settings, BLE bonds, fuel-gauge state |
 
 ## 10. Hardware Interfaces
+
+<figure>
+  <img src="../assets/diagrams/hardware-blocks.svg" alt="Block diagram: nRF5340 application and network cores, nRF7002 Wi-Fi on QSPI, PDM microphones, OLED, microSD, SPI flash, USB, and the nPM1300 power manager with battery and vibration motor">
+  <figcaption>The board at a glance; the tables below list every bus and pin.</figcaption>
+</figure>
+
 
 ### 10.1 Key GPIO Pins
 

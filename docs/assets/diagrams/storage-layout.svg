@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="100%" role="img" aria-labelledby="storage-layout-t storage-layout-d">
+<title id="storage-layout-t">Where data is stored</title>
+<desc id="storage-layout-d">The microSD card holds the recordings in date/time buckets with session.json, marks.bin and numbered Opus files, plus the LOG folder. The 8 MB SPI flash holds the two firmware update slots and a LittleFS with the settings, the Bluetooth bonds and the serial-number mirror.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs></defs>
+<rect x="0" y="0" width="960" height="470" class="card" rx="14"/>
+<rect x="14.0" y="14.0" width="520.0" height="430.0" rx="14" class="grp"/>
+<text x="34.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">microSD card — FAT32, about 2 GB</text>
+<text x="38.0" y="78.0" font-size="15" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="tb">REC/</text>
+<text x="64.0" y="112.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">20261209/</text>
+<text x="154.9" y="112.0" font-size="12.5" text-anchor="start" class="t2">day</text>
+<text x="90.0" y="146.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">09 / 31 / 52</text>
+<text x="206.5" y="146.0" font-size="12.5" text-anchor="start" class="t2">hour · minute · second = one recording</text>
+<text x="116.0" y="180.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">session.json</text>
+<text x="232.5" y="180.0" font-size="12.5" text-anchor="start" class="t2">duration, files, synced count</text>
+<text x="116.0" y="214.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">marks.bin</text>
+<text x="206.9" y="214.0" font-size="12.5" text-anchor="start" class="t2">bookmarks</text>
+<text x="116.0" y="248.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">0/0001.opus …</text>
+<text x="241.0" y="248.0" font-size="12.5" text-anchor="start" class="t2">five minutes of audio per file</text>
+<text x="38.0" y="282.0" font-size="14" text-anchor="start" font-weight="600" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t">LOG/</text>
+<text x="86.2" y="282.0" font-size="12.5" text-anchor="start" class="t2">rotating log files (debug builds)</text>
+<text x="38.0" y="424.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Mounted only while needed; powered down after 45 s idle.</text>
+<rect x="546.0" y="14.0" width="400.0" height="430.0" rx="14" class="grp"/>
+<text x="566.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">SPI flash — 8 MB</text>
+<rect x="566.0" y="66.0" width="360.0" height="56.0" rx="10" class="hi"/>
+<text x="746.0" y="88.2" font-size="15" text-anchor="middle" font-weight="600" class="t">App update slot — 960 KB</text>
+<text x="746.0" y="109.2" font-size="12.5" text-anchor="middle" class="t2">the new app image during an update</text>
+<rect x="566.0" y="134.0" width="360.0" height="56.0" rx="10" class="hi"/>
+<text x="746.0" y="156.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Net-core update slot — 256 KB</text>
+<text x="746.0" y="177.2" font-size="12.5" text-anchor="middle" class="t2">the new BLE controller image</text>
+<rect x="566.0" y="202.0" width="360.0" height="60.0" rx="10" class="soft"/>
+<text x="746.0" y="226.2" font-size="15" text-anchor="middle" font-weight="600" class="t">LittleFS — 6.8 MB</text>
+<text x="746.0" y="247.2" font-size="12.5" text-anchor="middle" class="t2">settings · Bluetooth bonds · SN mirror</text>
+<text x="566.0" y="300.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Offsets</text>
+<text x="566.0" y="322.0" font-size="12.5" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x000000 — app image, 15 × 64 KB</text>
+<text x="566.0" y="344.0" font-size="12.5" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x0F0000 — network-core image, 4 × 64 KB</text>
+<text x="566.0" y="366.0" font-size="12.5" text-anchor="start" font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace" class="t2">0x130000 — LittleFS, 109 × 64 KB</text>
+<text x="566.0" y="424.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Serial-number backup page: internal flash, 0xFE000.</text>
+</svg>

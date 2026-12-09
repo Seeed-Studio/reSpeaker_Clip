@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="100%" role="img" aria-labelledby="ble-transfer-sequence-t ble-transfer-sequence-d">
+<title id="ble-transfer-sequence-t">BLE file transfer</title>
+<desc id="ble-transfer-sequence-d">Sequence between a client and the Clip: AT+DOWNLOAD starts the transfer, then per file FILE_START, DATA frames, FILE_END with the CRC32, and finally TRANSFER_DONE. An interrupted transfer resumes from a given file.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="ble-transfer-sequence-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="ble-transfer-sequence-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="440" class="card" rx="14"/>
+<rect x="205.0" y="22.0" width="230.0" height="60.0" rx="10" class="hi"/>
+<text x="320.0" y="46.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Client</text>
+<text x="320.0" y="67.8" font-size="12.5" text-anchor="middle" class="t2">app or SDK</text>
+<path d="M320.0 85 V400" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="525.0" y="22.0" width="230.0" height="60.0" rx="10" class="hi"/>
+<text x="640.0" y="58.3" font-size="16" text-anchor="middle" font-weight="600" class="t">reSpeaker Clip</text>
+<path d="M640.0 85 V400" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M332.0 122.0 L628.0 122.0" fill="none" class="lnb" marker-end="url(#ble-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="367.4" y="96.2" width="225.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="108.0" font-size="12.5" text-anchor="middle" class="t">AT+DOWNLOAD=&lt;session&gt;[:&lt;file&gt;]</text>
+<path d="M628.0 148.0 L332.0 148.0" fill="none" class="lnb" marker-end="url(#ble-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="307.4" y="122.2" width="345.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="134.0" font-size="12.5" text-anchor="middle" class="t">{&quot;ok&quot;:true,&quot;data&quot;:{…}} on the Response characteristic</text>
+<rect x="22.0" y="172.0" width="916.0" height="150.0" rx="8" class="soft"/>
+<text x="36.0" y="194.0" font-size="13" text-anchor="start" font-weight="600" class="tb">for every file of the session</text>
+<text x="924.0" y="194.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">on the File Data characteristic</text>
+<path d="M628.0 202.0 L332.0 202.0" fill="none" class="ln" marker-end="url(#ble-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="380.9" y="176.2" width="198.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="188.0" font-size="12.5" text-anchor="middle" class="t">FILE_START — name and size</text>
+<path d="M628.0 230.0 L332.0 230.0" fill="none" class="ln" marker-end="url(#ble-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="329.3" y="204.2" width="301.4" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="216.0" font-size="12.5" text-anchor="middle" class="t">DATA seq 0, 1, 2 … — up to MTU − 8 bytes each</text>
+<path d="M628.0 258.0 L332.0 258.0" fill="none" class="ln" marker-end="url(#ble-transfer-sequence-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="361.4" y="232.2" width="237.1" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="244.0" font-size="12.5" text-anchor="middle" class="t">FILE_END — CRC32 of the whole file</text>
+<rect x="307.3" y="286.2" width="345.4" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="298.0" font-size="12.5" text-anchor="middle" class="t2">the client checks the CRC32; BLE itself needs no ACK</text>
+<path d="M628.0 352.0 L332.0 352.0" fill="none" class="lnb" marker-end="url(#ble-transfer-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="316.9" y="326.2" width="326.2" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="338.0" font-size="12.5" text-anchor="middle" class="t">TRANSFER_DONE — session id and number of files</text>
+<text x="480.0" y="396.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">Interrupted?  AT+DOWNLOAD=&lt;session&gt;:0016.opus  continues with that file.</text>
+<text x="480.0" y="424.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">BLE has no per-frame CRC and no retransmission — the link layer delivers; FILE_END&#x27;s CRC32 is the end-to-end check.</text>
+</svg>

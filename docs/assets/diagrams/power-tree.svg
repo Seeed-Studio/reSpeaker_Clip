@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="100%" role="img" aria-labelledby="power-tree-t power-tree-d">
+<title id="power-tree-t">Power tree</title>
+<desc id="power-tree-d">The battery and USB power feed the nPM1300 power manager, which charges the battery and provides BUCK1 for the vibration motor, BUCK2 as the main 3.3 V rail, LDO1 at 1.8 V for the microphones and LDO2 at 3.3 V for the SD card; four further rails are switched by GPIOs.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="power-tree-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="power-tree-mk-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mk"/></marker><marker id="power-tree-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="power-tree-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="480" class="card" rx="14"/>
+<rect x="22.0" y="60.0" width="180.0" height="84.0" rx="10" class="box"/>
+<text x="112.0" y="96.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Li-Po battery</text>
+<text x="112.0" y="117.8" font-size="12.5" text-anchor="middle" class="t2">240 mAh</text>
+<rect x="22.0" y="250.0" width="180.0" height="84.0" rx="10" class="box"/>
+<text x="112.0" y="286.6" font-size="16" text-anchor="middle" font-weight="600" class="t">USB-C</text>
+<text x="112.0" y="307.8" font-size="12.5" text-anchor="middle" class="t2">via the charging base</text>
+<rect x="280.0" y="150.0" width="230.0" height="130.0" rx="10" class="hi"/>
+<text x="395.0" y="194.3" font-size="17" text-anchor="middle" font-weight="600" class="t">nPM1300</text>
+<text x="395.0" y="215.8" font-size="12.5" text-anchor="middle" class="t2">charger</text>
+<text x="395.0" y="231.2" font-size="12.5" text-anchor="middle" class="t2">fuel gauge interface</text>
+<text x="395.0" y="246.8" font-size="12.5" text-anchor="middle" class="t2">I²C1 to the MCU</text>
+<path d="M205.0 102.0 L277.0 180.0" fill="none" class="lnb" marker-end="url(#power-tree-mkb-e)" marker-start="url(#power-tree-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M205.0 292.0 L277.0 250.0" fill="none" class="ln" marker-end="url(#power-tree-mk-e)" marker-start="url(#power-tree-mk-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="590.0" y="40.0" width="250.0" height="76.0" rx="10" class="hi"/>
+<text x="715.0" y="72.2" font-size="15" text-anchor="middle" font-weight="600" class="t">BUCK1 — 3.3 V</text>
+<text x="715.0" y="93.2" font-size="12.5" text-anchor="middle" class="t2">vibration motor</text>
+<path d="M513.0 215.0 L552.0 215.0 L552.0 78.0 L587.0 78.0" fill="none" class="ln" marker-end="url(#power-tree-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="590.0" y="140.0" width="250.0" height="76.0" rx="10" class="hi"/>
+<text x="715.0" y="172.2" font-size="15" text-anchor="middle" font-weight="600" class="t">BUCK2 — 3.3 V</text>
+<text x="715.0" y="193.2" font-size="12.5" text-anchor="middle" class="t2">main rail: nRF5340, nRF7002</text>
+<path d="M513.0 215.0 L552.0 215.0 L552.0 178.0 L587.0 178.0" fill="none" class="ln" marker-end="url(#power-tree-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="590.0" y="240.0" width="250.0" height="76.0" rx="10" class="hi"/>
+<text x="715.0" y="272.2" font-size="15" text-anchor="middle" font-weight="600" class="t">LDO1 — 1.8 V</text>
+<text x="715.0" y="293.2" font-size="12.5" text-anchor="middle" class="t2">PDM microphones</text>
+<path d="M513.0 215.0 L552.0 215.0 L552.0 278.0 L587.0 278.0" fill="none" class="ln" marker-end="url(#power-tree-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="590.0" y="340.0" width="250.0" height="76.0" rx="10" class="hi"/>
+<text x="715.0" y="372.2" font-size="15" text-anchor="middle" font-weight="600" class="t">LDO2 — 3.3 V</text>
+<text x="715.0" y="393.2" font-size="12.5" text-anchor="middle" class="t2">microSD card</text>
+<path d="M513.0 215.0 L552.0 215.0 L552.0 378.0 L587.0 378.0" fill="none" class="ln" marker-end="url(#power-tree-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="517.6" y="106.2" width="68.8" height="16.5" rx="4" class="card"/>
+<text x="552.0" y="118.0" font-size="12.5" text-anchor="middle" class="t">regulators</text>
+<text x="590.0" y="446.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Switched by GPIOs: oled_vdd (P1.08) · rfsw_vdd (P0.29)</text>
+<text x="590.0" y="464.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">flash_vdd (P0.27) · PDM level shifter (P1.14)</text>
+<text x="22.0" y="440.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Charging stops below 0 °C and above 45 °C.</text>
+</svg>

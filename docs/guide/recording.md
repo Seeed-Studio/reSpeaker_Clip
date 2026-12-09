@@ -15,6 +15,12 @@ and `AT+RESUME` pause it — there is no pause gesture on the button.
 
 ## Two recording modes
 
+<figure>
+  <img src="../assets/diagrams/audio-pipeline.svg" alt="Audio pipeline: PDM microphones, merge, high-pass, AGC, limiter, optional noise suppression and dereverberation, Opus, then SD card or live stream">
+  <figcaption>The signal path of a recording. The dashed box only runs in enhanced mode.</figcaption>
+</figure>
+
+
 | Mode | Signal path | Battery life | When to use |
 |------|-------------|--------------|-------------|
 | **Normal** (default) | The two microphones are delay-aligned and merged into one signal, a high-pass filter removes rumble, an automatic gain control keeps the level even, and a limiter prevents clipping | About 18 hours | Everyday notes, quiet rooms, when battery life matters most |

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="100%" role="img" aria-labelledby="audio-pipeline-t audio-pipeline-d">
+<title id="audio-pipeline-t">Audio pipeline</title>
+<desc id="audio-pipeline-d">Per 20 ms frame: PDM microphones L and R, delay-aligned merge, high-pass, integer AGC, limiter, optionally SpeexDSP noise suppression and dereverberation in enhanced mode, Opus encoding, then the SD card or the live BLE stream.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="audio-pipeline-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="audio-pipeline-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="400" class="card" rx="14"/>
+<rect x="17.0" y="118.0" width="112.0" height="84.0" rx="10" class="hi"/>
+<text x="73.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">PDM mics</text>
+<text x="73.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">L + R, 16 kHz</text>
+<rect x="143.0" y="118.0" width="112.0" height="84.0" rx="10" class="box"/>
+<text x="199.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Merge</text>
+<text x="199.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">delay-aligned</text>
+<rect x="269.0" y="118.0" width="112.0" height="84.0" rx="10" class="box"/>
+<text x="325.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">High-pass</text>
+<text x="325.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">100 Hz</text>
+<rect x="395.0" y="118.0" width="112.0" height="84.0" rx="10" class="box"/>
+<text x="451.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">AGC</text>
+<text x="451.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">integer</text>
+<rect x="521.0" y="118.0" width="112.0" height="84.0" rx="10" class="box"/>
+<text x="577.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Limiter</text>
+<text x="577.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">soft knee</text>
+<rect x="647.0" y="118.0" width="170.0" height="84.0" rx="10" class="soft" stroke-dasharray="6 4"/>
+<text x="732.0" y="146.3" font-size="14.5" text-anchor="middle" font-weight="600" class="t">Noise suppression</text>
+<text x="732.0" y="163.8" font-size="14.5" text-anchor="middle" font-weight="600" class="t">+ dereverberation</text>
+<text x="732.0" y="183.2" font-size="10.5" text-anchor="middle" class="t2">SpeexDSP, enhanced mode</text>
+<rect x="831.0" y="118.0" width="112.0" height="84.0" rx="10" class="hi"/>
+<text x="887.0" y="154.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Opus</text>
+<text x="887.0" y="175.2" font-size="12.5" text-anchor="middle" class="t2">32 kbps mono</text>
+<path d="M127.0 160.0 L145.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M253.0 160.0 L271.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M379.0 160.0 L397.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M505.0 160.0 L523.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M631.0 160.0 L649.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M815.0 160.0 L833.0 160.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M635.0 136 C683.0 56, 781.0 56, 829.0 136" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#audio-pipeline-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="623.3" y="60.2" width="217.4" height="16.5" rx="4" class="card"/>
+<text x="732.0" y="72.0" font-size="12.5" text-anchor="middle" class="t2">normal mode takes the direct path</text>
+<rect x="535.0" y="256.0" width="170.0" height="74.0" rx="10" class="hi"/>
+<text x="620.0" y="287.2" font-size="15" text-anchor="middle" font-weight="600" class="t">SD card</text>
+<text x="620.0" y="308.2" font-size="12.5" text-anchor="middle" class="t2">five-minute .opus files</text>
+<rect x="827.0" y="256.0" width="120.0" height="74.0" rx="10" class="hi"/>
+<text x="887.0" y="287.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Live stream</text>
+<text x="887.0" y="308.2" font-size="12.5" text-anchor="middle" class="t2">RTC over BLE</text>
+<path d="M887.0 205.0 L887.0 234.0 L630.0 234.0 L630.0 253.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M887.0 205.0 L887.0 253.0" fill="none" class="ln" marker-end="url(#audio-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="20.0" y="42.0" font-size="13" text-anchor="start" font-weight="600" class="tb">One frame every 20 ms: 320 samples per channel</text>
+<text x="20.0" y="382.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Bitrate and complexity are build-time settings (Kconfig); the recording mode is the only runtime switch.</text>
+</svg>

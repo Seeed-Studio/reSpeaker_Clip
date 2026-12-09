@@ -1,5 +1,6 @@
 # UDP File Transfer Protocol
 
+
 ## Overview
 
 Fire-and-forget UDP file transfer protocol for the CLIP embedded device. Designed for
@@ -23,6 +24,11 @@ The BLE counterpart of this protocol — the frame types the two transports
 share, the RTC live-stream frames and the on-device file layout — is in
 [BLE File Transfer](ble-file-transfer.md); the commands that start a
 transfer are in the [AT Command Reference](at-commands.md).
+
+<figure>
+  <img src="../assets/diagrams/udp-transfer-sequence.svg" alt="Sequence over UDP: plain-text AT+DOWNLOAD, AT_RESP, per file FILE_START, DATA with per-frame CRC32, FILE_END, FILE_ACK OK or with a bitmap of missing frames, TRANSFER_DONE">
+  <figcaption>A download over Wi-Fi, with the repair path for lost frames.</figcaption>
+</figure>
 
 ## Frame Types
 
