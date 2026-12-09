@@ -31,7 +31,7 @@ hero:
   </a>
   <a href="/guide/buttons-and-display">
     <h3>User Guide</h3>
-    <p>The button and the display, recording modes, Wi-Fi, USB and firmware updates.</p>
+    <p>The button and the display, recording, Wi-Fi, USB and firmware updates.</p>
   </a>
   <a href="/protocol/">
     <h3>Protocol</h3>
@@ -71,7 +71,10 @@ to you:
 | Set the device up and get a first summary | [Quick Start](./product/quick-start.md) |
 | Know what is in the box, and the specifications | [Hardware](./product/hardware.md) |
 | Use the phone app | [SenseCraft Voice App](./app/index.md) |
-| Understand the button, the display, recording modes | [Buttons and display](./guide/buttons-and-display.md) |
+| Understand the button and the display | [Buttons and display](./guide/buttons-and-display.md) |
+| Know about recordings, bookmarks and storage | [Recording](./guide/recording.md) |
+| Use Wi-Fi: fast sync, router mode, sync without a phone | [Wi-Fi](./guide/wifi.md) |
+| Use the USB serial port or the storage as a drive | [USB](./guide/usb.md) |
 | Update the firmware | [Firmware Upgrade](./guide/firmware-update.md) |
 | Write a client for the device | [AT Command Protocol](./protocol/index.md) |
 | Build the firmware from source | [Build and Flash](./firmware/build.md) |

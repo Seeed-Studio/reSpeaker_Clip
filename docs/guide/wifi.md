@@ -1,0 +1,104 @@
+# Wi-Fi
+
+Bluetooth is enough for control and small transfers. Wi-Fi is there for bulk:
+a long recording downloads many times faster over Wi-Fi than over Bluetooth.
+The Clip has two Wi-Fi modes.
+
+## The two modes
+
+| | Access-point mode (default) | Router mode |
+|---|---|---|
+| What it is | The Clip is its own access point | The Clip joins your router, like a phone or a laptop |
+| Network name | `ClipAP_XXXX` — the same four characters as the Bluetooth name `Clip XXXX` | Your network |
+| Address of the Clip | `192.168.4.1` | Assigned by the router |
+| Who reaches it | One client that has joined the Clip's network | Anything on the same network |
+| Who uses it | The phone app's Fast Sync; computers and tools that join the Clip | Computers, servers and your own clients — nothing has to leave its network |
+| Switches itself off | Three minutes after the last client disconnected | No — until `AT+WSTA=off`, or when the router is gone |
+| Firmware | Always | 1.0.0 and later |
+
+The UDP port is `8089` in both modes and the transfer protocol is the same —
+see [UDP File Transfer](../protocol/udp.md).
+
+## Access-point mode
+
+- **Network name and password.** The name is `ClipAP_` followed by the four
+  characters of the device, for example `ClipAP_EAE0`. The password is
+  generated per device at first boot — eight characters, different for every
+  Clip. The app reads it over Bluetooth and joins by itself; you can look it
+  up with `AT+WIFI?`.
+- **On and off.** The app switches the access point on when it needs it. From
+  a computer: `AT+WIFI=on`, `AT+WIFI=off`, and `AT+WIFI?` for the state and
+  the password.
+- **Battery.** Wi-Fi refuses to start below 15 % battery or 3.5 V. On the
+  charger this limit does not apply.
+- **Recording.** Wi-Fi and recording are mutually exclusive: `AT+START` is
+  refused while Wi-Fi is up, and `AT+WIFI=on` while a recording runs.
+- **Timeout.** The access point stops itself three minutes after it started
+  or after the last client disconnected. A client that stays connected keeps
+  it up.
+- **Channel.** 5 GHz, channel 36 by default. `AT+WIFICFG=<channel>:<country>`
+  changes the channel and the regulatory domain for the next start — channels
+  1–13 for 2.4 GHz, 36–165 for 5 GHz, for example `AT+WIFICFG=36:DE`.
+- **One client.** Only one device can be connected at a time.
+
+## Router mode
+
+In router mode the Clip joins a network instead of creating one. Phones,
+computers and servers on that network can then reach it at the address the
+router gives it — which is what a sync server needs, see below.
+
+1. Store the network and join it:
+
+   ```
+   AT+WSTA=<ssid>,<psk>
+   ```
+
+   The answer contains the address the router gave the Clip. Connecting takes
+   up to about 45 seconds, plus the address assignment.
+2. Ask for the state at any time with `AT+WSTA?` — running or not, the
+   network, the address and the port.
+3. Leave with `AT+WSTA=off`.
+
+Notes:
+
+- **Prefer a 5 GHz network.** A Clip on a 2.4 GHz network competes with its
+  own Bluetooth: commands get slow and some are lost. On 5 GHz both work
+  together.
+- **The credentials are saved.** `AT+WSTA=on` reconnects with the stored
+  network. `AT+FACTORY` clears them.
+- **Recording is refused** while the Clip is connected to a router.
+- `AT+WIFI` keeps meaning the access point: it ends a router session first.
+- **Diagnostics.** `AT+WSTA=scan` lists the networks around, on both bands.
+  `AT+WSTA=diag` reports the connection state, counters, free memory and the
+  reason of the last reset.
+- The SenseCraft Voice app uses the access-point mode for its fast sync; it
+  does not configure router mode.
+
+## Sync without a phone
+
+A computer or a server on the same network can pull recordings by itself. The
+device never pushes files: it announces itself, and the server does the
+pulling with the regular protocol and the Python SDK.
+
+1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>`.
+2. Whenever its Wi-Fi comes up, the Clip sends one announcement to that
+   address — its ID, its firmware, its address and the number of recordings.
+3. The server then downloads the recordings.
+
+With `AT+UDP=auto,1` the Clip does this unattended: after a recording stops,
+at boot and after the router dropped it, it joins the saved router by itself —
+only while there are recordings on the card — and leaves again 90 seconds
+after the last transfer. `AT+UDP=off` clears the server, `AT+UDP?` shows the
+setting.
+
+> **No authentication.** The Wi-Fi command port has no password of its own. As
+> long as no server is configured, anyone who knows the access-point password
+> can send commands. Once a server is set, the Clip accepts commands from that
+> host only — but in router mode the port is reachable from the whole network,
+> so use a network you trust.
+
+## Troubleshooting
+
+`AT+WIFI?` and `AT+WSTA?` show what the Wi-Fi is doing. The field
+`last_error` names the stage that failed when Wi-Fi did not come up. The
+common cases are in the [Device FAQ](faq.md#wi-fi-does-not-come-on).

@@ -52,10 +52,9 @@ connected while you record.
 
 ## 6. Let the app sync
 
-When the Clip is connected, the app downloads new recordings by itself — over
-Bluetooth for small ones, over Wi-Fi when there is more to transfer. You can
-also start the download by hand from the file list. See
-[Recordings and sync](../app/recordings.md).
+When the Clip is connected, the app downloads new recordings over Bluetooth by
+itself. For long recordings, a **Fast Sync** pulls them over Wi-Fi instead.
+See [Recordings and sync](../app/recordings.md).
 
 ## 7. Transcribe and summarize
 
@@ -86,12 +85,14 @@ kept, is in [AI: transcribe and summarize](../app/ai.md).
   and the command-line tools control the Clip over Bluetooth or Wi-Fi and
   download recordings.
 - **Over USB**: the storage mounts as a drive and a serial port accepts the
-  same commands.
+  same commands — see [USB](../guide/usb.md).
 - **Buttons only**: everything about the one button and the display is in
   [Buttons and display](../guide/buttons-and-display.md).
 
 ## Next steps
 
+- [Recording](../guide/recording.md) — the two modes, bookmarks, storage
+- [Wi-Fi](../guide/wifi.md) — fast sync, router mode, sync without a phone
 - [AI: transcribe and summarize](../app/ai.md)
 - [Device management](../app/device.md) — battery, recording mode, firmware updates
 - [Firmware upgrade](../guide/firmware-update.md) — the other ways to update

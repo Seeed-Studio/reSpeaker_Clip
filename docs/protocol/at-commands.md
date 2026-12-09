@@ -795,8 +795,6 @@ paused (use `AT+RESUME`). No busy path waits silently.
 
 ---
 
----
-
 #### 3.3.5 Recording Control
 
 ##### AT+PAUSE - Pause Recording
@@ -1337,7 +1335,7 @@ firmware updates; also in `AT+DEVICE?`). `sessions` is the number of
 recordings on the card (`-1` if the card is not mounted). Three copies go out
 0/300/600 ms apart; `status:"off"` is sent once before the link goes down.
 The server learns the device's address from the datagram's source and the
-`ip`/`port` fields, then pulls (see `docs/udp_protocol.md`).
+`ip`/`port` fields, then pulls (see [UDP File Transfer](udp.md)).
 
 **Security:** once a server is configured the device accepts UDP commands
 from that host only (the AT port has no authentication; STA mode is reachable
@@ -1802,9 +1800,6 @@ AT+WIFICFG?
 - `"reg domain: 2-letter country"` (non-letters)
 
 > A lowercase reg domain is accepted and auto-uppercased (`36:us` → `US`).
-
----
-
 
 ---
 

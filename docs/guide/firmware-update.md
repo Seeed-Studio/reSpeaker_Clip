@@ -1,21 +1,40 @@
-# Firmware Upgrade Guide
+# Firmware Update
 
-Host-side procedures for upgrading reSpeaker Clip firmware — no debug probe needed for
-the USB and BLE paths. All host tools talk the **mcumgr Simple Management Protocol
-(SMP)** over the bootloader's USB CDC-ACM serial port or over BLE.
+The reSpeaker Clip ships in a closed housing, so a firmware update never needs
+a probe or an opened case: the image goes in over **Bluetooth**, or over
+**USB** through the charging base. Both paths speak MCUboot's mcumgr Simple
+Management Protocol (SMP) — over the SMP service of the running app, or over
+the bootloader's USB CDC-ACM serial port.
 
 > The bootloader's USB serial recovery and the application's UART console are
 > independent. **Production builds (console off) still support USB serial DFU.**
 
-## At a glance
+## Which way should I update?
 
-| Method | Probe? | Tool | Artifact |
-|--------|--------|------|----------|
-| **USB serial DFU** (recommended) | No | `nrfutil mcu-manager` / `mcumgr` / nRF Connect | `*-signed.bin` or `*-ota.zip` |
-| BLE OTA | No | nRF Connect app / `mcumgr` | `*-ota.zip` |
-| Programmer | Yes (J-Link) | `west flash` / `nrfutil device program` | `*-merged.hex` |
+| Your situation | Way | You need |
+|----------------|-----|----------|
+| Everyday, with the phone app | [From the phone app](#from-the-phone-app) | SenseCraft Voice and a Bluetooth connection |
+| No app, or the app's update is not an option | [BLE OTA](#ble-ota) with the `-ota.zip`, for example from nRF Connect | A phone with nRF Connect |
+| The app no longer starts, or Bluetooth is unavailable | [USB serial recovery](#usb-serial-recovery) | A computer, a data cable and the charging base |
+| A developer with a debug probe | [Programmer](#programmer-when-a-probe-is-available) | J-Link and the SWD pads |
 
-Native USB-DFU (`dfu-util`) is **not** used — see [Why not dfu-util / native USB-DFU?](#why-not-dfu-util--native-usb-dfu).
+Native USB-DFU (`dfu-util`) is **not** used — see
+[Why not dfu-util / native USB-DFU?](#why-not-dfu-util--native-usb-dfu).
+
+## What happens during an update
+
+The new image is uploaded into the device's **secondary slot** while the
+current firmware keeps running. Nothing active is touched until the whole
+image has arrived and its signature has been verified. On the next reboot
+MCUboot copies it over the primary slot and starts it; the OLED shows the
+upload and the copy as a progress bar.
+
+This board's MCUboot runs in **overwrite-only** mode: there is no
+test-and-confirm step and no automatic revert. A good image simply boots; a
+bad one has to be replaced by entering recovery again.
+
+An update started from the phone app also **erases the device's settings**:
+the Clip comes back with its defaults and has to be paired again.
 
 ## Getting the firmware
 
@@ -24,9 +43,9 @@ tag, each containing the 8 artifacts listed below:
 <https://github.com/Seeed-Studio/reSpeaker_Clip/releases>
 
 - **Field users** normally want the **production** build: upload
-  `clip-<v>-production-signed.bin` (app-only upgrade) or
-  `clip-<v>-production-ota.zip` (app + network core) — this is the low-power
-  image with the serial console disabled.
+  `clip-<version>-production-signed.bin` (app-only upgrade) or
+  `clip-<version>-production-ota.zip` (app + network core) — this is the
+  low-power image with the serial console disabled.
 - **Debug** builds (console on, higher idle current) are for development and
   post-mortem log inspection.
 - Developers can also **build locally** — see
@@ -43,10 +62,10 @@ are named `clip-<version>-{debug,production}-*`:
 
 | File | What it is | Use with |
 |------|-----------|----------|
-| `clip-<v>-*-merged.hex` | Full image (MCUboot + app + net core) | Programmer |
-| `clip-<v>-*-merged_CPUNET.hex` | Network core only | Programmer |
-| `clip-<v>-*-signed.bin` | Signed **app** image | USB serial DFU, BLE (mcumgr) |
-| `clip-<v>-*-ota.zip` | Multi-image package (app + net core) | USB serial DFU, BLE (mcumgr/nRF Connect) |
+| `clip-<version>-*-merged.hex` | Full image (MCUboot + app + net core) | Programmer |
+| `clip-<version>-*-merged_CPUNET.hex` | Network core only | Programmer |
+| `clip-<version>-*-signed.bin` | Signed **app** image | USB serial DFU, BLE (mcumgr) |
+| `clip-<version>-*-ota.zip` | Multi-image package (app + net core) | USB serial DFU, BLE (mcumgr/nRF Connect) |
 
 (`debug` and `production` variants of each = the 8 files; a local build's
 `output/<version>/` export is the same set.)
@@ -54,18 +73,65 @@ are named `clip-<version>-{debug,production}-*`:
 For an app-only field upgrade, upload the `-signed.bin`. For a full app + net-core
 upgrade, upload the `-ota.zip`.
 
-## Entering USB serial recovery mode
+## From the phone app
 
-MCUboot (`CONFIG_MCUBOOT_SERIAL=y`, `CONFIG_BOOT_SERIAL_CDC_ACM=y`) exposes an SMP
-console over USB. Enter it one of three ways (USB/VBUS must be present):
+SenseCraft Voice updates the Clip over Bluetooth — see
+[Device management](../app/device.md#firmware-update). It can fetch the new
+version from the cloud, or take a firmware file (`zip` or `bin`) you choose.
 
-- **1200 baud** (recommended — every app has it, no button): open the device's USB
-  CDC-ACM port at **1200 baud**. The app detects the line-coding change, writes the
-  boot-mode retention register, and reboots into serial recovery. See
-  [1200-baud auto-trigger](#1200-baud-auto-trigger-app-update) below.
-- **Button** (field): hold the **user button** (GPIO1.15) while connecting USB
-  (or while powering on). The device enumerates as a serial port, e.g. `/dev/ttyACM0`
-  (Linux), `COMx` (Windows), `/dev/cu.usbmodem*` (macOS).
+## USB serial recovery
+
+MCUboot (`CONFIG_MCUBOOT_SERIAL=y`, `CONFIG_BOOT_SERIAL_CDC_ACM=y`) exposes an
+SMP console over USB. The device is then in *recovery mode*: the OLED shows
+**Recovery Mode**, and the computer sees it as the serial device
+*reSpeaker Clip DFU*.
+
+### Enter recovery from the charging base
+
+No tools are needed for this step — only the base, a data cable and a computer.
+
+1. Switch the Clip **off** if it is on. Do this off the base: on USB power the
+   device ignores the power-off gesture.
+2. Connect the charging base to the computer with a USB **data** cable. A
+   charge-only cable will not work.
+3. Seat the Clip on the base so that the contacts connect firmly — twist it
+   gently.
+4. Press and hold the **Action Button** while the device starts, and keep
+   holding until the OLED shows **Recovery Mode**.
+5. The computer enumerates a serial port:
+
+   | System | Port |
+   |--------|------|
+   | Windows | `COMx` — several may appear for *reSpeaker Clip DFU*; try the one listed as `vcom: 1` first |
+   | macOS | `/dev/cu.usbmodem*` |
+   | Linux | `/dev/ttyACM0` |
+
+6. Upload the firmware and reset the device:
+
+   ```sh
+   nrfutil device list
+   nrfutil mcu-manager serial image-upload --firmware clip-<version>-production-signed.bin --serial-port <port>
+   nrfutil mcu-manager serial reset --serial-port <port>
+   ```
+
+   If the progress reaches 100 % and the tool does not return by itself, run
+   the reset command and check the version afterwards (`AT+VERSION`).
+
+If the **Recovery Mode** screen does not appear, the contacts are probably not
+connected — the device is on the base but not on USB. Reseat it and try again.
+
+### The three ways in
+
+Serial recovery can be entered in three ways. All of them need USB power:
+
+- **1200 baud** (recommended when the app runs — every app has it, no button): open
+  the device's USB CDC-ACM port at **1200 baud**. The app detects the line-coding
+  change, writes the boot-mode retention register, and reboots into serial recovery.
+  See [1200-baud auto-trigger](#1200-baud-auto-trigger-app-update) below.
+- **Button** (the way in when the app does not run): hold the **Action Button**
+  (GPIO1.15) while connecting USB, or while the device powers on — the procedure
+  above. The device enumerates as a serial port, e.g. `/dev/ttyACM0` (Linux),
+  `COMx` (Windows), `/dev/cu.usbmodem*` (macOS).
 - **Software** (app-initiated): the app writes the boot-mode retention register
   (`boot_mode0`, the `zephyr,boot-mode` node) and reboots; MCUboot then enters
   serial recovery on the next boot (e.g. the clip app's `AT+DFU` over BLE).
@@ -150,15 +216,15 @@ nrfutil device list
 
 # Upload the app image (single-core field upgrade)
 nrfutil mcu-manager serial image-upload \
-    --firmware clip-0.0.5-production-signed.bin \
+    --firmware clip-<version>-production-signed.bin \
     --serial-port /dev/ttyACM0
 
 # ...or the full package (app + net core)
 nrfutil mcu-manager serial image-upload \
-    --firmware clip-0.0.5-production-ota.zip \
+    --firmware clip-<version>-production-ota.zip \
     --serial-port /dev/ttyACM0
 
-# Reset to apply (MCUboot verifies signature and swaps on next boot)
+# Reset to apply (MCUboot verifies the signature and copies the image on next boot)
 nrfutil mcu-manager serial reset --serial-port /dev/ttyACM0
 ```
 
@@ -170,7 +236,7 @@ The upstream mcumgr CLI (`go install github.com/apache/mynewt-mcumgr/cli/mcumgr@
 
 ```sh
 mcumgr --conntype serial --connstring dev=/dev/ttyACM0,mtu=512 \
-    image upload clip-0.0.5-production-signed.bin
+    image upload clip-<version>-production-signed.bin
 
 # Inspect / confirm / reset
 mcumgr --conntype serial --connstring dev=/dev/ttyACM0,mtu=512 image list
@@ -193,13 +259,13 @@ Same SMP protocol over Bluetooth LE. Use the `-ota.zip`.
 - **nrfutil**:
   ```sh
   nrfutil mcu-manager ble image-upload \
-      --firmware clip-0.0.5-production-ota.zip \
+      --firmware clip-<version>-production-ota.zip \
       --address <DEVICE-BLE-MAC>
   ```
 - **mcumgr**:
   ```sh
   mcumgr --conntype ble --connstring peer_name=Clip \
-      image upload clip-0.0.5-production-ota.zip
+      image upload clip-<version>-production-ota.zip
   ```
   (`peer_name` does a prefix match against the device's BLE advertised name,
   which is `Clip XXXX` — the 4 hex suffix of the FICR device id. Note that
@@ -249,7 +315,7 @@ Full image, no signature-slot dance:
 ```sh
 west flash --build-dir build-clip && nrfutil device reset
 # or
-nrfutil device program --firmware clip-0.0.5-production-merged.hex --serial-number <JLINK-SN>
+nrfutil device program --firmware clip-<version>-production-merged.hex --serial-number <JLINK-SN>
 ```
 
 > `west flash --reset` does **not** work on this board — reset separately with
@@ -275,7 +341,7 @@ partition is enlarged.
 
 ## Post-upgrade verification
 
-After the swap and reboot:
+After the copy and the reboot:
 
 ```sh
 nrfutil mcu-manager serial image-list --serial-port /dev/ttyACM0   # running image + hash

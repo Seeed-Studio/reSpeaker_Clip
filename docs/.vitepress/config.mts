@@ -47,6 +47,9 @@ const app: Item[] = [
 
 const guide: Item[] = [
   { text: 'Buttons and display', link: '/guide/buttons-and-display' },
+  { text: 'Recording', link: '/guide/recording' },
+  { text: 'Wi-Fi', link: '/guide/wifi' },
+  { text: 'USB', link: '/guide/usb' },
   { text: 'Firmware Upgrade', link: '/guide/firmware-update' },
   { text: 'Device FAQ', link: '/guide/faq' },
 ]
