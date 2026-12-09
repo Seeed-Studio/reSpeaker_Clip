@@ -60,10 +60,9 @@ recording.
 
 Recordings live on the Clip's internal storage. Things worth knowing:
 
-- **Capacity.** An hour of recording takes about 12 MB: the encoder targets
-  32 kbps, but it is variable-bit-rate, and a 17-minute test recording
-  averaged 26 kbps on disk. That is roughly 170 hours on the 2 GB of the
-  product; quieter material compresses a little further.
+- **Capacity.** About 120 hours fit on the Clip. The encoder targets 32 kbps,
+  about 14 MB per hour for continuous sound; speech with pauses needs less — a
+  17-minute test recording averaged 12 MB per hour.
 - **Space.** Recordings are refused when the storage is nearly full. The free
   space is shown by `AT+STORAGE` and on the app's device page.
 - **After a sync.** The phone app deletes a recording from the Clip once it is

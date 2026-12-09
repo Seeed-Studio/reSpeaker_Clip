@@ -75,7 +75,7 @@ device on again.
 | Audio | 16 kHz mono, Opus at 32 kbps; *normal* and *enhanced* modes (noise suppression and dereverberation) |
 | Display | 0.5-inch OLED, 88 × 48 pixels |
 | Interaction | Action Button, vibration motor |
-| Internal storage | 2 GB — about 170 hours of recording at roughly 12 MB per hour (the product specification says about 250 hours) |
+| Internal storage | 2 GB — about 120 hours of recording |
 | Battery | 240 mAh rechargeable Li-Po; 14 hours of continuous recording in enhanced mode, 18 hours in endurance mode |
 | Charging | 4-pin magnetic connector, charging base with USB-C |
 | USB | USB serial (CDC ACM) and mass storage (the recording storage) through the base |
