@@ -41,6 +41,15 @@ button once to show the status. Its brightness can be raised with
   Wi-Fi off with `AT+WIFI=off`, or wait three minutes for it to switch itself
   off.
 
+## Wi-Fi does not switch on
+
+- **A recording is running — or paused.** The device refuses Wi-Fi while it
+  records. Stop the recording first; a paused one has to be stopped as well.
+- **Battery low.** Wi-Fi is refused below 15 % or 3.5 V while the device is not
+  charging.
+- **Router mode.** `AT+WSTA` needs the router's name and password first. See
+  [Wi-Fi](wifi.md).
+
 ## A recording sounds poor
 
 - Keep the microphone openings on top free. Fabric over the device dulls the

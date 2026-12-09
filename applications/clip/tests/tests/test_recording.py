@@ -13,7 +13,7 @@ import asyncio
 import re
 
 from clip import ClipCommands
-from clip.exceptions import StateError, CommandError
+from clip.exceptions import StateError, CommandError, ClipError
 
 
 @pytest.mark.asyncio
@@ -203,6 +203,43 @@ class TestStateTransitions:
         await commands.stop_recording()
         result = await commands.wait_for_state("IDLE", timeout=5.0)
         assert result is True
+
+    async def test_wifi_refused_while_paused(self, commands: ClipCommands, device):
+        """Wi-Fi must stay off while a recording is paused.
+
+        PAUSED used to accept WIFI_ON. Once that Wi-Fi session ended the
+        device was back in IDLE with the microphone pipeline still paused:
+        the button could neither start (already recording) nor stop (IDLE)
+        a recording, and only AT+STOP recovered.
+        """
+        await commands.ensure_idle()
+        await commands.start_recording("normal")
+        await commands.wait_for_recording_to_start(timeout=5.0)
+        try:
+            assert await commands.pause_recording()
+            assert await commands.wait_for_state("PAUSED", timeout=5.0)
+
+            with pytest.raises(CommandError) as refused:
+                await commands.wifi_on()
+            # the state is the reason, not a low battery
+            assert "current state" in str(refused.value)
+            assert (await commands.get_state()).state == "PAUSED"
+
+            # The recording is untouched, and Wi-Fi stays refused while it runs
+            assert await commands.resume_recording()
+            assert (await commands.get_state()).state == "RECORDING"
+            with pytest.raises(CommandError):
+                await commands.wifi_on()
+        finally:
+            # AT+STOP also recovers the old firmware, where wifi_on() above
+            # succeeded: the state machine is then in IDLE while the pipeline
+            # is still paused, which ensure_idle() cannot clear.
+            for command in ("AT+WIFI=off", "AT+STOP"):
+                try:
+                    await device.send_command(command)
+                except ClipError:
+                    pass
+            await commands.wait_for_recording_to_stop(timeout=5.0)
 
 
 @pytest.mark.asyncio

@@ -52,7 +52,7 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
 - **One bond.** One Bluetooth connection, one bond; the production image does
   not let a second phone take a paired device over.
 - **Wi-Fi excludes recording.** `AT+START` is refused while Wi-Fi is up, in
-  both modes.
+  both modes, and Wi-Fi cannot be started while a recording runs or is paused.
 - **Nothing is recognised on the device.** The firmware records and streams;
   speech-to-text runs elsewhere.
 

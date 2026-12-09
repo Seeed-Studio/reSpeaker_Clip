@@ -7,7 +7,7 @@ characteristic, and the button gestures that trigger them. For command
 responses see the [AT Command Reference](at-commands.md).
 
 <figure>
-  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF with WIFI_SYNC; TRANSMITTING, ERROR and OTA are dashed">
+  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF between IDLE and WIFI_SYNC only; TRANSMITTING, ERROR and OTA are dashed">
   <figcaption>The states of the device and the events that move between them.</figcaption>
 </figure>
 
@@ -16,68 +16,42 @@ responses see the [AT Command Reference](at-commands.md).
 
 ### 5.1 Device State Machine
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      Global Device State                     │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌──────────────┐                                          │
-│  │ UNINITIALIZED│                                          │
-│  └───────┬──────┘                                          │
-│          │ boot complete                                    │
-│          ▼                                                  │
-│  ┌──────────────┐  AT+START/button RTC   ┌──────────┐       │
-│  │     IDLE     │<────────────────────────│RECORDING │       │
-│  └──┬───┬──────┘                        └─────┬────┘       │
-│     │   │                                      │            │
-│     │   │ AT+WIFI=on                             │ AT+STOP/   │
-│     │   ▼                                      │ Long press │
-│     │ ┌──────────────┐                          │            │
-│     │ │  WIFI_SYNC  │                          │            │
-│     │ └──────┬───────┘                          ▼            │
-│     │        │                                      │            │
-│     │        │ AT+WIFI=off                          │            │
-│     │        ▼                                      │            │
-│     │     IDLE                                    ┌─────┴────┐       │
-│     │                                            │   IDLE   │       │
-│     │ AT+DOWNLOAD                                  └──────────┘       │
-│     │                                            │                    │
-│     ▼                                            ▼                    │
-│  ┌──────────────┐                                       │
-│  │ TRANSMITTING │  (AT+CANCEL / completion / disconnect  │
-│  └──────┬───────┘   → IDLE; no PAUSED transfer state)    │
-│          │                                                │
-│          │ AT+CANCEL / Error                              │
-│          ▼                                                │
-│  ┌──────────────┐                                       │
-│  │    ERROR     │──────────────────────────────────────┘
-│  └──────────────┘         Recovery / AT+REBOOT          │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
-```
+The device is in exactly one state. Every event is checked against a table;
+an event the current state does not allow is refused and the state stays.
 
-**States:**
-- **UNINITIALIZED**: Booting, hardware initialization
-- **IDLE**: Ready to record, transfer, or start WiFi
+| State ↓ / Event → | START | STOP | PAUSE | RESUME | MARK | WIFI_ON | WIFI_OFF |
+|-------------------|-------|------|-------|--------|------|---------|----------|
+| `IDLE` | `RECORDING` | – | – | – | – | `WIFI_SYNC` | – |
+| `RECORDING` | – | `IDLE` | `PAUSED` | – | same | – | – |
+| `PAUSED` | – | `IDLE` | – | `RECORDING` | same | – | – |
+| `WIFI_SYNC` | – | – | – | – | same | same | `IDLE` |
+
+`same` keeps the state. The status-display, USB and power-off events keep it
+in every row. `UNINITIALIZED`, `TRANSMITTING`, `ERROR` and `OTA` are in the
+firmware's table but never entered, so they are left out here; the complete
+table is in the
+[Product Requirements](../firmware/requirements.md#42-state-transition-table).
+
+**States a client sees** — the `state` field of `AT+GSTAT` and of the
+`state_change` event: `IDLE`, `RECORDING`, `PAUSED`, `WIFI_SYNC`
+(`UNINITIALIZED` only while booting).
+
+- **IDLE**: Ready to record, download, or start WiFi
 - **RECORDING**: Actively recording audio
-- **TRANSMITTING**: Actively transferring file
-- **WIFI_SYNC**: WiFi AP active, file transfer available
-- **PAUSED**: Recording paused
-- **ERROR**: Error state, requires intervention
-- **OTA**: Firmware update in progress
-
-> Only `IDLE`, `RECORDING`, `PAUSED` and `WIFI_SYNC` are entered by the 1.0.0
-> application. `TRANSMITTING` and `ERROR` are in the transition table but have
-> no writer: a download runs while the device state stays where it was, and
-> `OTA` reports its progress without changing the state.
-- **OTA**: Defined for firmware-upload flows but never entered during an upload
-  (DFU activity is tracked by a separate flag); button input is ignored while
-  an upload runs
+- **PAUSED**: Recording paused — still a recording
+- **WIFI_SYNC**: WiFi session active (access point or router mode), downloads available
 
 **Constraints:**
-- Cannot start WiFi while recording (RECORDING → WIFI_SYNC is invalid)
-- Cannot start recording while WiFi is active (WIFI_SYNC → RECORDING is invalid)
-- Only IDLE state can transition to RECORDING or WIFI_SYNC
+- WiFi cannot be started while a recording runs **or is paused**: `AT+WIFI=on`
+  and `AT+WSTA` answer `Cannot start WiFi in current state`. Stop the
+  recording first.
+- A recording cannot be started while WiFi is up, in either mode: `AT+START`
+  is refused.
+- `PAUSE` only from `RECORDING`; `RESUME` only from `PAUSED`.
+
+> A download does not change the state: there is no `TRANSMITTING` state in
+> practice and no paused transfer. An `OTA` upload reports its progress
+> without changing the state; button input is ignored while an upload runs.
 
 ### 5.2 Recording State Machine
 

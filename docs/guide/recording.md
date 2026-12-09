@@ -11,7 +11,9 @@ display and the vibration motor tell you, are in
 [Buttons and display](buttons-and-display.md).
 
 A recording can also be started from the phone app or with `AT+START`; `AT+PAUSE`
-and `AT+RESUME` pause it — there is no pause gesture on the button.
+and `AT+RESUME` pause it — there is no pause gesture on the button. While a
+recording runs, or is paused, Wi-Fi cannot be switched on: stop the recording
+first.
 
 ## Two recording modes
 

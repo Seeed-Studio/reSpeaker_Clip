@@ -245,6 +245,13 @@ in every row, and `OTA_DONE` takes OTA back to IDLE. Only IDLE, RECORDING,
 PAUSED and WIFI_SYNC are entered today: nothing writes TRANSMITTING, ERROR or
 OTA — a download runs while the device state stays where it was.
 
+Recording and Wi-Fi exclude each other in both directions: `START` is refused
+while a Wi-Fi session is up, and `WIFI_ON` is refused in RECORDING **and in
+PAUSED**. A paused recording still holds the Opus encoder and the preprocessor
+on the system heap, which the Wi-Fi bring-up needs; and a Wi-Fi session that
+started from PAUSED used to end in IDLE with the pipeline still paused — the
+button could neither start nor stop a recording until `AT+STOP`.
+
 **CPU Boost System:**
 ```c
 // Reference-counted: 128MHz when count > 0, 64MHz when count == 0
@@ -939,63 +946,48 @@ Main thread: clip_event_process()
 ## 6. State Machine Design
 
 <figure>
-  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF with WIFI_SYNC; TRANSMITTING, ERROR and OTA are dashed">
+  <img src="../assets/diagrams/state-machine.svg" alt="State machine: UNINITIALIZED boots to IDLE; START to RECORDING; STOP back; PAUSE and RESUME with PAUSED; WIFI_ON and WIFI_OFF between IDLE and WIFI_SYNC only; TRANSMITTING, ERROR and OTA are dashed">
   <figcaption>States and transitions; dashed boxes are in the table but not entered today.</figcaption>
 </figure>
 
 
 ### 6.1 Device State Machine
 
+The transitions the application performs, in plain text (the full table,
+including the rows it never enters, is in §5 and in the
+[Product Requirements](requirements.md#42-state-transition-table)):
+
 ```
-  +----------------+
-  | UNINITIALIZED  |
-  +-------+--------+
-          | boot
-          v
-  +-------+--------+  START      +------------+
-  |      IDLE      |------------>| RECORDING  |
-  +---+----+----+--+            +-----+------+
-      |    |    |                      |
-      |    |    |  STOP                 | STOP
-      |    |    +<---------------------+
-      |    |
-      |    |  WIFI_ON
-      |    v
-      |  +---------------+  WIFI_OFF
-      |  |   WIFI_SYNC    |<----------+
-      |  +---------------+
-      |
-      |  (TRANSMITTING managed by transfer subsystem, not device state)
-      |
-      |  PAUSE (during RECORDING)
-      v
-  +---+----+----+--+
-  |    PAUSED     |  RESUME -> RECORDING
-  +------+--------+  STOP -> IDLE
-         |
-         | Error
-         v
-  +------+--------+
-  |     ERROR     |  START -> IDLE
-  +---------------+
+  UNINITIALIZED --boot--> IDLE
+
+  IDLE --START--> RECORDING --STOP--> IDLE
+  RECORDING --PAUSE--> PAUSED --RESUME--> RECORDING
+  PAUSED --STOP--> IDLE
+
+  IDLE --WIFI_ON--> WIFI_SYNC --WIFI_OFF--> IDLE
+
+  (MARK, STATUS_SHOW, USB and the power-off screen events keep the state)
 ```
 
 **Valid Transitions:**
 
 | From | To | Trigger | Side Effects |
 |------|-----|---------|-------------|
-| IDLE | RECORDING | START | audio_start, haptic, display rec |
-| RECORDING | IDLE | STOP | audio_stop, haptic, display idle |
+| IDLE | RECORDING | START | audio_start, display rec |
+| RECORDING | IDLE | STOP | audio_stop, haptic (two buzzes), display idle |
 | RECORDING | PAUSED | PAUSE | audio_pause, haptic, display pause |
 | PAUSED | RECORDING | RESUME | audio_resume, haptic, display rec |
-| PAUSED | IDLE | STOP | audio_stop, haptic, display idle |
+| PAUSED | IDLE | STOP | audio_stop, haptic (two buzzes), display idle |
 | IDLE | WIFI_SYNC | WIFI_ON | wifi_request_async(on) — worker runs wifi_on() |
 | WIFI_SYNC | IDLE | WIFI_OFF | wifi_request_async(off) / pure state commit (see wifi.c) |
-| ERROR | IDLE | START | (transition only) |
-| Any | (same) | MARK | audio_add_bookmark, display mark |
+| Any | (same) | MARK | audio_add_bookmark, haptic, display mark |
 | Any | (same) | STATUS_SHOW | display status |
 | Any | (same) | POWER_OFF_SHOW | display power-off screen |
 | Any | (same) | power-off release | `clip_request_shutdown()`: stop recording, cancel a transfer, save the gauge state, PMIC ship mode |
+
+**Refused** (`CLIP_EVENT_INVALID`, the state does not change): `WIFI_ON` in
+RECORDING or PAUSED; `START` in WIFI_SYNC; `PAUSE` outside RECORDING;
+`RESUME` outside PAUSED.
 
 ### 6.2 Transfer State Machine
 

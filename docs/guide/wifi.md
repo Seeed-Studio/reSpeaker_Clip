@@ -38,7 +38,8 @@ see [UDP File Transfer](../protocol/udp.md).
 - **Battery.** Wi-Fi refuses to start below 15 % battery or 3.5 V. On the
   charger this limit does not apply.
 - **Recording.** Wi-Fi and recording are mutually exclusive: `AT+START` is
-  refused while Wi-Fi is up, and `AT+WIFI=on` while a recording runs.
+  refused while Wi-Fi is up, and `AT+WIFI=on` (or `AT+WSTA`) while a recording
+  runs or is paused. Stop the recording first.
 - **Timeout.** The access point stops itself three minutes after it started
   or after the last client disconnected. A client that stays connected keeps
   it up.

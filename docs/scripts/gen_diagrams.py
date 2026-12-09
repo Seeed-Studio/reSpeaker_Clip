@@ -566,8 +566,9 @@ def transports(c):
 @diagram("state-machine", 960, 570, "Device state machine",
          "States and transitions of the Clip firmware: UNINITIALIZED boots to IDLE; START goes "
          "to RECORDING, STOP back to IDLE; PAUSE and RESUME between RECORDING and PAUSED; "
-         "WIFI_ON from IDLE or PAUSED goes to WIFI_SYNC and WIFI_OFF returns. TRANSMITTING, "
-         "ERROR and OTA are defined in the table but not entered by the 1.0.0 application.")
+         "WIFI_ON from IDLE goes to WIFI_SYNC and WIFI_OFF returns, while Wi-Fi is refused "
+         "while a recording runs or is paused. TRANSMITTING, ERROR and OTA are defined in the "
+         "table but not entered by the 1.0.0 application.")
 def state_machine(c):
     def node(x0, y0, w, h, name, sub=None, cls="hi", dash=None, size=16):
         c.box(x0, y0, w, h, [name], sub, cls=cls, size=size, dash=dash)
@@ -596,10 +597,10 @@ def state_machine(c):
     c.link(wifi[0] + 173, wifi[1] + 48, idle[0] - 3, idle[1] + 48, "ln")
     c.label(300, 222, "WIFI_ON", cls="t")
     c.label(300, 296, "WIFI_OFF", cls="t")
-    # PAUSED -> WIFI_SYNC, routed under IDLE
-    c.elbow([(paused[0] + 25, paused[1] + 67), (paused[0] + 25, 416), (200, 416),
-             (200, wifi[1] + 67)], "lnb")
-    c.label(300, 404, "WIFI_ON", cls="t")
+    # No PAUSED -> WIFI_SYNC: Wi-Fi is refused while a recording runs or is
+    # paused (clip_event.c transition_table), as in RECORDING.
+    c.text(c.w - 22, 402, "Wi-Fi is refused while a recording", 12, "end", "t2", italic=True)
+    c.text(c.w - 22, 420, "runs or is paused.", 12, "end", "t2", italic=True)
     # bookmark: a self-loop on RECORDING
     c.curve(f"M{rec[0] + 50} {rec[1] - 3} C{rec[0] + 50} {rec[1] - 70}, {rec[0] + 140} "
             f"{rec[1] - 70}, {rec[0] + 140} {rec[1] - 3}", "ln")

@@ -1194,7 +1194,9 @@ All fields are additive: a host written for the pre-STA firmware can ignore
 **State Change:** IDLE → WIFI_SYNC (on), WIFI_SYNC → IDLE (off)
 
 **Constraints:**
-- Cannot start WiFi while recording
+- Cannot start WiFi while a recording runs **or is paused** — both keep the
+  codec state the Wi-Fi bring-up needs; the answer is
+  `"Cannot start WiFi in current state"`. Stop the recording first
 - Cannot start recording while WiFi is active
 - `AT+WIFI=on` always means **AP mode**: a running STA session is torn down first
 
@@ -1306,6 +1308,8 @@ AT+WSTA?
   `AT+START` answers `{"ok":false,"msg":"WiFi active, cannot record"}` (and
   the button shows the WiFi-blocked screen). Send `AT+WSTA=off` first; the
   saved credentials reconnect with `AT+WSTA=on` afterwards.
+- The reverse holds too: `AT+WSTA` is refused (`"Cannot start WiFi in current
+  state"`) while a recording runs or is paused.
 
 **Error Cases:**
 - `"Usage: AT+WSTA=<ssid>,<psk> | on | off"`, `"No credentials, use AT+WSTA=<ssid>,<psk>"`,

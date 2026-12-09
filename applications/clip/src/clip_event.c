@@ -51,6 +51,12 @@ LOG_MODULE_REGISTER(clip_event, LOG_LEVEL_WRN); /* chatty event-flow logs */
  * transition_table[current_state][event] = next_state
  *
  *                  START  STOP   PAUSE  RESUME MARK   WIFI_ON WIFI_OFF POFF_S POFF_E STATUS USB   OTA_S OTA_D
+ *
+ * WIFI_ON is refused in PAUSED as it is in RECORDING: a paused recording
+ * still holds the codec state on the heap. It used to be allowed — the
+ * session ended through WIFI_OFF -> IDLE and the device then sat in IDLE
+ * with the pipeline still paused (button START answered -EBUSY, STOP is
+ * invalid in IDLE) until an AT+STOP force-stop or a reboot.
  */
 static const uint8_t transition_table[CLIP_STATE_OTA + 1][CLIP_EVENT_COUNT] = {
     /* UNINITIALIZED */ { 0, 0, 0, 0, 0, 0, 0, TRANS_SAME, TRANS_SAME, 0,    0,    0,    0 },
@@ -72,7 +78,7 @@ static const uint8_t transition_table[CLIP_STATE_OTA + 1][CLIP_EVENT_COUNT] = {
                          TRANS_SAME, TRANS_SAME, TRANS_SAME },
     /* PAUSED        */ { 0, CLIP_STATE_IDLE, 0, CLIP_STATE_RECORDING,
                          TRANS_SAME,
-                         CLIP_STATE_WIFI_SYNC, 0,
+                         0, 0,
                          TRANS_SAME, TRANS_SAME, 0,
                          TRANS_SAME, TRANS_SAME, TRANS_SAME },
     /* ERROR         */ { CLIP_STATE_IDLE, 0, 0, 0, 0,
