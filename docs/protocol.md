@@ -262,6 +262,7 @@ Set configuration or execute with parameters:
 - `AT+DOWNLOAD=<session/file>` - Download file
 - `AT+WIFI=<on|off>` - Start/stop WiFi AP
 - `AT+WSTA=<ssid>,<psk>` - Join a router (STA mode); `on`/`off`/`scan`/`diag` variants
+- `AT+UDP=<ip>,<port>` - Sync server for phone-less LAN sync; `auto,<0|1>` / `off` variants
 - `AT+USB=<on|off>` - Enable/disable USB CDC+MSC
 - `AT+LOG=<off|info|debug>` - Set SD log backend level
 
@@ -279,6 +280,7 @@ Query current configuration:
 - `AT+SN?` - Get serial number + device MAC
 - `AT+WIFI?` - Get WiFi status (AP or STA, with `mode`, `supp`, `last_error`)
 - `AT+WSTA?` - Get WiFi STA status
+- `AT+UDP?` - Get the sync server configuration
 - `AT+USB?` - Get USB status
 - `AT+LOG?` - Get SD log backend status
 
@@ -1182,7 +1184,7 @@ AT+BRIGHTNESS?
 
 ##### AT+DEVICE - Device Name
 
-Get the device name.
+Get the device name and identifiers.
 
 **Request:**
 ```
@@ -1198,9 +1200,18 @@ AT+DEVICE?
 ```json
 {
   "ok": true,
-  "device": "Clip"
+  "device": "Clip A1B2",
+  "dev": "0a1b2c3d4e5f6071",
+  "sn": "SC24A03100012"
 }
 ```
+
+**Fields:**
+- `device`: BLE device name (`Clip XXXX`, suffix = last 4 hex of the chip id)
+- `dev`: the chip's 64-bit FICR device id as 16 lowercase hex chars — unique per
+  chip, stable across firmware updates and re-flashing; the id a sync server
+  sees in announcements (`AT+UDP`). Empty/`"unknown"` is never expected.
+- `sn`: factory serial number (`AT+SN`), empty if never written
 
 ---
 
@@ -1472,6 +1483,78 @@ not halt until power-cycled); the fault is recorded as above. If the device
 simply restarts with `fault` empty, the reset was external — check
 `resetreas` (brown-out, pin reset, lock-up).
 
+---
+
+##### AT+UDP - Sync Server (phone-less LAN sync)
+
+Tells the device where a "sync server" lives so recordings can be pulled
+without a phone. The device never uploads by itself: **whenever WiFi comes
+up** (STA or AP) it sends one announcement to the server — the same event the
+phone gets over BLE, plus its id — and the server then pulls with the regular
+UDP protocol and the Python SDK (`tests/tools/udp_sync_server.py`). CRC32,
+ACK and retransmission are exactly those of the phone flow.
+
+**Request (set the server):**
+```
+AT+UDP=192.168.199.10,8089
+```
+
+**Request (unattended sync on/off):**
+```
+AT+UDP=auto,1
+AT+UDP=auto,0
+```
+
+**Request (clear the server):**
+```
+AT+UDP=off
+```
+
+**Request (Query):**
+```
+AT+UDP?
+```
+
+**Response:**
+```json
+{"ok":true,"data":{"host":"192.168.199.10","port":8089,"auto":true,"window_s":90}}
+```
+
+**Fields:**
+- `host`: server IPv4 (dotted quad). Empty = no server; nothing is announced.
+- `port`: server UDP port (1–65535, default 8089 — the device's own port).
+- `auto`: unattended sync. When set, the device joins the saved router by
+  itself (`AT+WSTA` credentials) **after a recording stops**, **at boot** and
+  **after the router dropped it** — but only while the card holds recordings.
+  Recording and WiFi are mutually exclusive, so such a session is a short
+  window: it closes `window_s` seconds after the last transfer (a transfer in
+  progress keeps it open) and the device sends the `off` event before leaving.
+- `window_s`: `CONFIG_CLIP_STA_WINDOW_S` (default 90).
+
+Both settings persist in settings (cleared by `AT+FACTORY`, like the other
+`config/` keys).
+
+**Announcement (device → server, UDP frame type `0x40`):**
+```json
+{"event":"wifi","status":"on","dev":"0a1b2c3d4e5f6071","sn":"...",
+ "fw":"1.0.0","mode":"sta","ip":"192.168.199.204","port":8089,
+ "sessions":3,"bat":96}
+```
+`dev` is the chip's 64-bit FICR device id (16 hex chars, stable across
+firmware updates; also in `AT+DEVICE?`). `sessions` is the number of
+recordings on the card (`-1` if the card is not mounted). Three copies go out
+0/300/600 ms apart; `status:"off"` is sent once before the link goes down.
+The server learns the device's address from the datagram's source and the
+`ip`/`port` fields, then pulls (see `docs/udp_protocol.md`).
+
+**Security:** once a server is configured the device accepts UDP commands
+from that host only (the AT port has no authentication; STA mode is reachable
+from the whole LAN). Without a server the port stays open to whoever knows
+the AP password — as before.
+
+**Error Cases:**
+- `"Usage: AT+UDP=<ip>,<port> | auto,<0|1> | off"`, `"Usage: AT+UDP=<ip>,<port> (IPv4 dotted quad)"`, `"Invalid port (1-65535)"`
+- `"No server, use AT+UDP=<ip>,<port> first"` — `auto,1` needs a target
 
 ---
 

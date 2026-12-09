@@ -402,6 +402,16 @@ config CLIP_STA_RECORDING
 	  LOG_BUFFER_SIZE, HEAP_MEM_POOL_SIZE. A build without that headroom
 	  hung on the bench when recording started during a STA session.
 
+config CLIP_STA_WINDOW_S
+	int "Unattended sync: keep the STA link up this long after the last transfer (s)"
+	default 90
+	range 10 1200
+	help
+	  With AT+UDP=auto,1 the device joins the router by itself after a
+	  recording stops (and at boot) to let the sync server pull. Recording
+	  and WiFi are mutually exclusive, so the link is dropped again this many
+	  seconds after the last transfer.
+
 config CLIP_STA_PS_TIMEOUT_MS
 	int "STA power save: stay awake this long after a TX (ms), 0 = PS off"
 	default 600

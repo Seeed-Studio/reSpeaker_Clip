@@ -23,7 +23,9 @@
 #include "at_server.h"
 #include "clip.h"
 #include "clip_event.h"
+#include <zephyr/net/net_ip.h>
 #include "config.h"
+#include "udp_push.h"
 #include "battery.h"
 #include "app_version.h"
 #include "audio.h"
@@ -430,9 +432,14 @@ static int cmd_device_handler(struct at_cmd_ctx *ctx, char *response, size_t len
 {
     const char *device_name = ble_get_device_name();
     char name_buf[32];
+    char dev[17];
+    const char *sn = config_get_sn();
 
     snprintf(name_buf, sizeof(name_buf), "\"%s\"", device_name ? device_name : "Unknown");
-    int n = snprintf(response, len, "{\"ok\":true,\"device\":%s}", name_buf);
+    udp_push_device_id(dev, sizeof(dev));
+    int n = snprintf(response, len,
+                     "{\"ok\":true,\"device\":%s,\"dev\":\"%s\",\"sn\":\"%s\"}",
+                     name_buf, dev, sn ? sn : "");
     if (n < 0 || n >= len - 2) {
         return AT_ERR_NOMEM;
     }
@@ -1088,6 +1095,88 @@ static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                  wifi_is_sta_mode() ? "sta" : "ap", config_get_wifi_sta_ssid(),
                  wifi_supp_state_name(), wifi_get_last_error());
     }
+    return create_json_response(true, NULL, data, response, len);
+}
+
+/* UDP - sync server for phone-less LAN sync (see udp_push.c):
+ *   AT+UDP=<ip>,<port>   set the server (announcements + pull source)
+ *   AT+UDP=auto,<0|1>    unattended sync: join the router by itself when
+ *                        there is something to upload
+ *   AT+UDP=off           clear the server (and auto)
+ *   AT+UDP?              query */
+static int cmd_udp_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    char data[160];
+
+    if (ctx->type == AT_CMD_TYPE_SET || ctx->type == AT_CMD_TYPE_EXEC) {
+        if (!ctx->args || strlen(ctx->args) == 0) {
+            return create_json_response(false, "Usage: AT+UDP=<ip>,<port> | auto,<0|1> | off",
+                                        NULL, response, len);
+        }
+        char args[80];
+
+        strncpy(args, ctx->args, sizeof(args) - 1);
+        args[sizeof(args) - 1] = '\0';
+        for (char *q = args; *q; q++) {
+            if (*q >= 'A' && *q <= 'Z') {
+                *q = *q - 'A' + 'a';
+            }
+        }
+
+        int rc = 0;
+
+        if (strncmp(args, "auto,", 5) == 0) {
+            if (strcmp(args + 5, "1") == 0) {
+                if (!config_get_udp_host()[0]) {
+                    return create_json_response(false, "No server, use AT+UDP=<ip>,<port> first",
+                                               NULL, response, len);
+                }
+                rc = config_set_wifi_auto(true);
+            } else if (strcmp(args + 5, "0") == 0) {
+                rc = config_set_wifi_auto(false);
+            } else {
+                return create_json_response(false, "Usage: AT+UDP=auto,<0|1>", NULL, response, len);
+            }
+        } else if (strcmp(args, "off") == 0) {
+            (void)config_set_wifi_auto(false);
+            rc = config_set_udp_target("", config_get_udp_port());
+        } else {
+            /* <ip>,<port> */
+            char *comma = strchr(args, ',');
+            struct in_addr addr;
+            long port = 8089;
+
+            if (!comma) {
+                return create_json_response(false, "Usage: AT+UDP=<ip>,<port> (IPv4 dotted quad)",
+                                           NULL, response, len);
+            }
+            *comma = '\0';   /* split first: the address ends at the comma */
+            if (net_addr_pton(AF_INET, args, &addr) != 0) {
+                return create_json_response(false, "Usage: AT+UDP=<ip>,<port> (IPv4 dotted quad)",
+                                           NULL, response, len);
+            }
+            if (comma[1] != '\0') {
+                port = strtol(comma + 1, NULL, 10);
+            }
+            if (port < 1 || port > 65535) {
+                return create_json_response(false, "Invalid port (1-65535)", NULL, response, len);
+            }
+            rc = config_set_udp_target(args, (uint16_t)port);
+        }
+        if (rc != 0) {
+            return create_json_response(false, "Failed to save setting", NULL, response, len);
+        }
+        /* Target changed: re-parse it, and if unattended sync is on and
+         * the card holds recordings, open a window right away. */
+        udp_push_refresh();
+        udp_push_auto_kick();
+    }
+
+    snprintf(data, sizeof(data),
+             "{\"host\":\"%s\",\"port\":%u,\"auto\":%s,\"window_s\":%d}",
+             config_get_udp_host(), (unsigned)config_get_udp_port(),
+             config_get_wifi_auto() ? "true" : "false",
+             CONFIG_CLIP_STA_WINDOW_S);
     return create_json_response(true, NULL, data, response, len);
 }
 
@@ -2919,6 +3008,15 @@ int at_commands_register(void)
         .handler = cmd_wsta_handler,
     };
     err = at_server_register_cmd(&wsta_cmd);
+    if (err) return err;
+
+    /* UDP - sync server (phone-less LAN sync) */
+    static const struct at_command udp_cmd = {
+        .name = "UDP",
+        .flags = AT_CMD_SET | AT_CMD_QUERY | AT_CMD_EXEC,
+        .handler = cmd_udp_handler,
+    };
+    err = at_server_register_cmd(&udp_cmd);
     if (err) return err;
 
     /* WIFICFG - WiFi AP channel/regulatory domain */

@@ -77,6 +77,9 @@ struct clip_context {
         char wifi_reg_domain[3];    /* WiFi regulatory domain (2 chars + NUL, default "US") */
         char wifi_sta_ssid[33];     /* STA-mode router SSID (32 + NUL) */
         char wifi_sta_psk[65];      /* STA-mode router PSK (64 + NUL) */
+        char udp_host[16];          /* "Sync server" IPv4 (dotted quad + NUL); empty = none */
+        uint16_t udp_port;          /* its UDP port (default 8089) */
+        uint8_t wifi_auto;          /* 1: unattended sync — join the router when there is something to upload */
     } config;
 
     /* Status */

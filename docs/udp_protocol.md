@@ -30,6 +30,7 @@ explicit address; `udp_sync.py` discovers sessions the same way.
 | TRANSFER_DONE | 0x12 | S→C | All files complete |
 | AT_RESP | 0x20 | S→C | AT command response (JSON) |
 | HEARTBEAT | 0x30 | C→S | Keepalive (client→device only; the device never sends it) |
+| EVENT | 0x40 | S→C | Unsolicited JSON event (sync server only; see below) |
 
 All multi-byte fields are **little-endian**.
 
@@ -148,6 +149,30 @@ Field: type  len (2)   json_data
 | type | 1 | 0x20 |
 | len | 2 | Response length (uint16 LE) |
 | json_data | len | UTF-8 encoded JSON |
+
+### EVENT (0x40) — Server→Client (sync server)
+
+Sent only when a sync server is configured (`AT+UDP`). Frame:
+`[0]=0x40`, `[1..2]=length (uint16 LE)`, `[3..]=UTF-8 JSON`:
+
+```
+Byte:  [0]   [1] [2]  [3 ... 3+N-1]
+Field: type  len (2)   json
+```
+
+```json
+{"event":"wifi","status":"on","dev":"0a1b2c3d4e5f6071","sn":"...",
+ "fw":"1.0.0","mode":"sta","ip":"192.168.199.204","port":8089,
+ "sessions":3,"bat":96}
+```
+
+Emitted when WiFi comes up (three copies, 0/300/600 ms) and once (`status`
+`"off"`) before it goes down. Existing clients ignore the type: it is neither
+an AT response (0x20) nor file data, so a client with a command in flight is
+never confused. On receipt the server pulls the device at `ip:port` with the
+normal protocol (`tools/udp_sync_server.py`); several devices are told apart
+by `dev` and addressed from the datagram's source address (DHCP addresses and
+the nRF70 station MAC are not stable identifiers).
 
 ### HEARTBEAT (0x30) — Client→Server
 

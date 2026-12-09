@@ -37,6 +37,9 @@ LOG_MODULE_REGISTER(config, LOG_LEVEL_WRN); /* flash budget: INF kept for batter
 #define SETTING_SN              "sn/value"
 #define SETTING_WIFI_STA_SSID   "config/wifi_sta_ssid"
 #define SETTING_WIFI_STA_PSK   "config/wifi_sta_psk"
+#define SETTING_UDP_HOST        "config/udp_host"
+#define SETTING_UDP_PORT        "config/udp_port"
+#define SETTING_WIFI_AUTO       "config/wifi_auto"
 
 /* Product serial number (written once at the factory; lives in its own
  * settings subtree so AT+FACTORY — which only resets config/ keys —
@@ -326,6 +329,9 @@ static const struct config_entry config_table[] = {
     { SETTING_WIFI_REG_DOMAIN,  offsetof(struct clip_config, wifi_reg_domain), sizeof(char[3]) },
     { SETTING_WIFI_STA_SSID,    offsetof(struct clip_config, wifi_sta_ssid), sizeof(char[33]) },
     { SETTING_WIFI_STA_PSK,     offsetof(struct clip_config, wifi_sta_psk), sizeof(char[65]) },
+    { SETTING_UDP_HOST,         offsetof(struct clip_config, udp_host),   sizeof(char[16]) },
+    { SETTING_UDP_PORT,         offsetof(struct clip_config, udp_port),   sizeof(uint16_t) },
+    { SETTING_WIFI_AUTO,        offsetof(struct clip_config, wifi_auto),  sizeof(uint8_t) },
 };
 
 #define CONFIG_TABLE_SIZE (sizeof(config_table) / sizeof(config_table[0]))
@@ -466,6 +472,9 @@ static void config_set_defaults(struct clip_context *ctx)
     strncpy(ctx->config.wifi_reg_domain, CONFIG_CLIP_WIFI_AP_REG_DOMAIN, 3);
     ctx->config.wifi_sta_ssid[0] = '\0';
     ctx->config.wifi_sta_psk[0] = '\0';
+    ctx->config.udp_host[0] = '\0';
+    ctx->config.udp_port = 8089;   /* the device's own UDP port (WIFI_AP_UDP_PORT) */
+    ctx->config.wifi_auto = 0;
 }
 
 const char *config_get_wifi_sta_ssid(void)
@@ -499,6 +508,50 @@ int config_set_wifi_sta_creds(const char *ssid, const char *psk)
                                strlen(ctx->config.wifi_sta_psk));
     }
     return rc;
+}
+
+const char *config_get_udp_host(void)
+{
+    return clip_get_context()->config.udp_host;
+}
+
+uint16_t config_get_udp_port(void)
+{
+    return clip_get_context()->config.udp_port;
+}
+
+bool config_get_wifi_auto(void)
+{
+    return clip_get_context()->config.wifi_auto != 0;
+}
+
+int config_set_udp_target(const char *host, uint16_t port)
+{
+    struct clip_context *ctx = clip_get_context();
+    int rc;
+
+    if (!host || strlen(host) >= sizeof(ctx->config.udp_host) || port == 0) {
+        return -EINVAL;
+    }
+    strncpy(ctx->config.udp_host, host, sizeof(ctx->config.udp_host) - 1);
+    ctx->config.udp_host[sizeof(ctx->config.udp_host) - 1] = '\0';
+    ctx->config.udp_port = port;
+    rc = settings_save_one(SETTING_UDP_HOST, ctx->config.udp_host,
+                           strlen(ctx->config.udp_host));
+    if (rc == 0) {
+        rc = settings_save_one(SETTING_UDP_PORT, &ctx->config.udp_port,
+                               sizeof(ctx->config.udp_port));
+    }
+    return rc;
+}
+
+int config_set_wifi_auto(bool on)
+{
+    struct clip_context *ctx = clip_get_context();
+    uint8_t val = on ? 1 : 0;
+
+    ctx->config.wifi_auto = val;
+    return settings_save_one(SETTING_WIFI_AUTO, &val, sizeof(val));
 }
 
 /* settings_load watchdog. `done` is published by the thread that called

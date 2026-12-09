@@ -28,6 +28,7 @@
 #include "ble.h"
 #include "display.h"
 #include "transfer.h"
+#include "udp_push.h"
 
 
 #ifdef CONFIG_NRF70_SR_COEX
@@ -376,6 +377,8 @@ static void wifi_sta_event_handler(struct net_mgmt_event_callback *cb,
 		ble_notify_event("wifi", "off");
 		clip_post_event(CLIP_EVENT_WIFI_OFF);
 		wifi_request_async(false);
+		/* Unattended: come back and re-announce with back-off. */
+		udp_push_link_lost();
 		break;
 	default:
 		break;
@@ -468,6 +471,8 @@ int wifi_init(void)
 			LOG_WRN("wifi_ready cb reg failed %d", ret);
 		}
 	}
+
+	udp_push_init();
 
 	LOG_DBG("WiFi module initialized");
 
@@ -1163,6 +1168,11 @@ static int wifi_on(void)
 	 * BLE link back on its normal cadence. */
 	ble_set_wifi_busy(false);
 
+	/* Tell the sync server we are reachable (STA and AP alike; a no-op
+	 * without AT+UDP), then let an unattended window time out. */
+	udp_push_announce(true);
+	udp_push_window_start();
+
 	LOG_DBG("WiFi up (%s): %s:%d",
 			wifi_mode == CLIP_WIFI_MODE_STA ? "sta" : "ap",
 			wifi_mode == CLIP_WIFI_MODE_STA ? sta_ip : CONFIG_NET_CONFIG_MY_IPV4_ADDR,
@@ -1192,12 +1202,14 @@ static int wifi_off(void)
 		 * from that session are still up and would leak — stop them,
 		 * then finish the power-down instead of leaving ~30 mA on the
 		 * rail. */
+		udp_push_announce(false);
 		wifi_udp_stop();
 		wifi_power_down_iface(iface);
 		return 0;
 	}
 
-	/* Stop UDP server */
+	/* Tell the sync server we are leaving, then stop UDP server */
+	udp_push_announce(false);
 	wifi_udp_stop();
 
 	if (wifi_mode == CLIP_WIFI_MODE_STA)

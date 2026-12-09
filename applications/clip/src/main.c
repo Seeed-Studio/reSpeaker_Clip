@@ -30,6 +30,7 @@
 #include "button.h"
 #include "display.h"
 #include "wifi.h"
+#include "udp_push.h"
 #include "wifi_udp.h"
 #include "transport_udp.h"
 #include "clip_event.h"
@@ -329,6 +330,9 @@ int clip_init(void)
 
     /* Transition to idle state */
     clip_event_get_state();  /* Already set by clip_event_init */
+
+    /* Unattended sync: leftovers from before a reboot/power loss. */
+    udp_push_auto_kick();
 
     LOG_INF("ready: normal=%u/%u enhanced=%u/%u",
            CONFIG_CLIP_NORMAL_BITRATE, CONFIG_CLIP_NORMAL_COMPLEXITY,

@@ -581,6 +581,36 @@ void transport_udp_update_client_addr(const struct sockaddr *addr, socklen_t len
     }
 }
 
+void transport_udp_set_peer(const struct sockaddr *addr, socklen_t len)
+{
+    if (!addr || len == 0 || len > sizeof(udp_client_addr)) {
+        return;
+    }
+    transport_udp_update_client_addr(addr, len);
+    transport_udp_update_active(true);
+}
+
+int transport_udp_send_event(const char *json)
+{
+    size_t n = json ? strlen(json) : 0;
+    uint8_t frame[3 + 480];
+
+    if (server_sock < 0) {
+        return -EBADF;
+    }
+    if (udp_client_len == 0) {
+        return -ENOTCONN;
+    }
+    if (n == 0 || n > 480) {
+        return -EINVAL;
+    }
+    frame[0] = UDP_FRAME_EVENT;
+    frame[1] = n & 0xFF;
+    frame[2] = (n >> 8) & 0xFF;
+    memcpy(&frame[3], json, n);
+    return raw_sendto(frame, sizeof(frame) - (sizeof(frame) - 3 - n));
+}
+
 void transport_udp_notify_file_ack(uint8_t result, const uint8_t *bitmap,
 				   uint16_t bitmap_len, uint16_t total_seqs)
 {

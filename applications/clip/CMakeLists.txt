@@ -29,6 +29,7 @@ target_sources(app PRIVATE
     src/audio.c
     src/storage.c
     src/transfer.c
+    src/udp_push.c
     src/rtc_stream.c
     src/haptic.c
     src/button.c

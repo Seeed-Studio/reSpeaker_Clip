@@ -227,6 +227,7 @@ All commands return JSON responses. Key commands:
 - `AT+DELETE=<session_id>` - Session management
 - `AT+MODE`, `AT+BRIGHTNESS` - Configuration (`AT+AUTODEL` removed — the policy was stored but never enforced; `noise_suppress`/`dereverb_enabled` have no AT setter and keep their Kconfig defaults)
 - `AT+WIFI=on|off` - WiFi AP control (start is refused while discharging below `CLIP_WIFI_MIN_BATTERY_PERCENT` (15%) / `_MV` (3500 mV); charging/VBUS bypasses; an already-running AP is not torn down)
+- `AT+UDP=<ip>,<port>|auto,<0|1>|off|?` - Sync server for phone-less LAN sync (`udp_push.c`): when WiFi comes up the device announces itself (UDP frame 0x40, same JSON as the BLE `wifi` event + `dev` FICR id); a server (`tests/tools/udp_sync_server.py`) pulls with the Python SDK. `auto,1`: the device joins the router by itself after a recording stops / at boot / after router loss, for `CLIP_STA_WINDOW_S` (90 s) after the last transfer. With a server configured, UDP commands from other hosts are dropped.
 - `AT+WSTA=<ssid>,<psk>|on|off|?` - STA mode: the device joins the user's router (phone and device share the LAN); the UDP server then runs on the router-leased IP (port 8089 unchanged). No auto-off (AP mode's 3-min timer does not apply; a router disconnect ends the session and powers the RPU down); 802.11 power save is enabled while associated (`CLIP_STA_PS_TIMEOUT_MS`); `AT+WIFI` keeps meaning AP and tears a STA session down first. Diagnostics: `AT+WSTA=scan` (dual-band scan), `AT+WSTA=diag` (supplicant state, event/heap counters); `AT+WIFI?` carries `mode`/`supp`/`last_error`.
 - `AT+LOG=off|info|debug` - SD log backend (debug default: info; `debug` only on the debug image — production is compiled at INF and rejects it); off lets the SD card idle power-gate
 - `AT+TIME=<timestamp>` - Time sync
@@ -341,11 +342,11 @@ PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 
 
 - `boards/seeed/clip/` - Board Support Package (device trees, Kconfig, CMake)
 - `applications/clip/` - Main application
-  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, fault_record.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
+  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, fault_record.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, udp_push.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
   - `include/` - Headers for each module
   - `sysbuild/` - MCUboot + network-core radio sysbuild config
   - `tests/clip/` - Python library (wifi.py, codec.py, transfer.py, etc.)
-  - `tests/tools/` - Tools: ble_terminal.py, clip-cli.py, clip-web.py, decode_opus.py, record.py, serial_terminal.py, sync.py, test_cancel_handoff.py, udp_sync.py, udp_terminal.py
+  - `tests/tools/` - Tools: ble_terminal.py, clip-cli.py, clip-web.py, decode_opus.py, record.py, serial_terminal.py, sync.py, test_cancel_handoff.py, udp_sync.py, udp_terminal.py, udp_sync_server.py (LAN sync server)
   - `tests/tests/` - Application pytest suite (test_basic, test_config, test_edge_cases, test_recording, test_storage, test_transfer, test_unit)
   - `prj.conf` - Kconfig
 - `samples/` - Examples (hello_world, button_demo, lua_repl, opus_encode, t5838, http_server, wifi_ap_iperf, wifi_ble_coex, suspend_to_ram)

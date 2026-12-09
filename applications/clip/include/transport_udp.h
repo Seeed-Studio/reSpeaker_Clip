@@ -24,6 +24,7 @@
 #define UDP_FRAME_TRANSFER_DONE 0x12  /* Server→Client: all files complete */
 #define UDP_FRAME_AT_RESP       0x20  /* Server→Client: AT command response (JSON) */
 #define UDP_FRAME_HEARTBEAT     0x30  /* Bidirectional: keepalive */
+#define UDP_FRAME_EVENT         0x40  /* Server→peer: unsolicited JSON event (device online/offline) */
 
 /**
  * @brief Frame header sizes
@@ -176,6 +177,16 @@ void transport_udp_update_active(bool active);
  * @brief Update client address for responses (called from wifi_udp)
  */
 void transport_udp_update_client_addr(const struct sockaddr *addr, socklen_t len);
+
+/* Point the transport at a peer before anything has been received (the
+ * receive path normally learns the peer from the last datagram). Makes the
+ * transport "active" so responses and DATA frames can be sent. */
+void transport_udp_set_peer(const struct sockaddr *addr, socklen_t len);
+
+/* Send an unsolicited JSON event (UDP_FRAME_EVENT + JSON) to the current
+ * peer. Not an AT_RESP: a client with a command in flight would otherwise
+ * take it for that command's answer. json must be < 480 bytes. */
+int transport_udp_send_event(const char *json);
 
 /**
  * @brief Notify FILE_ACK received (called from wifi_udp server thread)

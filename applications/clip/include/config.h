@@ -276,6 +276,17 @@ const char *config_get_wifi_sta_ssid(void);
 const char *config_get_wifi_sta_psk(void);
 int config_set_wifi_sta_creds(const char *ssid, const char *psk);
 
+/* "Sync server": where the device announces itself when WiFi comes up
+ * (see AT+UDP). Empty host = no server configured. */
+const char *config_get_udp_host(void);
+uint16_t config_get_udp_port(void);
+
+/* Unattended sync: join the router automatically when there is something
+ * to upload and a server is configured. */
+bool config_get_wifi_auto(void);
+int config_set_udp_target(const char *host, uint16_t port);
+int config_set_wifi_auto(bool on);
+
 /**
  * @brief Arm/disarm the settings_load watchdog
  *

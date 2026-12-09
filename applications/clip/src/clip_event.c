@@ -32,6 +32,7 @@
 #include "wifi.h"
 #include "storage.h"
 #include "transfer.h"
+#include "udp_push.h"
 #include "rtc_stream.h"
 #include "usb_cdc.h"
 #include "button.h"
@@ -989,6 +990,10 @@ static enum clip_event_result execute_transition(enum clip_event event,
             }
             ble_notify_state_change("IDLE", audio_get_session_id(), dur);
         }
+
+        /* Unattended sync: now that the card is closed, join the router
+         * and let the server pull (no-op unless AT+UDP=auto,1). */
+        udp_push_auto_kick();
 
         return CLIP_EVENT_OK;
     }

@@ -24,6 +24,7 @@
 #include "at_server.h"
 #include "transport.h"
 #include "transport_udp.h"
+#include "udp_push.h"
 
 LOG_MODULE_REGISTER(wifi_udp, LOG_LEVEL_WRN); /* chatty plumbing logs */
 
@@ -161,6 +162,12 @@ static void udp_server_thread(void *p1, void *p2, void *p3)
             continue;
         }
         if (ret > 0) {
+            /* With a sync server configured (AT+UDP) only that host may
+             * talk to us: the AT port has no authentication and any other
+             * sender would also re-point the file stream at itself. */
+            if (!udp_push_source_ok((struct sockaddr *)&client_addr)) {
+                continue;
+            }
             /* Track client address for responses */
             if (client_len > 0) {
                 transport_udp_update_client_addr((struct sockaddr *)&client_addr, client_len);
