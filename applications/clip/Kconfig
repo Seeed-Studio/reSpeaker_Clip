@@ -390,6 +390,28 @@ config CLIP_WIFI_TIMEOUT_MS
 	  Timer starts after AP is enabled, restarts on client disconnect.
 	  Set to 0 to disable auto-off.
 
+config CLIP_STA_RECORDING
+	bool "Allow recording while a STA session is up (experimental)"
+	default n
+	help
+	  Normally recording is refused while WiFi is active (AP or STA), like
+	  it always was. Enable to let a device that is joined to a router keep
+	  recording. The codec state needs ~50 KB of the system heap on top of
+	  the ~22 KB a STA session holds, so this also needs a bigger heap (or a
+	  smaller RTC queue / log buffer) — see CLIP_RTC_QUEUE_FRAMES,
+	  LOG_BUFFER_SIZE, HEAP_MEM_POOL_SIZE. A build without that headroom
+	  hung on the bench when recording started during a STA session.
+
+config CLIP_STA_PS_TIMEOUT_MS
+	int "STA power save: stay awake this long after a TX (ms), 0 = PS off"
+	default 600
+	range 0 10000
+	help
+	  In STA mode the station enables 802.11 power save once associated.
+	  A station that never sleeps starves BLE on 2.4 GHz. After every TX the
+	  station stays awake this long so replies and bulk transfers keep
+	  flowing. 0 disables power save (worst case for BLE).
+
 config CLIP_CHARGE_ERROR_RECOVERY
 	bool "Automatically clear latched charger errors (BCHGERRREASON)"
 	default n

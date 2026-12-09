@@ -13,6 +13,12 @@ at FILE_END via an accumulated CRC32, with a FILE_ACK response from the client.
 **Network**: Device acts as WiFi AP (IP: 192.168.4.1), client connects to UDP
 port 8089. All communication is bidirectional on a single socket.
 
+In **STA mode** (`AT+WSTA=<ssid>,<psk>`, see `docs/protocol.md`) the device is a
+station on the user's router instead: same socket, same port 8089, same frames —
+only the device address changes to the one leased by the router (returned in the
+`AT+WSTA` response and in `AT+WSTA?`). Tools take it with `--host <ip>` / an
+explicit address; `udp_sync.py` discovers sessions the same way.
+
 ## Frame Types
 
 | Type | Value | Direction | Description |

@@ -261,6 +261,7 @@ Set configuration or execute with parameters:
 - `AT+MARKS=<session>` - Get session bookmarks
 - `AT+DOWNLOAD=<session/file>` - Download file
 - `AT+WIFI=<on|off>` - Start/stop WiFi AP
+- `AT+WSTA=<ssid>,<psk>` - Join a router (STA mode); `on`/`off`/`scan`/`diag` variants
 - `AT+USB=<on|off>` - Enable/disable USB CDC+MSC
 - `AT+LOG=<off|info|debug>` - Set SD log backend level
 
@@ -276,7 +277,8 @@ Query current configuration:
 - `AT+PAIR?` - Get pairing status
 - `AT+GC` - Same as the SET form (EXEC command)
 - `AT+SN?` - Get serial number + device MAC
-- `AT+WIFI?` - Get WiFi AP status
+- `AT+WIFI?` - Get WiFi status (AP or STA, with `mode`, `supp`, `last_error`)
+- `AT+WSTA?` - Get WiFi STA status
 - `AT+USB?` - Get USB status
 - `AT+LOG?` - Get SD log backend status
 
@@ -1309,16 +1311,31 @@ AT+WIFI?
 - `port`: UDP transfer port (8089)
 - `running`: Whether AP is active
 - `connected`: Whether a client is connected
+- `mode`: `"ap"` (this command) or `"sta"` (see [AT+WSTA](#atwsta---wifi-sta-join-a-router))
+- `supp`: wpa_supplicant state of the interface (`SCANNING`, `COMPLETED`, `none` = interface down)
+- `last_error`: outcome of the most recent WiFi bring-up, empty after a success
+  (e.g. `ok ap@4458ms`, `ap:no_result@1`, `ready_to`, `cold_retry -116`) — the field
+  has no console, so failures name their stage here
+
+All fields are additive: a host written for the pre-STA firmware can ignore
+`mode`, `supp` and `last_error`.
 
 **State Change:** IDLE → WIFI_SYNC (on), WIFI_SYNC → IDLE (off)
 
 **Constraints:**
 - Cannot start WiFi while recording
 - Cannot start recording while WiFi is active
+- `AT+WIFI=on` always means **AP mode**: a running STA session is torn down first
 
 **Auto-off:** WiFi AP automatically stops after 3 minutes
 (`CONFIG_CLIP_WIFI_TIMEOUT_MS`; 0 disables) — the timer runs from AP start or
 the last client disconnect; **an associated client keeps the AP up**, even when idle.
+STA sessions ([AT+WSTA](#atwsta---wifi-sta-join-a-router)) are not auto-off.
+
+**Bring-up robustness:** every WiFi start power-cycles the nRF7002. The first
+power-on after a long idle can miss the bus driver's fixed handshake windows;
+the firmware then retries once with a full RPU cold boot (~3 s more) instead
+of failing.
 
 **Error Cases:**
 - `{"ok":false,"msg":"Missing argument (on/off)"}` / `"Invalid argument (use on/off)"`
@@ -1331,10 +1348,105 @@ the last client disconnect; **an associated client keeps the AP up**, even when 
 - `"WiFi busy"` — an `AT+WIFI=off` arrived while a bring-up was still queued
   or in flight. The OFF was dropped (a newer ON supersedes it), not failed;
   wait for the AP to come up, then turn it off.
-- `"WiFi start timed out"` — bring-up did not finish within 30 s (radio in a
+- `"WiFi start timed out"` — bring-up did not finish within 40 s (radio in a
   bad state); the AP is not up. Failure/success is judged from the AP's
   actual state at response time, so `ok:true` always means the SSID is
   connectable.
+
+---
+
+##### AT+WSTA - WiFi STA (join a router)
+
+`AT+WIFI` makes the Clip an Access Point that the phone joins. `AT+WSTA` is the
+alternative: **the Clip joins the user's router** as a station, phone and Clip
+share the LAN, and the phone keeps its internet connection (phones drop an AP
+that has no internet). The UDP protocol is unchanged — same port (8089), same
+frames — only the device address differs (leased by the router).
+
+**Request (connect with credentials):**
+```
+AT+WSTA=<ssid>,<psk>
+```
+
+**Request (reconnect with the saved credentials):**
+```
+AT+WSTA=on
+```
+
+**Request (leave the router — `AT+WIFI` is AP mode again):**
+```
+AT+WSTA=off
+```
+
+**Request (diagnostics):**
+```
+AT+WSTA=scan
+AT+WSTA=diag
+```
+
+**Request (Query):**
+```
+AT+WSTA?
+```
+
+**Response (connected):**
+```json
+{
+  "ok": true,
+  "data": {
+    "mode": "sta",
+    "ssid": "ASUS",
+    "ip": "192.168.199.196",
+    "port": 8089
+  }
+}
+```
+
+**Fields:**
+- `ssid`: the router SSID that was configured
+- `ip`: address leased by the router's DHCP — use this as the UDP target
+- `port`: UDP transfer port (8089)
+
+**Semantics:**
+- Arguments are split on the **first** comma: an SSID must not contain a
+  comma, a PSK may. SSID 1–32 chars, PSK 8–64 chars (empty = open network).
+  Both are stored in settings and survive a reboot.
+- A connect typically takes ~10 s (dual-band scan + association + DHCP); the
+  command blocks until it succeeds or definitively fails (budget ~40 s).
+- **No auto-off**: a STA session stays up until `AT+WSTA=off`, until an
+  `AT+WIFI=on|off` switches back to AP mode, or until the router drops the
+  device (the device then sends `{"event":"wifi","status":"off"}` and returns
+  to IDLE).
+- Compatibility: `AT+WIFI` keeps its pre-STA meaning (AP). While a STA
+  session is up, `AT+WIFI=on` tears it down and brings up the AP.
+- Same battery floor as `AT+WIFI=on` (15 % / 3500 mV unless charging).
+- **Recording is refused while a STA session is up**, exactly like the AP:
+  `AT+START` answers `{"ok":false,"msg":"WiFi active, cannot record"}` (and
+  the button shows the WiFi-blocked screen). Send `AT+WSTA=off` first; the
+  saved credentials reconnect with `AT+WSTA=on` afterwards.
+
+**Error Cases:**
+- `"Usage: AT+WSTA=<ssid>,<psk> | on | off"`, `"No credentials, use AT+WSTA=<ssid>,<psk>"`,
+  `"Invalid SSID (1-32 chars)"`, `"Invalid PSK (8-64 chars, or empty for open)"`
+- `"Battery too low, charge first"`, `"Cannot start WiFi in current state"`
+- `"Failed to start STA (<last_error>)"` — the request was refused
+- `"Failed to connect (<last_error> rc=<n> c=<on>/<off>/<connect>)"` /
+  `"STA start timed out (...)"` — association or DHCP failed. `<last_error>`
+  names the stage: `sta:req=<n>` (request rejected), `sta:no_result@<try>,<ms>`
+  (no association result), `sta:assoc=<status>@<try>,<ms>` (association failed),
+  `sta:dhcp_to@<try>` (no lease), `ready_to` / `rpu_boot=<n>` (radio did not come up).
+
+**Diagnostics (no console in the field):**
+- `AT+WSTA=scan` — active scan of both bands while WiFi is off (~4–20 s, powers
+  the radio up and down again):
+  `{"ok":true,"data":{"scan":"done n=57 best=-25 st=0 | ASUS rssi=-61 band=0 ch=4 sec=1 mfp=0 | 4096ms"}}`
+  — `n` BSSes found, strongest RSSI seen, scan status; then the configured
+  SSID's strongest BSS (`band` 0 = 2.4 GHz / 1 = 5 GHz, `ch`, `sec` 1 = WPA2-PSK,
+  `mfp` 0/1/2) or `-` when the SSID is not visible.
+- `AT+WSTA=diag` — supplicant state, event counters (`ev` = association results /
+  disconnect results / DHCP leases seen since boot), `conn_ms` (request →
+  association result), `calls` (`wifi_on`/`wifi_off`/connect), system-heap
+  free bytes and high-water mark, audio thread stack head-room.
 
 ---
 

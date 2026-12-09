@@ -35,9 +35,13 @@ static struct {
     .running = false,
 };
 
-/* Command registry */
+/* Command registry. 32 were used at 1.0.0 (a 33rd command returned -ENOMEM
+ * and silently aborted the registration of everything after it); leave
+ * headroom so new commands do not have to be folded into subcommands. */
+#define AT_MAX_COMMANDS 48
+
 static struct {
-    const struct at_command *cmds[32];
+    const struct at_command *cmds[AT_MAX_COMMANDS];
     int count;
 } cmd_registry = { .count = 0 };
 
@@ -51,7 +55,7 @@ int at_server_register_cmd(const struct at_command *cmd)
         return -EINVAL;
     }
 
-    if (cmd_registry.count >= 32) {
+    if (cmd_registry.count >= AT_MAX_COMMANDS) {
         return -ENOMEM;
     }
 

@@ -867,6 +867,228 @@ static int cmd_factory_handler(struct at_cmd_ctx *ctx, char *response, size_t le
     return ret;
 }
 
+/* WSTA Command Handler - STA mode (device joins the user's router).
+ *
+ * AT+WSTA=<ssid>,<psk>   Store router credentials, switch to STA, connect
+ * AT+WSTA=on             Connect with the stored credentials
+ * AT+WSTA=off            Disconnect; the mode falls back to AP (AT+WIFI)
+ * AT+WSTA?               Status (running, ssid, LAN ip, port)
+ *
+ * Why a separate command: AT+WIFI keeps its exact AP-only contract (legacy
+ * clients are untouched); only additive JSON keys ("mode") were added there.
+ * The whole event/state-machine/worker flow is shared with AP mode — the
+ * dispatcher still commits WIFI_SYNC, the worker still runs wifi_on(), and
+ * wifi_on() branches on the mode set here.
+ */
+static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    if (ctx->type == AT_CMD_TYPE_SET || ctx->type == AT_CMD_TYPE_EXEC) {
+        char args[128];
+
+        if (!ctx->args || strlen(ctx->args) == 0) {
+            return create_json_response(false, "Usage: AT+WSTA=<ssid>,<psk> | on | off", NULL, response, len);
+        }
+        strncpy(args, ctx->args, sizeof(args) - 1);
+        args[sizeof(args) - 1] = '\0';
+
+        char arg[16];
+        strncpy(arg, args, sizeof(arg) - 1);
+        arg[sizeof(arg) - 1] = '\0';
+        for (char *p = arg; *p; p++) {
+            if (*p >= 'A' && *p <= 'Z') {
+                *p = *p - 'A' + 'a';
+            }
+        }
+
+        bool want_connect = false;
+        bool have_creds = false;
+
+        /* Diagnostics (there is no console in the field). */
+        if (strcmp(arg, "scan") == 0) {
+            char out[176];
+            char data[224];
+
+            wifi_scan_probe(out, sizeof(out));
+            snprintf(data, sizeof(data), "{\"scan\":\"%s\"}", out);
+            return create_json_response(true, NULL, data, response, len);
+        }
+        if (strncmp(arg, "ps", 2) == 0 && arg[2] != '\0') {
+            /* ps<ms>: 0 disables power save, otherwise the stay-awake time
+             * after a TX. Takes effect at the next association. */
+            char data[96];
+            long v = strtol(arg + 2, NULL, 10);
+
+            if (v < 0 || v > 10000) {
+                return create_json_response(false, "Usage: AT+WSTA=ps<ms 0-10000>", NULL, response, len);
+            }
+            snprintf(data, sizeof(data), "{\"ps_timeout_ms\":%u}",
+                     (unsigned)wifi_sta_ps_config((unsigned)v));
+            return create_json_response(true, NULL, data, response, len);
+        }
+        if (strcmp(arg, "diag") == 0) {
+            size_t heap_free = 0, heap_max = 0;
+            uint16_t ev_conn = 0, ev_disc = 0, ev_addr = 0;
+            int conn_ms = 0;
+            char data[400];
+
+            wifi_heap_stats(&heap_free, &heap_max);
+            wifi_sta_event_stats(&ev_conn, &ev_disc, &ev_addr, &conn_ms);
+            uint16_t c_on = 0, c_off = 0, c_conn = 0;
+
+            wifi_call_stats(&c_on, &c_off, &c_conn);
+            snprintf(data, sizeof(data),
+                     "{\"supp\":\"%s\",\"ev\":\"%u/%u/%u\",\"conn_ms\":%d,"
+                     "\"calls\":\"%u/%u/%u\",\"heap_free\":%u,"
+                     "\"heap_max_used\":%u,\"audio_stack_free\":%u}",
+                     wifi_supp_state_name(), (unsigned)ev_conn, (unsigned)ev_disc,
+                     (unsigned)ev_addr, conn_ms, (unsigned)c_on, (unsigned)c_off,
+                     (unsigned)c_conn, (unsigned)heap_free, (unsigned)heap_max,
+                     (unsigned)audio_thread_stack_free());
+            return create_json_response(true, NULL, data, response, len);
+        }
+
+        if (strcmp(arg, "off") == 0 || strcmp(arg, "0") == 0) {
+            if (wifi_ap_is_running()) {
+                struct clip_event_result_info info;
+                int ret = clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info);
+                if (ret == 0) {
+                    wifi_wait_ops_done(K_SECONDS(10));
+                }
+            }
+            wifi_set_mode_sta(false);   /* AT+WIFI=on is AP again */
+            return create_json_response(true, NULL, "{\"mode\":\"ap\"}", response, len);
+        } else if (strcmp(arg, "on") == 0 || strcmp(arg, "1") == 0) {
+            if (!config_get_wifi_sta_ssid()[0]) {
+                return create_json_response(false, "No credentials, use AT+WSTA=<ssid>,<psk>", NULL, response, len);
+            }
+            want_connect = true;
+        } else {
+            /* <ssid>,<psk> — split on the FIRST comma so a psk may contain
+             * commas; an ssid may not (documented limitation). */
+            char *comma = strchr(args, ',');
+            if (!comma) {
+                return create_json_response(false, "Usage: AT+WSTA=<ssid>,<psk>", NULL, response, len);
+            }
+            *comma = '\0';
+            const char *ssid = args;
+            const char *psk = comma + 1;
+            size_t slen = strlen(ssid);
+            size_t plen = strlen(psk);
+
+            if (slen == 0 || slen > 32) {
+                return create_json_response(false, "Invalid SSID (1-32 chars)", NULL, response, len);
+            }
+            if (plen != 0 && (plen < 8 || plen > 64)) {
+                return create_json_response(false, "Invalid PSK (8-64 chars, or empty for open)", NULL, response, len);
+            }
+            if (config_set_wifi_sta_creds(ssid, psk) != 0) {
+                return create_json_response(false, "Failed to save credentials", NULL, response, len);
+            }
+            have_creds = true;
+            want_connect = true;
+        }
+
+        if (want_connect) {
+            /* Same power gate as AP mode: WiFi is a tens-of-mA load. */
+            if (!wifi_ap_is_running() && !battery_wifi_allowed()) {
+                return create_json_response(false, "Battery too low, charge first", NULL, response, len);
+            }
+
+            /* Already up in the other mode: tear down first so wifi_on()
+             * runs the STA path. Same mode already up: just reconnect. */
+            if (wifi_ap_is_running() && !wifi_is_sta_mode()) {
+                struct clip_event_result_info info;
+                int ret = clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info);
+                if (ret == 0) {
+                    wifi_wait_ops_done(K_SECONDS(10));
+                }
+            } else if (wifi_ap_is_running() && wifi_is_sta_mode()) {
+                struct clip_event_result_info info;
+                int ret = clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info);
+                if (ret == 0) {
+                    wifi_wait_ops_done(K_SECONDS(10));
+                }
+            }
+
+            wifi_set_mode_sta(true);
+
+            struct clip_event_result_info info;
+            int ret = clip_post_event_sync(CLIP_EVENT_WIFI_ON, &info);
+            if (ret != 0 || info.result != CLIP_EVENT_OK) {
+                if (info.result == CLIP_EVENT_INVALID) {
+                    return create_json_response(false, "Cannot start WiFi in current state", NULL, response, len);
+                }
+                char msg[96];
+
+                snprintf(msg, sizeof(msg), "Failed to start STA (%s)", wifi_get_last_error());
+                return create_json_response(false, msg, NULL, response, len);
+            }
+
+            /* STA bring-up budget: up to 3 associate attempts x 20 s +
+             * DHCP 20 s. The worker answers well inside this. */
+            ret = wifi_wait_ops_done(K_SECONDS(40));
+
+            /* Same rule as AT+WIFI=on: the verdict is the COMPLETED
+             * OPERATION. The up-flag is also written from the mgmt
+             * thread (lease event) and was seen still down a moment after
+             * the worker reported success — give it a short grace window
+             * before answering failure for an op that succeeded. */
+            for (int i = 0; i < 20 && ret == 0 && !wifi_ap_is_running(); i++) {
+                k_sleep(K_MSEC(100));
+            }
+
+            if (!wifi_ap_is_running()) {
+                char msg[160];
+                uint16_t c_on = 0, c_off = 0, c_conn = 0;
+
+                wifi_call_stats(&c_on, &c_off, &c_conn);
+                /* wifi_last_error names the stage (request refused, no
+                 * association result, association status, DHCP timeout);
+                 * rc / call counts follow a false failure once seen after
+                 * a successful association. */
+                if (ret == -EAGAIN) {
+                    snprintf(msg, sizeof(msg), "STA start timed out (%s rc=%d c=%u/%u/%u m=%u)",
+                             wifi_get_last_error(), ret, (unsigned)c_on,
+                             (unsigned)c_off, (unsigned)c_conn,
+                             (unsigned)wifi_ap_run_mark());
+                } else {
+                    snprintf(msg, sizeof(msg), "Failed to connect (%s rc=%d c=%u/%u/%u m=%u)",
+                             wifi_get_last_error(), ret, (unsigned)c_on,
+                             (unsigned)c_off, (unsigned)c_conn,
+                             (unsigned)wifi_ap_run_mark());
+                }
+                return create_json_response(false, msg, NULL, response, len);
+            }
+
+            char data[256];
+            snprintf(data, sizeof(data),
+                     "{\"mode\":\"sta\",\"ssid\":\"%s\",\"ip\":\"%s\",\"port\":%d}",
+                     config_get_wifi_sta_ssid(), wifi_get_ip_address(), WIFI_AP_UDP_PORT);
+            return create_json_response(true, NULL, data, response, len);
+        }
+
+        (void)have_creds;
+        return create_json_response(false, "Usage: AT+WSTA=<ssid>,<psk> | on | off", NULL, response, len);
+    }
+
+    /* Query */
+    char data[288];
+    if (wifi_ap_is_running() && wifi_is_sta_mode()) {
+        snprintf(data, sizeof(data),
+                 "{\"running\":true,\"mode\":\"sta\",\"ssid\":\"%s\",\"ip\":\"%s\",\"port\":%d,"
+                 "\"supp\":\"%s\",\"last_error\":\"%s\"}",
+                 config_get_wifi_sta_ssid(), wifi_get_ip_address(), WIFI_AP_UDP_PORT,
+                 wifi_supp_state_name(), wifi_get_last_error());
+    } else {
+        snprintf(data, sizeof(data),
+                 "{\"running\":false,\"mode\":\"%s\",\"ssid\":\"%s\",\"supp\":\"%s\","
+                 "\"last_error\":\"%s\"}",
+                 wifi_is_sta_mode() ? "sta" : "ap", config_get_wifi_sta_ssid(),
+                 wifi_supp_state_name(), wifi_get_last_error());
+    }
+    return create_json_response(true, NULL, data, response, len);
+}
+
 /* REBOOT Command Handler - Reboot the device */
 static int cmd_reboot_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
@@ -2165,6 +2387,21 @@ static int cmd_wifi_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         }
 
         if (strcmp(arg, "on") == 0 || strcmp(arg, "1") == 0) {
+            /* AT+WIFI always means AP mode: a previous AT+WSTA may have
+             * left the mode on STA. Reset it so the legacy command keeps
+             * its exact pre-STA behaviour. A STA session that is still
+             * connected counts as "running" too — tear it down first,
+             * otherwise the bring-up below would short-circuit and answer
+             * with AP credentials while no AP exists. */
+            if (wifi_ap_is_running() && wifi_is_sta_mode()) {
+                struct clip_event_result_info info;
+
+                if (clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info) == 0) {
+                    wifi_wait_ops_done(K_SECONDS(10));
+                }
+            }
+            wifi_set_mode_sta(false);
+
             /* WiFi AP is a tens-of-mA load; don't let a host start it on a
              * low cell (brown-out risk). Charging/VBUS bypasses the check
              * inside battery_wifi_allowed(). If the AP is already up, keep
@@ -2225,7 +2462,7 @@ static int cmd_wifi_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 
             char data[256];
             snprintf(data, sizeof(data),
-                     "{\"ssid\":\"%s\",\"password\":\"%s\",\"ip\":\"%s\",\"port\":%d}",
+                     "{\"ssid\":\"%s\",\"password\":\"%s\",\"ip\":\"%s\",\"port\":%d,\"mode\":\"ap\"}",
                      wifi_get_ssid(), wifi_get_password(), wifi_get_ip_address(), WIFI_AP_UDP_PORT);
             return create_json_response(true, NULL, data, response, len);
 
@@ -2262,14 +2499,28 @@ static int cmd_wifi_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         }
     } else {
         /* Query status */
-        char data[256];
-        if (wifi_ap_is_running()) {
+        char data[288];
+
+        /* last_error: outcome of the most recent bring-up (empty after a
+         * success) — the field has no console. */
+        if (wifi_ap_is_running() && wifi_is_sta_mode()) {
             snprintf(data, sizeof(data),
-                     "{\"running\":true,\"ssid\":\"%s\",\"password\":\"%s\",\"ip\":\"%s\",\"port\":%d,\"connected\":%s}",
+                     "{\"running\":true,\"mode\":\"sta\",\"ssid\":\"%s\",\"ip\":\"%s\",\"port\":%d,"
+                     "\"supp\":\"%s\",\"last_error\":\"%s\"}",
+                     config_get_wifi_sta_ssid(), wifi_get_ip_address(), WIFI_AP_UDP_PORT,
+                     wifi_supp_state_name(), wifi_get_last_error());
+        } else if (wifi_ap_is_running()) {
+            snprintf(data, sizeof(data),
+                     "{\"running\":true,\"ssid\":\"%s\",\"password\":\"%s\",\"ip\":\"%s\",\"port\":%d,\"connected\":%s,\"mode\":\"ap\",\"last_error\":\"%s\"}",
                      wifi_get_ssid(), wifi_get_password(), wifi_get_ip_address(), WIFI_AP_UDP_PORT,
-                     wifi_is_sta_connected() ? "true" : "false");
+                     wifi_is_sta_connected() ? "true" : "false",
+                     wifi_get_last_error());
         } else {
-            snprintf(data, sizeof(data), "{\"running\":false}");
+            snprintf(data, sizeof(data),
+                     "{\"running\":false,\"mode\":\"%s\",\"supp\":\"%s\","
+                     "\"last_error\":\"%s\"}",
+                     wifi_is_sta_mode() ? "sta" : "ap", wifi_supp_state_name(),
+                     wifi_get_last_error());
         }
         return create_json_response(true, NULL, data, response, len);
     }
@@ -2626,6 +2877,15 @@ int at_commands_register(void)
         .handler = cmd_wifi_handler,
     };
     err = at_server_register_cmd(&wifi_cmd);
+    if (err) return err;
+
+    /* WSTA - STA mode (device joins the user's router) */
+    static const struct at_command wsta_cmd = {
+        .name = "WSTA",
+        .flags = AT_CMD_SET | AT_CMD_QUERY | AT_CMD_EXEC,
+        .handler = cmd_wsta_handler,
+    };
+    err = at_server_register_cmd(&wsta_cmd);
     if (err) return err;
 
     /* WIFICFG - WiFi AP channel/regulatory domain */

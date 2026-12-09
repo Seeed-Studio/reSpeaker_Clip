@@ -641,8 +641,18 @@ void clip_event_process(void)
          * producers cannot redirect one another's request. */
         current_start_rtc = item.event == CLIP_EVENT_START && item.start_rtc;
 
-        /* Special case: recording blocked while WiFi active */
-        if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START) {
+        /* Special case: recording blocked while WiFi active (AP or STA).
+         * A device joined to a router (STA) may be allowed to keep
+         * recording with CONFIG_CLIP_STA_RECORDING — it needs heap
+         * headroom for the codec state on top of the STA session (a build
+         * without it hung on the bench, 2026-12-08). */
+#ifdef CONFIG_CLIP_STA_RECORDING
+        bool sta_up = wifi_is_sta_mode() && wifi_ap_is_running();
+#else
+        bool sta_up = false;
+#endif
+
+        if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START && !sta_up) {
             LOG_INF("Recording blocked: WiFi active");
             display_post_event(UI_EVENT_WIFI_BLOCKED);
             if (item.result) {
@@ -665,6 +675,17 @@ void clip_event_process(void)
         }
 
         uint8_t next = transition_table[current][item.event];
+
+        if (next == TRANS_INVALID && sta_up) {
+            if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START) {
+                /* record while on the LAN: the session stays up */
+                next = CLIP_STATE_RECORDING;
+            } else if (current == CLIP_STATE_RECORDING &&
+                       item.event == CLIP_EVENT_WIFI_OFF) {
+                /* leaving the router changes nothing else */
+                next = TRANS_SAME;
+            }
+        }
         if (next == TRANS_INVALID) {
             LOG_WRN("Invalid transition: state=%d event=%d", current, item.event);
             if (item.result) {

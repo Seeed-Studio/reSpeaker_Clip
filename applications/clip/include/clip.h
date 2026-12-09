@@ -75,6 +75,8 @@ struct clip_context {
         char device_name[257];      /* User-defined device name (256 bytes + NUL) */
         uint8_t wifi_channel;       /* WiFi AP channel (default 36) */
         char wifi_reg_domain[3];    /* WiFi regulatory domain (2 chars + NUL, default "US") */
+        char wifi_sta_ssid[33];     /* STA-mode router SSID (32 + NUL) */
+        char wifi_sta_psk[65];      /* STA-mode router PSK (64 + NUL) */
     } config;
 
     /* Status */

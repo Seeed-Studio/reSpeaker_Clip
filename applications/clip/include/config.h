@@ -271,6 +271,11 @@ int config_set_wifi_reg_domain(const char *reg_domain);
  */
 const char *config_get_wifi_reg_domain(void);
 
+/* STA-mode (router) credentials, persisted in settings. */
+const char *config_get_wifi_sta_ssid(void);
+const char *config_get_wifi_sta_psk(void);
+int config_set_wifi_sta_creds(const char *ssid, const char *psk);
+
 /**
  * @brief Arm/disarm the settings_load watchdog
  *

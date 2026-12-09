@@ -109,6 +109,41 @@ const char *wifi_get_password(void);
  */
 const char *wifi_get_ip_address(void);
 
+/* Last STA/AP bring-up outcome for AT+WIFI? ("last_error"), e.g.
+ * "ok sta 192.168.4.99@9100ms", "sta:assoc=-110@1,20300ms", "sta:dhcp_to@0".
+ * Empty before the first bring-up. */
+const char *wifi_get_last_error(void);
+
+/* Supplicant state of the WiFi interface ("SCANNING", "ASSOCIATING", ...,
+ * "none" when the interface is not registered with the supplicant). */
+const char *wifi_supp_state_name(void);
+
+/* STA event counters seen by the mgmt handler (connect results, disconnect
+ * results, DHCP leases) and the request->CONNECT_RESULT time in ms. */
+void wifi_sta_event_stats(uint16_t *conn, uint16_t *disc, uint16_t *addr, int *conn_ms);
+
+/* How many times wifi_on()/wifi_off()/wifi_sta_connect() ran (diag). */
+void wifi_call_stats(uint16_t *on, uint16_t *off, uint16_t *conn);
+
+/* Diag: id of the code that last wrote the "WiFi is up" flag (see wifi.c). */
+uint8_t wifi_ap_run_mark(void);
+
+/* STA power save "stay awake after TX" time in ms (0 = PS off). Pass
+ * (unsigned)-1 to only read. AT+WSTA=ps<ms> sets it and reconnects. */
+unsigned int wifi_sta_ps_config(unsigned int set_ms);
+
+/* Free bytes / high-water mark of the system heap (the supplicant's). */
+void wifi_heap_stats(size_t *free_bytes, size_t *max_used);
+
+/* Active dual-band scan; fills out[] with a compact result and returns 0
+ * when the scan completed. -EBUSY while WiFi is up. Blocks up to ~30 s. */
+int wifi_scan_probe(char *out, size_t out_len);
+
+/* Operating mode: AP (device hosts ClipAP_xxxx) or STA (device joins the
+ * user's router; phone and device share the LAN). Set BEFORE WIFI_ON. */
+void wifi_set_mode_sta(bool sta);
+bool wifi_is_sta_mode(void);
+
 /**
  * @brief Check if a station is connected to the AP
  *

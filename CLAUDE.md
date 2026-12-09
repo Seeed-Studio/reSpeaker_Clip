@@ -101,7 +101,7 @@ python applications/clip/tests/tools/record.py
 python applications/clip/tests/tools/udp_terminal.py
 ```
 
-WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID), Password **per-device, randomly generated at first boot** (read it with `AT+WIFI?`; there is no universal default — the old `12345678` constant is unused), IP `192.168.4.1`, UDP Port `8089`
+WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID), Password **per-device, randomly generated at first boot** (read it with `AT+WIFI?`; there is no universal default — the old `12345678` constant is unused), IP `192.168.4.1`, UDP Port `8089`. In STA mode (`AT+WSTA`) the device sits on the router-leased IP instead, same port/protocol
 
 ### BLE Testing
 
@@ -221,6 +221,7 @@ All commands return JSON responses. Key commands:
 - `AT+DELETE=<session_id>` - Session management
 - `AT+MODE`, `AT+BRIGHTNESS` - Configuration (`AT+AUTODEL` removed — the policy was stored but never enforced; `noise_suppress`/`dereverb_enabled` have no AT setter and keep their Kconfig defaults)
 - `AT+WIFI=on|off` - WiFi AP control (start is refused while discharging below `CLIP_WIFI_MIN_BATTERY_PERCENT` (15%) / `_MV` (3500 mV); charging/VBUS bypasses; an already-running AP is not torn down)
+- `AT+WSTA=<ssid>,<psk>|on|off|?` - STA mode: the device joins the user's router (phone and device share the LAN); the UDP server then runs on the router-leased IP (port 8089 unchanged). No auto-off (AP mode's 3-min timer does not apply; a router disconnect ends the session and powers the RPU down); 802.11 power save is enabled while associated (`CLIP_STA_PS_TIMEOUT_MS`); `AT+WIFI` keeps meaning AP and tears a STA session down first. Diagnostics: `AT+WSTA=scan` (dual-band scan), `AT+WSTA=diag` (supplicant state, event/heap counters); `AT+WIFI?` carries `mode`/`supp`/`last_error`.
 - `AT+LOG=off|info|debug` - SD log backend (debug default: info; `debug` only on the debug image — production is compiled at INF and rejects it); off lets the SD card idle power-gate
 - `AT+TIME=<timestamp>` - Time sync
 - `AT+MARKS=<session_id>` - Bookmark management
@@ -260,6 +261,11 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/tr
 - **Transfer thread safety**: coordinate AT vs transfer thread via volatile flags (`transfer_cancel_requested`).
 - **Logs persist to SD** (`/SD:/LOG`, rotating 128KiB) — read post-mortem; `LOG_DEFAULT_LEVEL=0` compiles logs out.
 - **Corrupt settings boot loop**: corrupt `/lfs/settings/run` blocks `settings_load` ~40s; watchdog (3s) wipes + reboots; manual recovery via MCUboot erase-settings. Reflashing the app does NOT clear it (external flash).
+- **Cross-thread flags must be `volatile`**: with LTO the compiler kept the AT thread's early `false` of `ap_running` in a register across the whole bring-up, so AT+WIFI/AT+WSTA answered "failed" for a session that was up. Any flag written on one thread and read on another is `volatile` (or atomic).
+- **STA on a 2.4 GHz SSID starves BLE** (measured: 5–46 of 30–50 AT commands lost, RTT 0.2–0.5 s; 5 GHz SSID: 0 lost, ~150 ms). The firmware configures the PTA for the STA path and enables 802.11 power save (`CLIP_STA_PS_TIMEOUT_MS`, 600 ms, 0 = off) — it helps, 2.4 GHz is still degraded. Recommend 5 GHz SSIDs.
+- **net_mgmt callback masks**: a callback's `event_mask` must cover exactly ONE (layer, layer code) — the dispatcher compares both fields with `==`. Combining WiFi results with `NET_EVENT_IPV4_ADDR_ADD` in one callback means it is never called (that was the STA "association timeout").
+- **STA + BLE coexistence**: the PTA must be configured for the STA path too (`wifi_coex_configure`); an associated 2.4 GHz station with default tables starves BLE (AT responses take seconds, then the link dies).
+- **RPU power-down pins**: after `net_if_down()` the nRF70 bus driver leaves BUCKEN/IOVDD disconnected (high-Z); `wifi_rpu_park_pins()` drives them low again.
 - **SN page vs image size**: the SN backup page (0xFE000) must stay above the signed image (≤ 950272 B). An image that overruns it gets its MCUboot TLV erased by the boot-time SN heal → empty mcumgr image list, brick on the next reboot. Bound: `linker/sn_reserve.ld` (data LMA end + TLV); runtime guard in `sn_write_both()`. + details: docs/troubleshooting.md
 - Build/console pitfalls (ZEPHYR_EXTRA_MODULES must be env var; v3.2.1 unsupported; ttyACM0/ACM1 with J-Link attached, Clip port = USB PID `2886:0069`): docs/troubleshooting.md.
 
