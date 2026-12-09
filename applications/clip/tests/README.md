@@ -1,6 +1,8 @@
-# reSpeaker Clip Python SDK
+# reSpeaker Clip Python library and tools
 
-Python SDK for controlling reSpeaker Clip device via BLE and WiFi.
+The first Python library for controlling the reSpeaker Clip over BLE and WiFi,
+with its command-line tools and test suite. For new code prefer the newer
+[Python SDK](../../../sdk/README.md) in `sdk/`; the two do not share code.
 
 ## Installation
 

@@ -175,4 +175,4 @@ selection for Ethernet/USB test setups while excluding cellular interfaces.
 
 ## License
 
-Commercial — see [`LICENSE`](LICENSE).
+Apache License 2.0 — see [`LICENSE`](LICENSE).

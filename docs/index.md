@@ -89,7 +89,7 @@ to you:
 | Build a phone app | [Mobile SDK](./developers/mobile-sdk.md) |
 | Stream live audio | [RTC live streaming](./developers/rtc-streaming.md) |
 | Write a client for the device | [AT Command Protocol](./protocol/index.md) |
-| Build the firmware from source | [Build and Flash](./firmware/build.md) |
+| Build the firmware from source | [Firmware](./firmware/index.md), [Build and Flash](./firmware/build.md) |
 | Fix a problem | [Device FAQ](./guide/faq.md), [App FAQ](./app/faq.md), [Firmware Troubleshooting](./firmware/troubleshooting.md) |
 | See what changed in a version | [Release Notes](./release_notes/index.md) |
 

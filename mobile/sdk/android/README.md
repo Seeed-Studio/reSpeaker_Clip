@@ -168,4 +168,4 @@ Integration notes:
   for BLE and hardware smoke steps.
 
 License:
-- Commercial — see [`LICENSE`](LICENSE).
+- Apache License 2.0 — see [`LICENSE`](LICENSE).

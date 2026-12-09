@@ -140,6 +140,7 @@ logging first.
 
 ## Where to go next
 
+- [Firmware overview](index.md) — what the firmware does and what limits it.
 - [Architecture](architecture.md) — how the firmware is put together.
 - [Custom Apps](custom-app.md) — build your own application on this board.
 - [Power Management](power.md) — what the idle budget is made of.

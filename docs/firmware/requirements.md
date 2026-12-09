@@ -213,7 +213,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.3.3 WiFi UDP Communication
 
-**FR-3.3.1**: The system shall support WiFi AP mode via nRF7002 (SSID: `ClipAP_XXXX`, default password `12345678`; a random 8-character password is generated on first BLE pairing). Channel and regulatory domain are runtime settings (`AT+WIFICFG=channel:CC`)
+**FR-3.3.1**: The system shall support WiFi AP mode via nRF7002 (SSID: `ClipAP_XXXX`; the password is a random 8-character string generated per device at first boot — since 1.0.0 there is no universal default, read it with `AT+WIFI?`). Channel and regulatory domain are runtime settings (`AT+WIFICFG=channel:CC`)
 
 **FR-3.3.2**: WiFi AP shall use static IP `192.168.4.1` with DHCP server
 

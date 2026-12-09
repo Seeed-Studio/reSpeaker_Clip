@@ -79,7 +79,6 @@ applications/clip/tests/
 │   ├── conftest.py          # pytest fixtures
 │   ├── test_basic.py        # Basic AT commands
 │   ├── test_config.py       # Configuration commands
-│   ├── test_edge_cases.py   # Edge-case / error handling
 │   ├── test_recording.py    # Recording control
 │   ├── test_transfer.py     # File transfer
 │   ├── test_storage.py      # Storage management

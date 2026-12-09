@@ -350,7 +350,7 @@ PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 
   - `sysbuild/` - MCUboot + network-core radio sysbuild config
   - `tests/clip/` - Python library (wifi.py, codec.py, transfer.py, etc.)
   - `tests/tools/` - Tools: ble_terminal.py, clip-cli.py, clip-web.py, decode_opus.py, record.py, serial_terminal.py, sync.py, test_cancel_handoff.py, udp_sync.py, udp_terminal.py, udp_sync_server.py (LAN sync server)
-  - `tests/tests/` - Application pytest suite (test_basic, test_config, test_edge_cases, test_recording, test_storage, test_transfer, test_unit)
+  - `tests/tests/` - Application pytest suite (test_basic, test_config, test_recording, test_storage, test_transfer, test_unit; `test_edge_cases.py` exists only as a local, git-ignored file)
   - `prj.conf` - Kconfig
 - `samples/` - Examples (hello_world, button_demo, lua_repl, opus_encode, t5838, http_server, wifi_ap_iperf, wifi_ble_coex, suspend_to_ram)
 - `drivers/` - Custom device drivers (input)

@@ -1,0 +1,92 @@
+# Testing
+
+Three layers keep the firmware honest: host test suites that need no device,
+standalone hardware test images, and an audio quality standard for the one
+thing the device exists for.
+
+## Host test suites
+
+| Suite | Where | Needs a device | Run |
+|-------|-------|----------------|-----|
+| Python SDK | `sdk/tests/` | No — 81 tests over ten files | `cd sdk && python -m pip install -e '.[dev,ble]' && pytest -q` |
+| Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` does not | `cd applications/clip/tests && pip install -r requirements.txt && pytest -m unit` |
+| Mobile SDKs | `mobile/` | No for the unit tests | `flutter test` in `mobile/sdk/flutter`; `./gradlew test`; `swift test` |
+
+The second suite marks its tests `unit`, `slow` and `stress`:
+`pytest -m unit` runs what needs no Clip, `pytest -m "not stress"` skips the
+long-running ones. Its shared fixtures and
+the conventions for a new test are described in
+[`testing.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/applications/clip/tests/docs/testing.md)
+in that directory.
+
+> CI compiles the firmware and the mobile SDKs; it does **not** run these
+> suites. Run them yourself before a release.
+
+## Hardware test images
+
+Each is a standalone image under `tests/<name>`, built like the application
+and flashed with a J-Link probe:
+
+```sh
+west build --build-dir build-test --pristine --board clip/nrf5340/cpuapp tests/clip
+west flash --build-dir build-test && nrfutil device reset
+```
+
+| Image | Purpose |
+|-------|---------|
+| `tests/clip` | The hardware suite: every peripheral with pass/fail totals, the per-board identity used in production (`ident`), serial-number programming, and the shell for tuning the crystal load capacitance (`lfxo`, `hfxo`) |
+| `tests/dtm` | Bluetooth Direct Test Mode for RF conformance and certification; the network core runs the DTM, the application core bridges it to a 2-wire UART at 19200 baud (build it for `clip/nrf5340/cpunet`) |
+| `tests/wifi_radio` | nRF7002 radio test for RF certification: TX/RX, tone, IQ and FICR programming |
+| `tests/wifi_shell` | Nordic's Wi-Fi shell with zperf, the device under test for the adaptivity measurements of EN 300 328 and EN 301 893; defaults to the EU regulatory domain |
+| `tests/battery_cycle` | Cycle-life test of the battery: discharges through the Wi-Fi load and recharges, switching at 3.5 V and 4.12 V |
+| `tests/re` | Reference-board bring-up: a peripheral soak test with pass/fail totals |
+
+All of them except `tests/re` build **without MCUboot** (`SB_CONFIG_BOOTLOADER_NONE=y`
+in their `sysbuild.conf`) and are flashed directly; there is then no signature
+check and no recovery mode, so keep a probe at hand. Details, the shell
+commands and the expected output are in the `README.md` of each directory.
+
+Each README also says what its image expects of the board — for `tests/clip`
+the crystal settings found with its shell go into the device tree as
+`load-capacitors = "internal"` and `load-capacitance-picofarad`.
+
+## The smoke test after a change
+
+A clean compile says nothing about the device. After flashing, whatever the
+change was:
+
+1. The device boots to IDLE and answers `AT+GSTAT` and `AT+VERSION`.
+2. A recording made with the button stops cleanly; `AT+LIST` shows it.
+3. It downloads over BLE and decodes; it downloads over Wi-Fi with a matching
+   CRC32.
+4. For anything near the update path: an OTA, a reboot, and the version read
+   back.
+
+A change to the audio path needs more: the metrics, scenarios and corpus of
+the [Audio Quality Standard](audio-quality-standard.md). For storage and
+transfer, add a long recording, a power loss while recording, and a card that
+fills up.
+
+## Audio quality standard
+
+What "good audio" means for the Clip, and how to measure it: the metrics, the
+test scenarios, the corpus, the report template and a quick check without
+special equipment — see [Audio Quality Standard](audio-quality-standard.md).
+
+## Samples
+
+Small applications that show one thing each, built the same way as the main
+application (`west build --board clip/nrf5340/cpuapp samples/<name>`):
+
+| Sample | Shows |
+|--------|-------|
+| `hello_world` | The smallest sysbuild image: bootloader, app, network core |
+| `button_demo` | The button driver: click, double click, two long-press levels |
+| `opus_encode` | PDM microphone → Opus → UART, with a host script to receive |
+| `t5838` | A T5838 PDM microphone recording test |
+| `lua_repl` | A Lua REPL over the UART |
+| `http_server` | Wi-Fi access point with an HTTP server that browses the SD card |
+| `wifi_ap_iperf` | Throughput of the access point with zperf |
+| `wifi_sta_iperf` | Throughput in router mode |
+| `wifi_ble_coex` | 5 GHz Wi-Fi and Bluetooth at the same time, through the coexistence interface |
+| `suspend_to_ram` | Measuring the suspend-to-RAM current |

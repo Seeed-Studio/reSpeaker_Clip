@@ -64,10 +64,10 @@ const guide: Item[] = [
 ]
 
 const firmware: Item[] = [
+  { text: 'Overview', link: '/firmware/' },
   { text: 'Build and Flash', link: '/firmware/build' },
   { text: 'Architecture', link: '/firmware/architecture' },
   { text: 'Power Management', link: '/firmware/power' },
-  { text: 'Troubleshooting', link: '/firmware/troubleshooting' },
   {
     text: 'Extending',
     items: [
@@ -75,6 +75,8 @@ const firmware: Item[] = [
       { text: 'Custom App Guide', link: '/firmware/custom-app' },
     ],
   },
+  { text: 'Testing', link: '/firmware/testing' },
+  { text: 'Troubleshooting', link: '/firmware/troubleshooting' },
   {
     text: 'Reference',
     items: [

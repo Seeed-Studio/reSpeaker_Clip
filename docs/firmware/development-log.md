@@ -20,7 +20,7 @@
 | File Transfer (BLE) | Pause/resume/cancel, session-level resume |
 | File Transfer (UDP) | Fire-and-forget with per-file CRC32, file-level retransmit |
 | Transport Abstraction | BLE + UDP + USB CDC channels via transport.h (active selection UDP > BLE) |
-| WiFi AP Mode | SSID: ClipAP_XXXX, default password 12345678 (random 8-char password regenerated on first pairing), IP: 192.168.4.1, Port: 8089 |
+| WiFi AP Mode | SSID: ClipAP_XXXX, password random per device and generated at first boot (1.0.0; no universal default), IP: 192.168.4.1, Port: 8089 |
 | WiFi Auto-Off | 3 min timeout (CONFIG_CLIP_WIFI_TIMEOUT_MS=180000) |
 | USB CDC Security | Disabled by default, AT+USB control, auto-off on disconnect |
 | NVS Configuration | 8 settings persist: mode, noise, dereverb, brightness, wifi password/name/channel/reg-domain; time and SN in separate subtrees |
