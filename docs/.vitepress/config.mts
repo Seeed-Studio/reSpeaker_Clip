@@ -149,7 +149,6 @@ const firmware: Item[] = [
       { text: 'Release Process', link: '/firmware/release' },
       { text: 'Product Requirements', link: '/firmware/requirements' },
       { text: 'Audio Quality Standard', link: '/firmware/audio-quality-standard' },
-      { text: 'Development Log', link: '/firmware/development-log' },
     ],
   },
 ]
@@ -194,8 +193,10 @@ export default defineConfig<ThemeConfig>({
   ignoreDeadLinks: snapshot !== '',
 
   // docs/README.md is the documentation map for people browsing the repo on
-  // GitHub; the site has its own landing page (index.md).
-  srcExclude: ['README.md'],
+  // GitHub; the site has its own landing page (index.md). The development log
+  // is a record for the maintainers, not product documentation: it stays in
+  // the repository and is not published.
+  srcExclude: ['README.md', 'firmware/development-log.md'],
 
   sitemap: snapshot === '' ? { hostname: 'https://seeed-studio.github.io' } : undefined,
 

@@ -86,7 +86,7 @@ people reading the repository on GitHub and is not part of the site.
 - [firmware/release.md](firmware/release.md) — versions, artifacts, publishing, the documentation site
 - [firmware/requirements.md](firmware/requirements.md) — product requirements
 - [firmware/audio-quality-standard.md](firmware/audio-quality-standard.md) — audio quality test standard
-- [firmware/development-log.md](firmware/development-log.md) — development log
+- [firmware/development-log.md](firmware/development-log.md) — development log (a record for the maintainers: kept in the repository, **not published on the site**)
 
 **Release notes**
 
@@ -112,6 +112,9 @@ people reading the repository on GitHub and is not part of the site.
   generator, never the SVG.
 - **A new release** needs `release_notes/vX.Y.Z.md` and a row in
   `release_notes/index.md`; the site's sidebar picks the file up by itself.
+- **Internal records are not published.** `srcExclude` in `.vitepress/config.mts`
+  leaves this file and the development log out of the site; do not link them
+  from a published page.
 
 Check a change without building the site:
 
