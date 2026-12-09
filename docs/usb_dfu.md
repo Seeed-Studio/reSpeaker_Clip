@@ -204,6 +204,43 @@ Same SMP protocol over Bluetooth LE. Use the `-ota.zip`.
   which is `Clip XXXX` — the 4 hex suffix of the FICR device id. Note that
   `ClipAP_XXXX` is the **WiFi AP SSID**, not the BLE name.)
 
+### BLE OTA from a Linux host (BlueZ) — pairing requirements
+
+A Linux box (jump host, CI rig) can drive BLE OTA through BlueZ, but the
+device will **drop every connection at service discovery** ("device
+disconnected") or answer `PIN or Key Missing` on re-connect unless BOTH of
+the following are in place. Verified on the bench, 2026-12-07:
+
+1. **`Privacy = on`** in `/etc/bluetooth/main.conf` (then
+   `systemctl restart bluetooth`). With BlueZ privacy off the central uses
+   its public address and distributes no IRK; the device accepts the
+   pairing but does not keep the key, and the next connection fails
+   encryption. With privacy on (central uses an RPA and distributes
+   IRK + identity) pairing and re-connection work. Android/iOS/Windows
+   centrals have privacy on by default, which is why the phone apps are
+   unaffected. The kernel may refuse a runtime `btmgmt privacy on`
+   (`0x0b Rejected`) — set it in `main.conf` and restart `bluetoothd`.
+2. **A pairing agent must be registered**: `bt-agent -d -c NoInputNoOutput`
+   (run as root; the device pairs Just Works). `bluetoothd` dropping its
+   registration (it is lost on every `systemctl restart bluetooth`) makes
+   `bluetoothctl pair` fail with `AuthenticationFailed` — restart the agent.
+   Check with `pgrep -x bt-agent` (not `pgrep -f`, which matches the shell).
+
+Notes for a script (see `smp_ble.py` in the repo history / test tools):
+
+- The SMP header is big-endian: `op(1) flags(1) len(2) group(2) seq(1) cmd(1)`.
+- The SMP characteristic is write-without-response + notify; the device
+  reassembles up to `buf_size` (2475 B). Wait ≥3 s after connect before the
+  first write (encryption + the device's own MTU exchange land late; earlier
+  writes are silently dropped).
+- Image upload keys: `image`, `data`, `len` (required on the first packet),
+  `off`, optional `sha`. There is **no `slot`** key; an unknown key fails
+  the CBOR decode with a top-level `rc`.
+- State read and state write share command id 0 (read op / write op); id 2
+  is ERASE. To apply the upload: `state write {hash, confirm:false}` (marks
+  the slot pending) → `os reset`. A plain reset without the pending mark
+  leaves the new image untouched.
+
 ## Programmer (when a probe is available)
 
 Full image, no signature-slot dance:
