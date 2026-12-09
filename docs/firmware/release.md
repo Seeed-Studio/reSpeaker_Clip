@@ -140,7 +140,9 @@ banner across the top.
   ([Fixing a botched release](#fixing-a-botched-release)).
 - A release whose pages do not build is skipped with a warning; the deployment
   still goes out.
-- Releases before 1.0.0 predate the site and have no archived copy.
+- A release counts only when its tree carries this version-aware site
+  configuration: releases before 1.0.0 do not, and their tags are skipped
+  with a warning. Tag a release from a commit that has it.
 
 To build everything the way the deployment does — `docs/.vitepress/dist/`
 with one `v<version>/` directory per archived release — run

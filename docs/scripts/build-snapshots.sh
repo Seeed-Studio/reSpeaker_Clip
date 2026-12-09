@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build an archived copy of the documentation for every firmware release from
-# v1.0.0 on — the first release that carried this site. Earlier releases
-# predate it and are not archived.
+# Build an archived copy of the documentation for every firmware release that
+# can be archived: a release whose site configuration knows DOCS_SNAPSHOT
+# (1.0.0 on). Earlier releases predate the site's current layout and are not
+# archived.
 #
 #   bash docs/scripts/build-snapshots.sh                 # every release tag
 #   SNAPSHOT_TAGS="v1.0.0" bash docs/scripts/build-snapshots.sh
@@ -26,8 +27,13 @@ site_base=${SITE_BASE:-/reSpeaker_Clip}
 built_list="$docs/.vitepress/cache/snapshots-built.txt"
 repo='github\.com/Seeed-Studio/reSpeaker_Clip'
 
+# The site of the release has to know how to archive itself.
+archiveable() { git -C "$root" show "$1:docs/.vitepress/config.mts" 2>/dev/null | grep -q DOCS_SNAPSHOT; }
+
 all_tags=$(git -C "$root" tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname \
-           | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk -F'[v.]' '$2 >= 1')
+           | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | while read -r tag; do
+               archiveable "$tag" && echo "$tag"
+             done)
 tags=${SNAPSHOT_TAGS:-$all_tags}
 all_versions=$(echo "$all_tags" | sed 's/^v//')
 [ -x "$vitepress" ] || { echo "vitepress is not installed: run 'npm ci' in docs/" >&2; exit 1; }
@@ -45,6 +51,11 @@ for tag in $tags; do
   fi
   copy="$work/docs"
   rm -rf "$copy/.vitepress/cache"
+  if ! archiveable "$tag"; then
+    echo "::warning::documentation snapshot $tag: the release predates the archived copies; skipped"
+    rm -rf "$work"
+    continue
+  fi
   # A page that links into the source refers to the release, not to main.
   grep -rlZ --include='*.md' "$repo/blob/main/" "$copy" \
     | xargs -0 -r sed -i "s#$repo/\(blob\|tree\)/main/#$repo/\1/$tag/#g"
