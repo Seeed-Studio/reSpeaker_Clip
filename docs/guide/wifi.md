@@ -84,7 +84,10 @@ Notes:
 
 A computer or a server on the same network can pull recordings by itself. The
 device never pushes files: it announces itself, and the server does the
-pulling with the regular protocol and the Python SDK.
+pulling with the regular protocol. A ready-made server is part of the
+[Python library and tools](../developers/python-lib.md): `udp_sync_server.py`
+listens for the announcements and downloads every recording of every device
+that shows up.
 
 1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>`.
 2. Whenever its Wi-Fi comes up, the Clip sends one announcement to that

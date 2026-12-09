@@ -33,6 +33,10 @@ hero:
     <h3>User Guide</h3>
     <p>The button and the display, recording, Wi-Fi, USB and firmware updates.</p>
   </a>
+  <a href="/developers/">
+    <h3>Developers</h3>
+    <p>Python SDK and tools, the mobile SDKs, RTC live streaming, tutorials — and the way into the firmware.</p>
+  </a>
   <a href="/protocol/">
     <h3>Protocol</h3>
     <p>JSON AT commands over Bluetooth, Wi-Fi and USB — the contract for your own client.</p>
@@ -81,6 +85,9 @@ to you:
 | Use Wi-Fi: fast sync, router mode, sync without a phone | [Wi-Fi](./guide/wifi.md) |
 | Use the USB serial port or the storage as a drive | [USB](./guide/usb.md) |
 | Update the firmware | [Firmware Upgrade](./guide/firmware-update.md) |
+| Control the Clip from Python | [Python SDK](./developers/python-sdk.md), [Python library and tools](./developers/python-lib.md) |
+| Build a phone app | [Mobile SDK](./developers/mobile-sdk.md) |
+| Stream live audio | [RTC live streaming](./developers/rtc-streaming.md) |
 | Write a client for the device | [AT Command Protocol](./protocol/index.md) |
 | Build the firmware from source | [Build and Flash](./firmware/build.md) |
 | Fix a problem | [Device FAQ](./guide/faq.md), [App FAQ](./app/faq.md), [Firmware Troubleshooting](./firmware/troubleshooting.md) |

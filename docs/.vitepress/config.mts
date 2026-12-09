@@ -20,6 +20,15 @@ const versions = readdirSync(fileURLToPath(new URL('../release_notes', import.me
   })
   .map<Item>((v) => ({ text: v, link: `/release_notes/${v}` }))
 
+const developers: Item[] = [
+  { text: 'Overview', link: '/developers/' },
+  { text: 'Python SDK', link: '/developers/python-sdk' },
+  { text: 'Python library and tools', link: '/developers/python-lib' },
+  { text: 'Mobile SDK', link: '/developers/mobile-sdk' },
+  { text: 'RTC live streaming', link: '/developers/rtc-streaming' },
+  { text: 'Tutorials', link: '/developers/tutorials' },
+]
+
 const protocol: Item[] = [
   { text: 'Overview', link: '/protocol/' },
   { text: 'AT Command Reference', link: '/protocol/at-commands' },
@@ -127,6 +136,7 @@ export default defineConfig({
       { text: 'Product', items: product, activeMatch: '^/product/' },
       { text: 'App', items: app, activeMatch: '^/app/' },
       { text: 'Guide', items: guide, activeMatch: '^/guide/' },
+      { text: 'Developers', items: developers, activeMatch: '^/developers/' },
       { text: 'Protocol', items: protocol, activeMatch: '^/protocol/' },
       { text: 'Firmware', items: firmware, activeMatch: '^/firmware/' },
       { text: 'Releases', link: '/release_notes/', activeMatch: '^/(release_notes|firmware/release)' },
@@ -136,6 +146,7 @@ export default defineConfig({
       '/product/': product,
       '/app/': app,
       '/guide/': guide,
+      '/developers/': developers,
       '/protocol/': protocol,
       '/firmware/': firmware,
       '/release_notes/': releases,

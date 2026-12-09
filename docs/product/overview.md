@@ -85,8 +85,8 @@ The details are in the [AT command protocol](../protocol/index.md).
 |-------|------------|
 | [The device](hardware.md) | nRF5340 + nRF7002 wearable recorder with OLED, haptics and 2 GB of storage |
 | [SenseCraft Voice app](../app/index.md) | The companion phone app: pairing, sync, transcription, summaries, firmware updates |
-| Python SDK | Control the device and download recordings from a computer or a server ([`sdk/`](https://github.com/Seeed-Studio/reSpeaker_Clip/tree/main/sdk)) |
-| Mobile SDKs | Flutter, Android and iOS SDKs for building your own app ([`mobile/`](https://github.com/Seeed-Studio/reSpeaker_Clip/tree/main/mobile)) |
+| [Python SDK](../developers/python-sdk.md) | Control the device and download recordings from a computer or a server |
+| [Mobile SDKs](../developers/mobile-sdk.md) | Flutter, Android and iOS SDKs for building your own app |
 | [AT command protocol](../protocol/index.md) | The contract between device and client, over BLE, UDP and USB |
 | [Firmware](../firmware/build.md) | The Zephyr RTOS firmware of the device, buildable from this repository |
 

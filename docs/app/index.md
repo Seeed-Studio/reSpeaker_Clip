@@ -32,8 +32,8 @@ The app is open source and lives in this repository, in
 [`mobile/app`](https://github.com/Seeed-Studio/reSpeaker_Clip/tree/main/mobile/app).
 The device-side part — scanning, the AT commands, file transfer, Wi-Fi sync
 and OTA — is a separate library, the
-[SenseCraft Voice SDK](https://github.com/Seeed-Studio/reSpeaker_Clip/tree/main/mobile/sdk),
-which you can use to build an app of your own.
+[SenseCraft Voice SDK](../developers/mobile-sdk.md), which you can use to
+build an app of your own.
 
 <figure>
   <img src="../assets/diagrams/mobile-app-architecture.svg" alt="The Flutter app stands on the SenseCraft Voice SDK, which talks to the Clip; the app reaches a backend over HTTPS for the account and the AI providers">

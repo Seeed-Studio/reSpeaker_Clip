@@ -81,9 +81,9 @@ kept, is in [AI: transcribe and summarize](../app/ai.md).
 
 ## Without the app
 
-- **On a computer**: the [Python SDK](https://github.com/Seeed-Studio/reSpeaker_Clip/tree/main/sdk)
-  and the command-line tools control the Clip over Bluetooth or Wi-Fi and
-  download recordings.
+- **On a computer**: the [Python SDK](../developers/python-sdk.md) and the
+  [command-line tools](../developers/python-lib.md) control the Clip over
+  Bluetooth or Wi-Fi and download recordings.
 - **Over USB**: the storage mounts as a drive and a serial port accepts the
   same commands — see [USB](../guide/usb.md).
 - **Buttons only**: everything about the one button and the display is in
