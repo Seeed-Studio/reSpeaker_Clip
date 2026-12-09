@@ -5,7 +5,12 @@ A Python library for controlling the reSpeaker Clip device via BLE and WiFi.
 Provides high-level APIs for device management, AT commands, and file transfer.
 """
 
-from .client import ClipDevice
+# BLE needs bleak; UDP-only users (udp_sync.py, udp_sync_server.py) must be
+# able to import clip.wifi without it.
+try:
+    from .client import ClipDevice
+except ImportError:  # bleak not installed
+    ClipDevice = None
 from .commands import ClipCommands
 from .transfer import FileTransfer, SessionSync
 from .exceptions import (

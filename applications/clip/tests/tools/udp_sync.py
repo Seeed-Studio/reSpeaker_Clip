@@ -68,7 +68,12 @@ def main():
             sys.exit(0 if result.get("ok") else 1)
 
         if args.session:
-            sessions_to_sync = [{"id": args.session}]
+            # Take the session's real info from the device (file count and
+            # size) so the empty-session and already-synced checks below
+            # have data; fall back to the bare id if the device does not
+            # list it.
+            sessions_to_sync = [s for s in sync.list_sessions()
+                                if s.get("id") == args.session] or [{"id": args.session}]
         elif args.all_sessions:
             sessions_to_sync = sync.list_sessions()
             if not sessions_to_sync:
