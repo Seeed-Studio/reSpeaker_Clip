@@ -427,6 +427,8 @@ SYS_INIT(clip_xo_cap_init, POST_KERNEL, 0);
 
 int main(void)
 {
+    fault_record_boot();
+
     /* Print version and build info at startup */
     LOG_WRN("Clip Firmware v%s", CLIP_VERSION); /* WRN so it survives the module diet — boot evidence */
     LOG_WRN("Build: %s %s", __DATE__, __TIME__);

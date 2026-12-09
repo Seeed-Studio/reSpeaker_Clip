@@ -1446,7 +1446,20 @@ AT+WSTA?
 - `AT+WSTA=diag` — supplicant state, event counters (`ev` = association results /
   disconnect results / DHCP leases seen since boot), `conn_ms` (request →
   association result), `calls` (`wifi_on`/`wifi_off`/connect), system-heap
-  free bytes and high-water mark, audio thread stack head-room.
+  free bytes and high-water mark, audio thread stack head-room, plus reset
+  forensics: `resetreas` (nRF `RESETREAS` of the current boot, decimal — why
+  the previous run ended: 1 pin reset, 2 watchdog, 4 software request,
+  8 lock-up, 0x10000 brown-out) and `fault` (the fatal error that rebooted
+  the previous run, e.g. `fault 3 thr wifi_worker pc 000c1234`; empty if none).
+  Both are cleared by a power cycle. Treat `fault` as the verdict:
+  `resetreas` is only a hint - the bench unit also reads 8 after an
+  ordinary `AT+REBOOT`.
+
+**Crash behaviour:** a CPU fault or stack overflow reboots the device (it does
+not halt until power-cycled); the fault is recorded as above. If the device
+simply restarts with `fault` empty, the reset was external — check
+`resetreas` (brown-out, pin reset, lock-up).
+
 
 ---
 

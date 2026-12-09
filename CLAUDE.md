@@ -261,6 +261,7 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/tr
 - **Transfer thread safety**: coordinate AT vs transfer thread via volatile flags (`transfer_cancel_requested`).
 - **Logs persist to SD** (`/SD:/LOG`, rotating 128KiB) — read post-mortem; `LOG_DEFAULT_LEVEL=0` compiles logs out.
 - **Corrupt settings boot loop**: corrupt `/lfs/settings/run` blocks `settings_load` ~40s; watchdog (3s) wipes + reboots; manual recovery via MCUboot erase-settings. Reflashing the app does NOT clear it (external flash).
+- **Fatal errors reboot + leave a record**: `applications/clip/src/fault_record.c` owns `k_sys_fatal_error_handler` (record in `.noinit` FIRST, then log panic, then `sys_arch_reboot`). NCS's `CONFIG_RESET_ON_FATAL_ERROR` must stay off (duplicate symbol). Read the cause after a spontaneous reboot with `AT+WSTA=diag` → `fault` + `resetreas`. A reboot with empty `fault` was an external reset (brown-out/lock-up/pin).
 - **Cross-thread flags must be `volatile`**: with LTO the compiler kept the AT thread's early `false` of `ap_running` in a register across the whole bring-up, so AT+WIFI/AT+WSTA answered "failed" for a session that was up. Any flag written on one thread and read on another is `volatile` (or atomic).
 - **STA on a 2.4 GHz SSID starves BLE** (measured: 5–46 of 30–50 AT commands lost, RTT 0.2–0.5 s; 5 GHz SSID: 0 lost, ~150 ms). The firmware configures the PTA for the STA path and enables 802.11 power save (`CLIP_STA_PS_TIMEOUT_MS`, 600 ms, 0 = off) — it helps, 2.4 GHz is still degraded. Recommend 5 GHz SSIDs.
 - **net_mgmt callback masks**: a callback's `event_mask` must cover exactly ONE (layer, layer code) — the dispatcher compares both fields with `==`. Combining WiFi results with `NET_EVENT_IPV4_ADDR_ADD` in one callback means it is never called (that was the STA "association timeout").
@@ -332,7 +333,7 @@ PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 
 
 - `boards/seeed/clip/` - Board Support Package (device trees, Kconfig, CMake)
 - `applications/clip/` - Main application
-  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
+  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, fault_record.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
   - `include/` - Headers for each module
   - `sysbuild/` - MCUboot + network-core radio sysbuild config
   - `tests/clip/` - Python library (wifi.py, codec.py, transfer.py, etc.)
