@@ -162,10 +162,14 @@ minicom -D /dev/ttyACM0 -b 921600
 
 ### Project Docs (`docs/`)
 
-See [docs/README.md](docs/README.md) for the full documentation map.
+The documentation is published as a website —
+**<https://seeed-studio.github.io/reSpeaker_Clip/>** — built from `docs/`
+with [VitePress](https://vitepress.dev) on every push to `main`. On GitHub,
+start with the [documentation map](docs/README.md).
 
 | Doc | Description |
 |-----|-------------|
+| [docs/getting-started.md](docs/getting-started.md) | **Getting started** — use the device, upgrade the firmware, build from source, Python SDK |
 | [architecture.md](docs/architecture.md) | System architecture & design |
 | [protocol.md](docs/protocol.md) | BLE AT command protocol specification |
 | [udp_protocol.md](docs/udp_protocol.md) | WiFi UDP file transfer protocol |

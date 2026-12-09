@@ -157,6 +157,9 @@ After finding optimal values, configure in device tree:
 
 ## Documentation
 
+Published as a website — <https://seeed-studio.github.io/reSpeaker_Clip/> — built from `docs/` with VitePress (`docs/.vitepress/config.mts`: nav, sidebar, GitHub-compatible heading anchors) by `.github/workflows/docs.yml` on push to `main`. Local preview: `cd docs && npm ci && npm run dev`; the build fails on a dead link or on a bare `<placeholder>` outside code (escape it or put it in backticks). `docs/README.md` is the GitHub-facing map plus the writing rules.
+
+- `docs/getting-started.md` - Getting started: use the device, upgrade firmware, build from source, Python SDK
 - `docs/protocol.md` - BLE AT command protocol specification
 - `docs/udp_protocol.md` - UDP file transfer protocol
 - `docs/architecture.md` - System architecture design

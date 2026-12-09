@@ -1,0 +1,28 @@
+/* Wide reference pages: long command tables and JSON examples read better
+   with a little more room than the default 688 px prose column. */
+:root {
+  --vp-layout-max-width: 1440px;
+}
+
+.VPDoc.has-aside .content-container {
+  max-width: 800px !important;
+}
+
+@media (min-width: 1280px) {
+  .VPDoc.has-aside .content-container {
+    max-width: 860px !important;
+  }
+}
+
+.vp-doc table {
+  font-size: 14px;
+}
+
+.vp-doc th,
+.vp-doc td {
+  white-space: normal;
+}
+
+.vp-doc [id] {
+  scroll-margin-top: 80px;
+}

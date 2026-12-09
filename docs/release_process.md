@@ -54,7 +54,8 @@ west build --build-dir build-clip-prod --pristine --board clip/nrf5340/cpuapp ap
 
 1. Bump `applications/clip/VERSION` to the new `X.Y.Z` and commit.
 2. **Create `docs/release_notes/vX.Y.Z.md`** — CI fails the release if this
-   file does not exist at tag time.
+   file does not exist at tag time — and add a row for the version to
+   `docs/release_notes/index.md`.
 3. Commit, then tag and push:
 
 ```sh
@@ -100,6 +101,19 @@ cp build-clip-prod/merged_CPUNET.hex     output/$VERSION/clip-$VERSION-productio
 cp build-clip-prod/dfu_application.zip   output/$VERSION/clip-$VERSION-production-ota.zip
 cp build-clip-prod/clip/zephyr/zephyr.signed.bin output/$VERSION/clip-$VERSION-production-signed.bin
 ```
+
+## Documentation website
+
+`docs/` is published as a [VitePress](https://vitepress.dev) site at
+<https://seeed-studio.github.io/reSpeaker_Clip/>. `.github/workflows/docs.yml`
+builds it on every push to `main` that touches `docs/`; on pull requests it
+only builds (VitePress fails on a dead link, so a broken link never reaches the
+site), and it can be run by hand from any branch. A release's notes therefore
+appear on the site when they reach `main`.
+
+Local preview: `cd docs && npm ci && npm run dev` (Node 20 or newer). The
+writing rules that keep a page working on both GitHub and the site are in
+`docs/README.md`.
 
 ## Appendix: CI internals
 

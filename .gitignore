@@ -61,3 +61,8 @@ ref/
 
 # Patent disclosure outputs (skill)
 outputs/
+
+# Documentation site (VitePress, docs/)
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

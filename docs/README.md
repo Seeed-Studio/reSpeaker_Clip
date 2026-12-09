@@ -3,10 +3,24 @@
 Entry point for all reSpeaker Clip documentation. English docs are canonical;
 the only maintained translation is `tests/clip/README_zh.md`.
 
+This directory is also the source of the documentation website:
+<https://seeed-studio.github.io/reSpeaker_Clip/>. GitHub Actions builds it with
+[VitePress](https://vitepress.dev) on every push to `main`
+(`.github/workflows/docs.yml`). `index.md` is the landing page and
+`.vitepress/config.mts` holds the nav and sidebar; this file is the map for
+people reading the repository on GitHub and is not part of the site.
+
+To preview the site locally (Node 20 or newer):
+
+```sh
+cd docs && npm ci && npm run dev
+```
+
 ## Where do I start?
 
 | I want to... | Go to |
 |--------------|-------|
+| Get going from scratch | [getting-started.md](getting-started.md) (use the device, upgrade firmware, build from source, Python SDK) |
 | Upgrade a device in the field | [usb_dfu.md](usb_dfu.md) |
 | Build a phone/desktop client | [protocol.md](protocol.md) (BLE AT) + [udp_protocol.md](udp_protocol.md) + [../mobile/README.md](../mobile/README.md) |
 | Start firmware development | [../README.md](../README.md) (Getting Started) + [../applications/clip/README.md](../applications/clip/README.md) + [architecture.md](architecture.md) |
@@ -22,6 +36,7 @@ the only maintained translation is `tests/clip/README_zh.md`.
 
 **Getting started**
 
+- [getting-started.md](getting-started.md) — use the device, upgrade the firmware, build from source, Python SDK
 - [../README.md](../README.md) — repo overview, toolchain install, build/flash
 - [../applications/clip/README.md](../applications/clip/README.md) — main application guide
 
@@ -47,7 +62,19 @@ the only maintained translation is `tests/clip/README_zh.md`.
 
 **Release notes**
 
-- [release_notes/](release_notes/) — one `vX.Y.Z.md` per release
+- [release_notes/index.md](release_notes/index.md) — one line per version, linking to each `vX.Y.Z.md`
+
+## Writing rules (GitHub and the website render the same files)
+
+- Put placeholders in backticks: `` `AT+UDP=<ip>,<port>` ``, `` `<session_id>` ``.
+  A bare `<...>` outside code is parsed as an HTML element — the site build
+  fails, and on GitHub the placeholder silently disappears.
+- In-page links use GitHub-style anchors (`#atwsta---wifi-sta-join-a-router`);
+  the site generates the same ids.
+- Keep relative links inside `docs/`; for files elsewhere in the repository use
+  the full GitHub URL.
+- A new release needs `release_notes/vX.Y.Z.md` and a row in
+  `release_notes/index.md`; the website's sidebar picks the file up by itself.
 
 **Mobile**
 

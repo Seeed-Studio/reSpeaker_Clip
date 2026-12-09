@@ -1,0 +1,83 @@
+name: docs
+
+# Publishes docs/ as a VitePress site to GitHub Pages:
+#   https://seeed-studio.github.io/reSpeaker_Clip/
+#
+# Rebuilt when anything under docs/ changes on `main`; pull requests get the
+# build only (VitePress fails on a dead link, so a broken link never reaches
+# the site). workflow_dispatch builds and deploys from any branch, e.g. to
+# preview a release branch.
+#
+# `base` in docs/.vitepress/config.mts must match the repository name: it is
+# what makes page and asset URLs work under the /reSpeaker_Clip/ project path.
+# Pages must be set to "GitHub Actions" as its source (Settings -> Pages);
+# the first deploy-pages run does that by itself.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: docs-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the documentation site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history: "Last updated" is the file's last commit time.
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Install
+        run: npm ci
+        working-directory: docs
+
+      - name: Build
+        run: npm run build
+        working-directory: docs
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
