@@ -569,6 +569,8 @@ RTC sessions additionally report the mode:
 - `{"ok":false,"msg":"Already recording or invalid state"}` / `"Audio module busy"` / `"Failed to start recording"`
 - `"WiFi active, cannot record"` / `"USB MSC active, disable USB first"` (recording blocked while WiFi/USB active)
 - `"RTC requires BLE connected and file data notify enabled"` (RTC preconditions not met)
+- `"Transfer active, stop it first"` (RTC mode only: a file transfer is running.
+  The stream and file transfer share the BLE File Data characteristic)
 
 **State Change:** IDLE → RECORDING (state broadcast: `"RECORDING"`, or
 `"STREAMING"` for RTC sessions)
@@ -651,8 +653,11 @@ AT+MARK
 > per-session in `marks.bin`.
 
 **Error Cases:**
-- `{"ok":false,"msg":"No active session"}` / `"Not recording"` (can only bookmark while recording)
-- `{"ok":false,"msg":"MARK not supported in RTC mode"}` (RTC sessions store nothing on-card)
+- `{"ok":false,"msg":"No active session"}` / `"Not recording"` (can only bookmark while
+  recording; `"Still starting, retry"` in the first moments after `AT+START`, while the
+  audio thread is still initialising)
+- `{"ok":false,"msg":"MARK not supported in RTC mode"}` (RTC sessions store nothing
+  on-card; checked first, so this is also the answer right after `AT+START=RTC`)
 
 **Side Effects:**
 - Writes bookmark to marks.bin
@@ -984,6 +989,10 @@ paused (use `AT+RESUME`). No busy path waits silently.
 - `"Missing session_id"`, `"Invalid session ID"`, or `"DOWNLOAD argument too long"`
 - `"Invalid download filename"` unless the resume file is exactly
   `NNNN.opus`, from `0001.opus` through the configured maximum chunk index
+- `"RTC stream active, stop it first"` — an RTC session is active; stop the
+  stream before downloading a file
+- `"Transfer active, stop it first"` — RTC download attempted while a file
+  transfer runs
 
 **State Change:** IDLE → TRANSMITTING
 
@@ -2189,7 +2198,10 @@ BLE disconnect.
 - Re-sending `AT+DOWNLOAD=<rtc_session>` while the stream runs is idempotent
   (answered ok, stream continues) — same rule as file transfer
 - The stream shares the File Data characteristic with file transfer; the two
-  are mutually exclusive (a file download cannot run while streaming)
+  are mutually exclusive in both directions (CLIP-015-002): `AT+START=RTC`
+  and the RTC `AT+DOWNLOAD` answer `"Transfer active, stop it first"` while a
+  file transfer runs, and a file `AT+DOWNLOAD` answers
+  `"RTC stream active, stop it first"` while an RTC session is active
 - Backpressure policy: dropped frames are counted, never retried. Because
   `seq` only advances on successful send, frame loss appears as missing
   frames (sequence discontinuities should not occur under current firmware

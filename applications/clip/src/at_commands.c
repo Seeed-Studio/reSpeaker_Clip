@@ -1299,6 +1299,12 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                 "RTC requires BLE connected and file data notify enabled",
                 NULL, response, len);
         }
+        /* The stream shares the File Data characteristic with file
+         * transfer: the two are mutually exclusive (CLIP-015-002). */
+        if (transfer_is_active()) {
+            return create_json_response(false, "Transfer active, stop it first",
+                                        NULL, response, len);
+        }
     }
 
     /* Buzz BEFORE starting capture: the motor noise couples into the
@@ -1467,14 +1473,20 @@ static int cmd_mark_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
      * showed a bookmark that was never written. Check the ground truth
      * here (pause keeps recording_active set, so PAUSED still works).
      */
-    if (!audio_is_recording()) {
-        return create_json_response(false, "Not recording", NULL, response, len);
-    }
-
+    /* RTC first: its session is active from START=RTC on, while the
+     * audio thread may still be initialising — answering "Not recording"
+     * there was misleading (bug report CLIP-015-001, note 8). */
     if (rtc_stream_session_active()) {
         LOG_WRN("MARK not supported in RTC mode");
         return create_json_response(false, "MARK not supported in RTC mode",
                                    NULL, response, len);
+    }
+    if (!audio_is_recording()) {
+        if (audio_start_pending()) {
+            return create_json_response(false, "Still starting, retry",
+                                       NULL, response, len);
+        }
+        return create_json_response(false, "Not recording", NULL, response, len);
     }
 
     struct audio_stats audio_stats;
@@ -1944,7 +1956,7 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
                                        NULL, response, len);
         }
         if (strcmp(session_id, rtc_stream_session_id()) != 0) {
-            return create_json_response(false, "Session not found",
+            return create_json_response(false, "RTC stream active, stop it first",
                                        NULL, response, len);
         }
         if (filename) {
@@ -1954,6 +1966,11 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
         if (!ble_is_file_data_notify_enabled()) {
             return create_json_response(false, "File data notification not enabled",
                                        NULL, response, len);
+        }
+        /* Same characteristic as the file transfer: never both (CLIP-015-002). */
+        if (transfer_is_active()) {
+            return create_json_response(false, "Transfer active, stop it first",
+                                        NULL, response, len);
         }
 
         int rtc_err = rtc_stream_start();

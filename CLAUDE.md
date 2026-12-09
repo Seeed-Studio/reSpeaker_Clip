@@ -203,6 +203,12 @@ AT+PAUSE/RESUME pause/resume the stream (pause discards queued data);
 AT+MARK is rejected. The audio `data_callback` hook (audio.c) feeds the
 queue from the audio thread — callbacks there must stay O(1).
 
+The stream and file transfers share the BLE File Data characteristic and are
+**mutually exclusive** (CLIP-015-002): `AT+START=RTC` / RTC `AT+DOWNLOAD` are
+refused ("Transfer active, stop it first") during a transfer; a file
+`AT+DOWNLOAD` is refused ("RTC stream active, stop it first") while an RTC
+session is active.
+
 ### USB Interface (`usb_cdc.c`)
 
 The device enumerates over USB (Seeed VID `0x2886`) with two classes:
