@@ -8,7 +8,7 @@ thing the device exists for.
 
 | Suite | Where | Needs a device | Run |
 |-------|-------|----------------|-----|
-| Python SDK | `sdk/tests/` | No — 81 tests over ten files | `cd sdk && python -m pip install -e '.[dev,ble]' && pytest -q` |
+| Python SDK | `sdk/tests/` | No | `cd sdk && python -m pip install -e '.[dev,ble]' && pytest -q` |
 | Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` does not | `cd applications/clip/tests && pip install -r requirements.txt && pytest -m unit` |
 | Mobile SDKs | `mobile/` | No for the unit tests | `flutter test` in `mobile/sdk/flutter`; `./gradlew test`; `swift test` |
 

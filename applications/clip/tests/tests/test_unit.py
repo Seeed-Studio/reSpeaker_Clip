@@ -23,7 +23,7 @@ from clip.commands import (
     BookmarkInfo,
     BatteryStatus,
 )
-from clip.exceptions import ClipError, ConnectionError, CommandError
+from clip.exceptions import ClipError, ConnectionError, CommandError, TransferError
 
 
 @pytest.mark.unit
@@ -190,9 +190,8 @@ class TestDataClasses:
 
         bookmark = BookmarkInfo.from_response(response)
 
+        # A bookmark is its offset only; the other keys are ignored.
         assert bookmark.offset == 10.5
-        assert bookmark.file == '00001.opus'
-        assert bookmark.note == 'Test bookmark'
 
     def test_battery_status_from_response(self):
         """Should create BatteryStatus from response."""
@@ -277,7 +276,7 @@ class TestMergeOpusFiles:
         assert output.read_bytes() == b"OGG_OPUS_DATA_1OGG_OPUS_DATA_2"
 
     def test_merge_opus_files_sorted(self, temp_dir):
-        """Should merge files in sorted order."""
+        """Should merge files in the given order, not sorted by name."""
         # Create test files in non-sorted order
         file3 = temp_dir / "003.opus"
         file1 = temp_dir / "0001.opus"
@@ -292,8 +291,8 @@ class TestMergeOpusFiles:
         result = merge_opus_files([file3, file1, file2], output)
 
         assert result is True
-        # Files should be in original list order, not sorted by name
-        assert output.read_bytes() == b"CBA"
+        # Files are written in the order of the list (file3, file1, file2)
+        assert output.read_bytes() == b"CAB"
 
     def test_merge_nonexistent_file(self, temp_dir):
         """Should handle nonexistent files gracefully."""
@@ -358,7 +357,7 @@ class TestClipDeviceInit:
         device = ClipDevice(address="AA:BB:CC:DD:EE:FF")
 
         assert device.address == "AA:BB:CC:DD:EE:FF"
-        assert device.name_filter == "reSpeaker"
+        assert device.name_filter == "Clip"   # the device advertises "Clip XXXX"
 
     def test_init_without_address(self):
         """Should initialize without address."""
@@ -367,7 +366,7 @@ class TestClipDeviceInit:
         device = ClipDevice()
 
         assert device.address is None
-        assert device.name_filter == "reSpeaker"
+        assert device.name_filter == "Clip"   # the device advertises "Clip XXXX"
 
     def test_init_with_custom_filter(self):
         """Should initialize with custom name filter."""

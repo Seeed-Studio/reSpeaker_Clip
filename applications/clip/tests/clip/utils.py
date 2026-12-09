@@ -297,6 +297,8 @@ def merge_opus_files(file_paths: List[Path], output_path: Path) -> bool:
     Returns:
         True if successful
     """
+    if not file_paths:
+        return True                        # nothing to merge: no output file
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, 'wb') as outfile:
