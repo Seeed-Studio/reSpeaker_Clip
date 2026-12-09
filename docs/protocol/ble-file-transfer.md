@@ -319,24 +319,28 @@ files in each group. The former `/SD:/REC/<session_id>/` layout is unsupported.
 Stored in each session directory, contains session information, sync progress, and audio format.
 
 **Created**: When recording starts (session is created)
-**Updated**: When recording stops (duration, files updated) and when transfer ends (synced count)
+**Updated**: At each segment rollover (file count and size made durable), when
+recording stops (duration, `recording` closed) and when a transfer ends (`synced`)
 
 ```json
 {
   "id": "20240203100000",
   "duration": 600,
   "files": 30,
+  "size": 3600000,
   "synced": 15,
   "channels": 1,
   "sample_rate": 16000,
-  "mode": "mono"
+  "mode": "mono",
+  "recording": false
 }
 ```
 
 **Fields:**
 - `id`: Session ID (timestamp format: YYYYMMDDHHMMSS, 14 digits)
-- `duration`: Recording length in seconds (0 while recording)
-- `files`: Total number of audio files in session (0 while recording)
+- `duration`: Recording length in seconds (0 until the recording stops)
+- `files`: Number of audio files in the session (updated at every segment rollover)
+- `size`: Total bytes of audio written so far
 - `synced`: Number of files that have been successfully transferred
 - `channels`: Audio channels (currently 1 for both presets; 2 is reserved)
 - `sample_rate`: Sample rate in Hz (e.g., 16000)
@@ -344,6 +348,7 @@ Stored in each session directory, contains session information, sync progress, a
   `"stereo"` reserved). It does **not** identify the AT+MODE preset — use
   `channels` for decoder setup. (Historical docs said "normal"/"enhanced"; the
   current firmware writes the audio mode string instead.)
+- `recording`: `true` until the session is closed by a stop, `false` afterwards
 
 **Purpose:**
 - Track transfer progress for resume functionality

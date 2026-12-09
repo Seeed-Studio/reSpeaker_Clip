@@ -1,30 +1,17 @@
 # reSpeaker Clip - Product Requirements Document
 
-> **Where this document and the firmware differ, the firmware wins.** These
-> are the requirements the project was built against; the implementation
-> moved on in places. The device as it is described in the
+> **This document follows the firmware as it is in 1.0.0.** It began as the
+> requirements the project was built against; wherever the implementation
+> moved, the text below describes what the device does, and a requirement
+> that was not implemented is marked as such. The behaviour itself is
+> specified in the
 > [AT Command Reference](../protocol/at-commands.md),
 > [BLE File Transfer](../protocol/ble-file-transfer.md),
 > [UDP File Transfer](../protocol/udp.md),
 > [States, Events and the Button](../protocol/events.md),
 > [Architecture](architecture.md) and
-> [Power Management](power.md). Known differences:
->
-> - Errors are `{"ok":false,"msg":"..."}` — the key is `msg`, not `error`.
-> - Recordings are raw Opus packets with a two-byte length prefix, not Ogg.
-> - `session.json` holds `id`, `duration`, `files` and `synced`; its `mode` is
->   the channel layout (`"mono"`).
-> - The heap is 70 912 bytes, not 128 KB, and the image has 440 KB of SRAM.
-> - Pairing requires an encrypted link (level 2) with Just Works; LE Secure
->   Connections is not enforced.
-> - `AT+PAIR=reset` also erases the settings and the SD card.
-> - There is no SD-card insertion detection (the card sits inside the housing),
->   no recording-time display and no device-side UDP heartbeat.
-> - A transfer cannot be paused; it can be cancelled and resumed from a file.
-> - `TRANSMITTING`, `ERROR` and `OTA` are never entered; a download does not
->   change the device state.
-> - Noise suppression and dereverberation are set at build time; there is no
->   AT command for them.
+> [Power Management](power.md) — those pages win if they and this one
+> ever disagree.
 
 ## 1. Product Overview
 
@@ -63,7 +50,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 - **US-002**: As a user, I want to stop recording with a long button press so I can end the session
 - **US-003**: As a user, I want to add bookmarks during recording with a short button press so I can mark important moments
 - **US-004**: As a user, I want to see the current recording state on the OLED display so I know if I'm recording
-- **US-005**: As a user, I want to see recording time elapsed on the display so I can track session duration
+- **US-005**: As a user, I want to see recording time elapsed on the display so I can track session duration *(not implemented: the recording screen shows no elapsed time; the duration is reported when the recording stops and by `AT+GSTAT`)*
 - **US-006**: As a user, I want to pause and resume recording so I can skip interruptions
 
 ### 2.2 Mobile App Integration (BLE)
@@ -72,7 +59,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 - **US-011**: As a user, I want to see all recording sessions in the app so I can browse them
 - **US-012**: As a user, I want to download specific recordings so I can access them on my phone
 - **US-013**: As a user, I want to see bookmarks in the app so I can jump to important moments
-- **US-014**: As a user, I want to pause/resume/cancel file transfers so I can manage bandwidth
+- **US-014**: As a user, I want to cancel file transfers and resume an interrupted one so I can manage bandwidth *(there is no pause: a download is cancelled with `AT+CANCEL` and restarted from the file it stopped at)*
 
 ### 2.3 Device Management
 
@@ -86,7 +73,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 
 - **US-030**: As a user, I want recordings to automatically organize into sessions so I can find them easily
 - **US-031**: As a user, I want the app to show which files have been transferred so I don't download twice
-- **US-032**: As a user, I want to pause/resume file transfers so I can manage bandwidth
+- **US-032**: As a user, I want to resume file transfers so I can manage bandwidth *(resume starts again from the file that was not completed; a transfer cannot be paused)*
 - **US-033**: As a user, I want to see available storage so I know how much recording time remains
 
 ### 2.5 WiFi UDP Transfer
@@ -110,13 +97,13 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 
 **FR-1.1.4**: The PDM driver shall use double buffering (memory slab) to prevent audio overflow
 
-**FR-1.1.5**: The system shall configure microphone gain at +20dB via nrfx_pdm_gain_set()
+**FR-1.1.5**: The system shall set the PDM output gain to `0x48` on both channels with `nrf_pdm_gain_set()`. The gain is a digital volume control behind the decimation filter, in 0.5 dB steps around its reset value `0x28`, so `0x48` is +16 dB
 
 #### 3.1.2 Audio Processing Pipeline
 
-**FR-1.2.1**: The system shall apply noise suppression using SpeexDSP (configurable 0-60 dB)
+**FR-1.2.1**: The system shall apply noise suppression using SpeexDSP. The level is set at build time (`CONFIG_CLIP_DEFAULT_NOISE`, default 12 dB); there is no AT command for it
 
-**FR-1.2.2**: The system shall apply dereverberation using SpeexDSP (enable/disable, default on; fixed level=40, decay=30)
+**FR-1.2.2**: The system shall apply dereverberation using SpeexDSP (enabled or disabled at build time with `CONFIG_CLIP_DEFAULT_DEREVERB`, default on; fixed level=40, decay=30; no AT command)
 
 **FR-1.2.3**: Automatic Gain Control: the SpeexDSP AGC is not available (the library is built with FIXED_POINT, which does not support AGC). A custom lightweight integer AGC + high-pass filter runs in **both** presets; the SpeexDSP preprocessor itself only runs in Enhanced mode.
 
@@ -162,7 +149,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 
 **FR-2.1.2**: The system shall store recordings in `/SD:/REC/` directory
 
-**FR-2.1.3**: The system shall detect SD card insertion/removal
+**FR-2.1.3**: The system shall detect SD card insertion/removal. **Not implemented**: the card sits inside the housing and has no detect switch. The firmware mounts it on first use and reports mount and I/O errors instead
 
 **FR-2.1.4**: The system shall report SD card errors to user via AT command responses
 
@@ -176,7 +163,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 timestamp bucket `/SD:/REC/YYYYMMDD/HH/MM/SS/`. The complete 14-digit session ID
 remains the external identifier used by AT commands.
 
-**FR-2.2.2**: The system shall create `session.json` with session metadata (channels, sample_rate, mode, file_count, synced_files, duration_sec, total_bytes)
+**FR-2.2.2**: The system shall create `session.json` with the session metadata (`id`, `duration` in seconds, `files`, `size` in bytes, `synced`, `channels`, `sample_rate`, `mode`, `recording` — see §7.3). `mode` is the channel layout of the file (`"mono"`), not the recording preset
 
 **FR-2.2.3**: Audio files shall be stored in numbered group directories below
 the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
@@ -185,7 +172,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-2.2.4**: The system shall create `marks.bin` for bookmark data (magic "BMRK", 2-byte count, N * 4-byte offsets)
 
-**FR-2.2.5**: Session metadata shall include: session_id, channels, sample_rate, mode, file_count, synced_files, duration_sec, total_bytes
+**FR-2.2.5**: Session metadata shall include: `id`, `duration`, `files`, `size`, `synced`, `channels`, `sample_rate`, `mode`, `recording`
 
 #### 3.2.3 Bookmark System
 
@@ -227,7 +214,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.2.4**: The system shall provide File Data characteristic (Notify): `6E400004-B5A3-F393-E0A9-E50E24DCCA9E`
 
-**FR-3.2.5**: The system shall require LE Secure Connections pairing
+**FR-3.2.5**: The system shall require LE Secure Connections pairing. Legacy pairing is disabled (`CONFIG_BT_SMP_SC_PAIR_ONLY`), so a central without Secure Connections support cannot pair. The association method is Just Works: the device has no input or output, so the link is encrypted but not authenticated against a man-in-the-middle
 
 **FR-3.2.6**: The system shall require encrypted connection
 
@@ -245,7 +232,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.3.3**: UDP file transfer server shall listen on port 8089
 
-**FR-3.3.4**: UDP protocol shall use binary frame format with sequence numbers, CRC32 verification, and heartbeat
+**FR-3.3.4**: UDP protocol shall use binary frame format with sequence numbers and CRC32 verification. The client sends HEARTBEAT (0x30) frames during a transfer; the device sends none (see §7.6)
 
 **FR-3.3.5**: Frame types: DATA (0x01), FILE_ACK (0x03), FILE_START (0x10), FILE_END (0x11), TRANSFER_DONE (0x12), AT_RESP (0x20), HEARTBEAT (0x30)
 
@@ -269,44 +256,23 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.4.5**: The system shall return success response: `{"ok": true, "data": {...}}`
 
-**FR-3.4.6**: The system shall return error response: `{"ok": false, "error": "message"}`
+**FR-3.4.6**: The system shall return error response: `{"ok": false, "msg": "message"}` — the key is `msg`, never `error`. Some successful commands carry an informational `msg` as well
 
 **FR-3.4.7**: AT commands shall be accepted from BLE, UDP, and USB CDC transports
 
-#### 3.3.5 AT Command Reference
+#### 3.3.5 AT Command Set
 
-| Command | Type | Description |
-|---------|------|-------------|
-| `AT+GSTAT` | EXEC | Get device status (state, recording, battery, mode, bitrate, free space) |
-| `AT+BATT` | QUERY/EXEC | Get battery status (%, charging, voltage, temperature) |
-| `AT+STORAGE` | QUERY/EXEC | Get SD card storage info (total/free/used MB, used %) |
-| `AT+DFU` | EXEC | Reboot into MCUboot recovery mode |
-| `AT+DEVICE` | QUERY/EXEC | Get device name |
-| `AT+VERSION` | EXEC | Get firmware version |
-| `AT+TIME` | SET/GET/EXEC | Set time (Unix timestamp) or get current time (ISO 8601) |
-| `AT+MODE` | SET/GET/EXEC | Set/get recording preset (normal/enhanced) |
-| `AT+BRIGHTNESS` | SET/GET/EXEC | Set/get OLED brightness (0-255) |
-| `AT+POWEROFF` | EXEC | Shutdown device |
-| `AT+FACTORY` | SET/EXEC | Factory reset (requires "confirm" or "yes") |
-| `AT+PAIR` | SET/GET | Query pairing status or `AT+PAIR=reset` to clear bonds |
-| `AT+SN` | SET/GET | Product serial number (write-once; rewrite needs MAC) |
-| `AT+REBOOT` | EXEC | Reboot device |
-| `AT+START` | EXEC/SET | Start recording (optional mode parameter) |
-| `AT+STOP` | EXEC | Stop recording |
-| `AT+PAUSE` | EXEC | Pause recording |
-| `AT+RESUME` | EXEC | Resume recording |
-| `AT+MARK` | EXEC | Add bookmark at current position |
-| `AT+LIST` | SET/GET/EXEC | List sessions with pagination, or session details, or file list |
-| `AT+MARKS` | SET/GET/EXEC | List bookmarks with pagination |
-| `AT+DOWNLOAD` | SET/EXEC | Start file transfer (session or session:file) |
-| `AT+CANCEL` | EXEC | Cancel active transfer |
-| `AT+DELETE` | SET | Delete a specific session |
-| `AT+FORMAT` | EXEC | Format SD card (delete all data) |
-| `AT+WIFI` | SET/GET/EXEC | Start/stop WiFi AP, query status |
-| `AT+WIFICFG` | SET/GET | Set/get WiFi AP channel + regulatory domain (channels 1-13 or 36-165) |
-| `AT+USB` | SET/GET | Enable/disable USB CDC (default: off, auto-off on disconnect) |
-| `AT+NAME` | SET/GET | Set/get custom BLE device name |
-| `AT+LOG` | SET/GET/EXEC | SD log backend level: off \| info \| debug |
+The device has 33 commands in 1.0.0, each specified in the
+[AT Command Reference](../protocol/at-commands.md):
+
+| Area | Commands |
+|------|----------|
+| Status | `AT+GSTAT`, `AT+BATT`, `AT+STORAGE`, `AT+DEVICE`, `AT+VERSION`, `AT+TIME`, `AT+SN` |
+| Recording | `AT+START`, `AT+STOP`, `AT+PAUSE`, `AT+RESUME`, `AT+MARK`, `AT+LIST`, `AT+MARKS`, `AT+GC` |
+| Recordings and transfer | `AT+DOWNLOAD`, `AT+CANCEL`, `AT+DELETE`, `AT+FORMAT` |
+| Connectivity | `AT+WIFI`, `AT+WSTA`, `AT+WIFICFG`, `AT+UDP`, `AT+USB`, `AT+NAME` |
+| Configuration | `AT+MODE`, `AT+BRIGHTNESS`, `AT+LOG` |
+| Maintenance | `AT+DFU`, `AT+POWEROFF`, `AT+FACTORY`, `AT+PAIR`, `AT+REBOOT` |
 
 #### 3.3.6 File Transfer Protocol
 
@@ -314,7 +280,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.6.2**: Transfer chunk size is a compile-time constant: CONFIG_CLIP_TRANSFER_CHUNK_SIZE=4096 bytes
 
-**FR-3.6.3**: The system shall support transfer cancel via AT+CANCEL
+**FR-3.6.3**: The system shall support transfer cancel via AT+CANCEL. An interrupted or cancelled download is resumed by starting it again: the files already transferred (`synced` in `session.json`) are skipped. There is no paused transfer state
 
 **FR-3.6.4**: The system shall allow non-blocking commands during transfer
 
@@ -332,7 +298,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.7.3**: The system shall store bond information in NVS
 
-**FR-3.7.4**: The system shall allow AT+PAIR=reset to clear pairing (clears bonds and reboots)
+**FR-3.7.4**: The system shall allow AT+PAIR=reset to clear pairing. It is a full reset of the device's data: the bonds are cleared, then the settings storage is rebuilt and the SD card formatted before the device reboots
 
 **FR-3.7.5**: The system shall reconnect automatically to bonded device
 
@@ -364,7 +330,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-4.2.4**: Display shall show recording state with wave/dot animation during recording
 
-**FR-4.2.5**: Display shall show recording time during recording
+**FR-4.2.5**: Display shall show recording time during recording. **Not implemented**: the recording screen shows the wave/dot animation only. The elapsed time is reported when the recording stops (`AT+STOP`, the `state_change` event) and by `AT+GSTAT`
 
 **FR-4.2.6**: Display shall show battery level and charging indicator
 
@@ -384,13 +350,13 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-4.3.1**: The system shall provide haptic feedback on recording start (HAPTIC_SHORT: 100ms)
 
-**FR-4.3.2**: The system shall provide haptic feedback on recording stop (HAPTIC_SHORT: 100ms)
+**FR-4.3.2**: The system shall provide haptic feedback on recording stop (HAPTIC_DOUBLE: 100ms on, 100ms off, 100ms on)
 
-**FR-4.3.3**: The system shall provide haptic feedback on bookmark addition (via display event)
+**FR-4.3.3**: The system shall provide haptic feedback on bookmark addition (HAPTIC_SHORT, from the button or `AT+MARK`)
 
 **FR-4.3.4**: The system shall provide haptic feedback on power off (HAPTIC_DOUBLE: 100-100-100ms)
 
-**FR-4.3.5**: Haptic motor control is via PMIC GPIO1 -> BUCK1 (MOTOR_3V3), enabled by CONFIG_CLIP_HAPTIC_MOTOR_ENABLED (default: disabled)
+**FR-4.3.5**: Haptic motor control is via PMIC GPIO1 -> BUCK1 (MOTOR_3V3), enabled by CONFIG_CLIP_HAPTIC_MOTOR_ENABLED (off by default in Kconfig, on in this application)
 
 ### 3.5 Power Management
 
@@ -424,11 +390,11 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.5.4 PMIC Control
 
-**FR-5.4.1**: The system shall control microphone power via GPIO (gpio1.14, mic_vdd)
+**FR-5.4.1**: The system shall control microphone power through the nPM1300 LDO1 rail (1.8 V): on while recording, off otherwise
 
-**FR-5.4.2**: The system shall control OLED power via GPIO (gpio1.8, oled_vdd)
+**FR-5.4.2**: OLED power (`oled_reg`, gpio1.8) is switched on at boot and stays on; no code turns it off
 
-**FR-5.4.3**: The system shall control WiFi RF switch via GPIO (gpio0.29, rfsw_vdd)
+**FR-5.4.3**: The WiFi RF switch rail (`rfsw_reg`, gpio0.29) is declared always-on; no code switches it
 
 **FR-5.4.4**: The system shall communicate with NPM1300 PMIC via I2C (address 0x6b)
 
@@ -438,9 +404,9 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-7.1**: The system shall store configuration in Zephyr settings subsystem (backed by LittleFS on external flash)
 
-**FR-7.2**: The system shall provide AT commands for all configuration options (see AT Command Reference)
+**FR-7.2**: The system shall provide AT commands for the configuration options that have a runtime setter (recording preset, brightness, device name, Wi-Fi channel and regulatory domain, sync server, log level). Noise suppression and dereverberation are build-time only
 
-**FR-7.3**: The system shall support factory reset via AT+FACTORY=confirm (clears config, formats SD card, clears BLE bonds, reboots)
+**FR-7.3**: The system shall support factory reset via AT+FACTORY=confirm (clears config, formats SD card, clears BLE bonds, reboots; the serial number is preserved)
 
 **FR-7.4**: Configuration shall persist across reboots
 
@@ -469,35 +435,45 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 | State | Description |
 |-------|-------------|
 | UNINITIALIZED | Boot, not yet ready |
-| IDLE | Ready, not recording, not transferring |
+| IDLE | Ready, not recording, no Wi-Fi session |
 | RECORDING | Active audio recording |
-| TRANSMITTING | File transfer in progress |
-| WIFI_SYNC | WiFi AP active, UDP transfer mode |
-| PAUSED | Recording paused |
-| ERROR | Error state |
+| TRANSMITTING | In the transition table, never entered: a download runs while the device state stays where it was |
+| WIFI_SYNC | WiFi session active (access point or router mode), UDP transfer available |
+| PAUSED | Recording paused — still a recording: the codec state stays allocated |
+| ERROR | In the transition table, never entered |
+| OTA | In the transition table, never entered: an upload reports its progress without changing the state |
+
+Only `IDLE`, `RECORDING`, `PAUSED` and `WIFI_SYNC` are entered in 1.0.0. The
+authoritative description of each event is in
+[States, Events and the Button](../protocol/events.md).
 
 ### 4.2 State Transition Table
 
+Same table as `transition_table` in `clip_event.c` (`same` = the state does not change, `–` = the event is refused):
+
 ```
                   START    STOP     PAUSE    RESUME   MARK     WIFI_ON  WIFI_OFF  POFF_S  POFF_E  STATUS  USB     OTA_S   OTA_D
-UNINITIALIZED       -        -        -        -        -        -        -        -       -       -       -       -       -
-IDLE             RECORDING   -        -        -        -     WIFI_SYNC    -      same    same    same    same    same    same
-RECORDING           -      IDLE    PAUSED      -      same      -        -      same    same      -      same    same    same
-TRANSMITTING        -        -        -        -        -        -        -      same    same      -      same    same    same
-WIFI_SYNC           -        -        -        -        -        -      IDLE    same    same    same    same    same    same
-PAUSED              -      IDLE      -    RECORDING  same      -        -      same    same      -      same    same    same
-ERROR           RECORDING   -        -        -        -        -        -      same    same    same    same    same    same
+UNINITIALIZED       –        –        –        –        –        –        –      same    same      –       –       –       –
+IDLE             RECORDING   –        –        –        –     WIFI_SYNC    –      same    same    same    same    same    same
+RECORDING           –      IDLE    PAUSED      –      same      –        –      same    same      –      same    same    same
+TRANSMITTING        –        –        –        –        –    WIFI_SYNC     –      same    same      –      same    same    same
+WIFI_SYNC           –        –        –        –        –      same      IDLE    same    same    same    same    same    same
+PAUSED              –      IDLE      –     RECORDING  same      –        –      same    same      –      same    same    same
+ERROR           IDLE        –        –        –        –    WIFI_SYNC     –      same    same    same    same    same    same
+OTA                 –        –        –        –        –    WIFI_SYNC     –      same    same    same      –     same     IDLE
 ```
+
+Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build (off by default): a device joined to a router may then start a recording, and keeps recording when the link goes down.
 
 ### 4.3 State Constraints
 
-**SC-1**: No recording during WiFi: RECORDING state blocks WIFI_ON event (TRANS_INVALID)
+**SC-1**: No WiFi during a recording: `WIFI_ON` is refused in RECORDING and in PAUSED (a paused recording still holds the codec state on the heap); Wi-Fi can only be started from IDLE
 
-**SC-2**: No WiFi during recording: WIFI_SYNC state blocks START event (TRANS_INVALID)
+**SC-2**: No recording during WiFi: `START` is refused while a Wi-Fi session is up
 
 **SC-3**: Pause/resume only during recording
 
-**SC-4**: Transfer can occur independently of recording (RECORDING and TRANSMITTING are orthogonal)
+**SC-4**: Transfer can occur independently of recording; it does not change the device state
 
 ## 5. Non-Functional Requirements
 
@@ -531,7 +507,7 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 ### 5.3 Security Requirements
 
-**NFR-3.1**: BLE connection shall require LE Secure Connections pairing
+**NFR-3.1**: BLE connection shall require LE Secure Connections pairing, Just Works association (see FR-3.2.5)
 
 **NFR-3.2**: All BLE communication shall be encrypted
 
@@ -575,7 +551,7 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 **HC-1.2**: Network Core: ARM Cortex-M33 @ 64MHz
 
-**HC-1.3**: Total SRAM: 512KB (split between cores)
+**HC-1.3**: Total SRAM: 512KB (split between cores); the application image is linked into 440 KB of it
 
 **HC-1.4**: Total Flash: 1MB (split between cores)
 
@@ -589,7 +565,7 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 **HC-2.3**: External SPI Flash: 8MB total (PY25Q64H), ~6.8MB LittleFS for settings
 
-**HC-2.4**: Heap: 128KB (CONFIG_HEAP_MEM_POOL_SIZE=131072)
+**HC-2.4**: Heap: 70 912 bytes (CONFIG_HEAP_MEM_POOL_SIZE=70912) — shared by the Opus encoder, the SpeexDSP preprocessor and the Wi-Fi bring-up, which is why recording and Wi-Fi exclude each other
 
 ### 6.3 Power Constraints
 
@@ -629,7 +605,7 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 ### 7.1 Audio Data Format
 
-**DR-1.1**: Audio codec: Opus (Ogg Encoded Format)
+**DR-1.1**: Audio codec: Opus, stored as raw packets with a two-byte length prefix (DR-1.4) — no Ogg container on the device
 
 **DR-1.2**: Sample rate: 16 kHz
 
@@ -643,7 +619,7 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 ### 7.2 File Naming Convention
 
-**DR-2.1**: Session directory: `YYYYMMDDHHMMSS` (14 digits, e.g., `20260328100500`)
+**DR-2.1**: Session directory: the fixed timestamp bucket `/SD:/REC/YYYYMMDD/HH/MM/SS/`; the 14-digit `YYYYMMDDHHMMSS` session ID (e.g., `20260328100500`) is what the AT commands use
 
 **DR-2.2**: Audio files: `{NNNN}.opus` (e.g., `0001.opus`, `0002.opus`)
 
@@ -653,17 +629,23 @@ ERROR           RECORDING   -        -        -        -        -        -      
 
 ### 7.3 Session Metadata (session.json)
 
+Written when the recording starts and rewritten when it stops and after each transfer:
+
 ```json
 {
-  "channels": 2,
+  "id": "20260328100500",
+  "duration": 600,
+  "files": 30,
+  "size": 3600000,
+  "synced": 15,
+  "channels": 1,
   "sample_rate": 16000,
-  "mode": "normal",
-  "file_count": 5,
-  "synced_files": 0,
-  "duration_sec": 600,
-  "total_bytes": 3600000
+  "mode": "mono",
+  "recording": false
 }
 ```
+
+`duration` is in seconds, `size` in bytes, `synced` the number of files transferred so far, and `recording` is `true` until the session is closed.
 
 ### 7.4 Bookmark Format (marks.bin)
 
@@ -682,15 +664,25 @@ Binary format (little-endian):
 
 **DR-5.2**: Settings file path: `/lfs/settings/run`
 
-**DR-5.3**: NVS keys (5 total):
+**DR-5.3**: Settings keys — 13 under `config/`, plus `time/unix_timestamp` and `sn/value`:
 
-| Key | Settings Path | Type | Default | Description |
-|-----|--------------|------|---------|-------------|
-| mode | config/mode | uint8 | 0 (Normal) | Recording mode |
-| noise_suppress | config/noise_suppress | uint8 | 12 | Noise suppression level (dB) |
-| auto_delete_days | config/auto_delete_days | int8 | -1 (off) | Auto-delete policy |
-| dereverb_enabled | config/dereverb_enabled | bool | true | Dereverberation enabled |
-| oled_brightness | config/oled_brightness | uint8 | 32 | OLED brightness (0-255) |
+| Settings Path | Default | Description |
+|--------------|---------|-------------|
+| config/mode | normal | Recording preset |
+| config/noise_suppress | 12 | Noise suppression level (dB) — build-time, no AT command |
+| config/dereverb_enabled | true | Dereverberation enabled — build-time, no AT command |
+| config/oled_brightness | 32 | OLED brightness (0-255) |
+| config/device_name | empty | Custom BLE device name (empty: `Clip XXXX`) |
+| config/wifi_password | generated per device | Access-point password, created at first boot |
+| config/wifi_channel | 36 | Access-point channel |
+| config/wifi_reg_domain | US | Regulatory domain |
+| config/wifi_sta_ssid | empty | Router to join in router mode (`AT+WSTA`) |
+| config/wifi_sta_psk | empty | Its passphrase |
+| config/udp_host | empty | Sync server (`AT+UDP`) |
+| config/udp_port | 8089 | Sync server port |
+| config/wifi_auto | 0 | Unattended sync (`AT+UDP=auto,1`) |
+
+`AT+FACTORY` resets the `config/` keys only; the serial number (`sn/value`) and the time are kept.
 
 **DR-5.4**: Time persistence: `time/unix_timestamp` (int64, saved/restored on boot)
 
@@ -700,9 +692,9 @@ Binary format (little-endian):
 
 **DR-6.2**: Frame types: DATA (0x01), FILE_ACK (0x03), FILE_START (0x10), FILE_END (0x11), TRANSFER_DONE (0x12), AT_RESP (0x20), HEARTBEAT (0x30)
 
-**DR-6.3**: Max UDP data per frame: 1024 bytes (CONFIG_CLIP_UDP_MAX_DATA_SIZE)
+**DR-6.3**: Max UDP data per frame: 1024 bytes (`UDP_MAX_DATA_PER_FRAME`), behind a 9-byte header (type, sequence, length, CRC32)
 
-**DR-6.4**: Heartbeat interval: 5000ms (CONFIG_CLIP_UDP_HEARTBEAT_INTERVAL_MS)
+**DR-6.4**: The device sends no heartbeat. The client sends HEARTBEAT (0x30) frames while a transfer runs; `CONFIG_CLIP_UDP_HEARTBEAT_INTERVAL_MS` is defined but not used
 
 **DR-6.5**: Connection timeout: 30000ms (CONFIG_CLIP_UDP_CONNECTION_TIMEOUT_MS)
 
@@ -725,6 +717,9 @@ The capacity examples below are computed against the current mono 32 kbps Opus r
 | 4 GB | ~278 hours |
 | 8 GB | ~556 hours |
 | 32 GB | ~2222 hours |
+
+These are codec-rate figures for bare cards. The storage and recording
+time published for the product are in [Product: Hardware](../product/hardware.md).
 
 ## 9. User Interface Requirements
 

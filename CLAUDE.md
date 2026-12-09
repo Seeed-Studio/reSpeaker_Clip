@@ -193,7 +193,7 @@ Central event dispatcher (`clip_event.c`) with async (non-blocking, from button 
 
 ### States
 
-UNINITIALIZED → IDLE → RECORDING → TRANSMITTING / WIFI_SYNC → IDLE. Also PAUSED, ERROR, OTA.
+IDLE ⇄ RECORDING ⇄ PAUSED, and IDLE ⇄ WIFI_SYNC (`transition_table` in `clip_event.c`). A download runs beside that and does not change the state; TRANSMITTING, ERROR and OTA are in the table but never entered. Recording and Wi-Fi exclude each other in both directions — Wi-Fi is refused while a recording runs **or is paused**.
 
 ### Transport Abstraction
 
@@ -285,12 +285,14 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/fi
 - **Fatal errors reboot + leave a record**: `applications/clip/src/fault_record.c` owns `k_sys_fatal_error_handler` (record in `.noinit` FIRST, then log panic, then `sys_arch_reboot`). NCS's `CONFIG_RESET_ON_FATAL_ERROR` must stay off (duplicate symbol). Read the cause after a spontaneous reboot with `AT+WSTA=diag` → `fault` + `resetreas`. A reboot with empty `fault` was an external reset (brown-out/lock-up/pin).
 - **Start/stop protocol is a queue with a generation** (`audio_start_q`, CLIP-015-001): a plain flag + semaphore let a STOP in the start window be erased by the next START, and the leftover token then started a "zombie" recording (IDLE on screen, mic writing). Every START and STOP bumps `start_gen`; the audio thread drops stale requests and initialises from the request's own parameters. Don't reintroduce `stop_requested`-only cancellation.
 - **Codec state vs WiFi heap**: the Opus encoder + SpeexDSP preprocessor are allocated from the 70 KB system heap at recording start (~50 KB) and MUST be released at recording stop — kept cached they made every `AT+WIFI=on` after a recording fail (heap 19 KB free) and wedged the state machine. Check `AT+WSTA=diag` `heap_free` before/after a recording.
+- **No Wi-Fi from PAUSED**: `transition_table[PAUSED][WIFI_ON]` is 0 on purpose, same as RECORDING (a paused recording still holds the codec). It used to be `WIFI_SYNC`: once that session ended the device sat in IDLE with the pipeline still paused — button START got `-EBUSY`, STOP is invalid in IDLE — until an `AT+STOP` force-stop. Regression test: `applications/clip/tests/tests/test_recording.py::test_wifi_refused_while_paused` (needs a device).
 - **Cross-thread flags must be `volatile`**: with LTO the compiler kept the AT thread's early `false` of `ap_running` in a register across the whole bring-up, so AT+WIFI/AT+WSTA answered "failed" for a session that was up. Any flag written on one thread and read on another is `volatile` (or atomic).
 - **STA on a 2.4 GHz SSID starves BLE** (measured: 5–46 of 30–50 AT commands lost, RTT 0.2–0.5 s; 5 GHz SSID: 0 lost, ~150 ms). The firmware configures the PTA for the STA path and enables 802.11 power save (`CLIP_STA_PS_TIMEOUT_MS`, 600 ms, 0 = off) — it helps, 2.4 GHz is still degraded. Recommend 5 GHz SSIDs.
 - **net_mgmt callback masks**: a callback's `event_mask` must cover exactly ONE (layer, layer code) — the dispatcher compares both fields with `==`. Combining WiFi results with `NET_EVENT_IPV4_ADDR_ADD` in one callback means it is never called (that was the STA "association timeout").
 - **STA + BLE coexistence**: the PTA must be configured for the STA path too (`wifi_coex_configure`); an associated 2.4 GHz station with default tables starves BLE (AT responses take seconds, then the link dies).
 - **RPU power-down pins**: after `net_if_down()` the nRF70 bus driver leaves BUCKEN/IOVDD disconnected (high-Z); `wifi_rpu_park_pins()` drives them low again.
 - **SN page vs image size**: the SN backup page (0xFE000) must stay above the signed image (≤ 950272 B). An image that overruns it gets its MCUboot TLV erased by the boot-time SN heal → empty mcumgr image list, brick on the next reboot. Bound: `linker/sn_reserve.ld` (data LMA end + TLV); runtime guard in `sn_write_both()`. + details: docs/firmware/troubleshooting.md
+- **SPI NOR `size` is in bits**: the `jedec,jesd216` binding defines `size` as the capacity in bits and `spi_nor.c` divides it by 8. The Clip's `size = <DT_SIZE_M(64)>` is 64 Mbit = 8 MiB — correct, matches the partitions. `DT_SIZE_M(8)` would describe a 1 MiB device and put the LittleFS partition (0x130000) beyond its end.
 - Build/console pitfalls (ZEPHYR_EXTRA_MODULES must be env var; v3.2.1 unsupported; ttyACM0/ACM1 with J-Link attached, Clip port = USB PID `2886:0069`): docs/firmware/troubleshooting.md.
 
 ## MCUboot Patch Development

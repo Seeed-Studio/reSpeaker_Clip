@@ -208,7 +208,7 @@ space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
 
 | Requirement | Specification |
 |-------------|---------------|
-| Pairing | **Just Works** (unauthenticated), encryption mandatory — see below |
+| Pairing | LE Secure Connections only (legacy pairing disabled), **Just Works** (unauthenticated); encryption mandatory — see below |
 | Bonding | Required (stored for auto-reconnect, single bond) |
 | Encryption | AES-128 CCM, level 2 (mandatory) |
 | MTU | Negotiated up to 517 (default 23) |
@@ -222,8 +222,10 @@ space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
 - The device has no display/keyboard for pairing and registers only an
   auto-confirm `pairing_confirm` callback (no passkey display / numeric
   comparison callbacks), so the association method is **Just Works** over LE
-  Secure Connections (when the central supports it). There is no PIN to enter
-  and no user confirmation number.
+  Secure Connections. Legacy pairing is disabled
+  (`CONFIG_BT_SMP_SC_PAIR_ONLY`), so a central that does not support Secure
+  Connections cannot pair. There is no PIN to enter and no user confirmation
+  number.
 - Pairing is **bondable with a single bond slot** (`CONFIG_BT_BONDABLE=y`,
   `CONFIG_BT_MAX_PAIRED=1`); keys persist in settings. The debug image also
   sets `CONFIG_BT_KEYS_OVERWRITE_OLDEST=y`, so a new pairing replaces the

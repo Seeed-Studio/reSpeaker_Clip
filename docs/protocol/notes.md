@@ -92,6 +92,8 @@ which is why a client sends one command at a time.
 - Link-layer encryption, level 2 — the device drops a link that is not encrypted
 - Association method is **Just Works** (device has no input/output for
   passkey display or numeric comparison; the device auto-confirms pairing)
+- Pairing is LE Secure Connections only — legacy pairing is disabled, so a
+  central that does not support Secure Connections cannot pair
 - Consequently pairing is unauthenticated — MITM protection is *not* provided
   by the pairing process itself; physical proximity at pairing time is assumed
 
