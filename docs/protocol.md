@@ -466,8 +466,15 @@ AT+BATT
 - `charging`: Charging status (true/false)
 - `voltage`: Battery voltage in mV
 - `temp`: Battery temperature in °C (NTC via NPM1300; useful for verifying the charge cutoff)
+- `vbus`: USB power present
+- `chg_status`: nPM1300 `BCHGCHARGESTATUS` bit mask (decimal): 1 battery detected (unreliable), 2 complete, 4 trickle, 8 CC, 16 CV
+- `chg_error`: nPM1300 `BCHGERRREASON` bit mask (decimal) — latched charger-FSM error: 1 NTC sensor, 2 VBAT sensor, 4 VBAT low, 8 VTRICKLE, 16 measurement timeout, 32 charge timeout (7 h), 64 trickle timeout (10 min). A non-zero value with none of 2/4/8/16 set in `chg_status` means the charger is latched off right now
+- `err_boot`: first non-zero `chg_error` seen during this boot (0 = none); not persisted across reboots
+- `trickle` / `cc` / `cv` / `complete`: charger phase flags (decoded from `chg_status`)
+- `thermal_off`: charger disabled by the firmware's thermal gate (45 °C stop / <40 °C resume, RAM flag)
+- `i2c_fail`: PMIC I2C read failures counted since boot
 
-> Values come from the battery module's periodic poll (NPM1300 + nRF Fuel Gauge). Useful for field/debug thermal monitoring.
+> Values come from the battery module's periodic poll (NPM1300 + nRF Fuel Gauge); `AT+BATT` replays the last snapshot, it does not sample on demand (polls every 60 s, on PMIC events, ~3 s after VBUS appears and on UI events). Useful for field/debug thermal monitoring.
 
 ---
 

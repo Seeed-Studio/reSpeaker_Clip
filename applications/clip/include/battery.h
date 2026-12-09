@@ -47,6 +47,18 @@ void battery_save_fg_state(void);
  * on this, NOT on status.battery_charging (false once the charge completes). */
 bool battery_vbus_present(void);
 
+/* Charger diagnostic snapshot for AT+BATT (see battery.c batt_diag). */
+struct battery_diag {
+	int32_t chg_status;   /* BCHGCHARGESTATUS raw */
+	int32_t chg_error;    /* BCHGERRORSTATUS raw (current) */
+	int32_t chg_error_boot; /* as first read at boot, before any recovery */
+	bool vbus;
+	bool is_trickle, is_cc, is_cv, complete;
+	bool thermal_disabled; /* software 45C charge gate latched */
+	uint8_t sensor_fail;   /* failed sensor reads since boot (I2C) */
+};
+void battery_get_diag(struct battery_diag *out);
+
 /* Recording allowed? Latched off at critical battery (raw SoC <=3% or
  * <=3.45V; a graceful STOP runs there), unlocked by charging/VBUS or
  * recovery to >=8%. VBUS alone unlocks (external power). START paths

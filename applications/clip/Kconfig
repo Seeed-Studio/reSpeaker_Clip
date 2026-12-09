@@ -390,6 +390,18 @@ config CLIP_WIFI_TIMEOUT_MS
 	  Timer starts after AP is enabled, restarts on client disconnect.
 	  Set to 0 to disable auto-off.
 
+config CLIP_CHARGE_ERROR_RECOVERY
+	bool "Automatically clear latched charger errors (BCHGERRREASON)"
+	default n
+	help
+	  When VBUS is present, a charger error is latched (BCHGERRREASON) and
+	  the battery is not full, write a non-zero desired charging current,
+	  which the driver maps to ERR_CLR + CHGR_EN_SET. The NPM1300 latches
+	  e.g. a trickle-timeout in hardware and never clears it while VBUS
+	  stays up; without this the unit stays on "not charging" until USB is
+	  unplugged and replugged. Leave n to observe the raw error with
+	  AT+BATT before deciding on recovery.
+
 config CLIP_WIFI_MIN_BATTERY_PERCENT
 	int "Minimum battery level (%) to start the WiFi AP (0 = disabled)"
 	default 15

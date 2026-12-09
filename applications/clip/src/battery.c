@@ -150,6 +150,25 @@ static int64_t post_full_until_ms;    /* hold 100% until this (unplug from full)
  * battery_vbus_present() consumers need it OUTSIDE the poll cadence. */
 static bool vbus_present_cached;
 
+/* Diagnostic snapshot of the last poll, exposed through AT+BATT so a
+ * "not charging" report can be diagnosed without a debug build: the raw
+ * charger status/error registers and the charger-mode decomposition that
+ * feeds the `charging` flag. */
+static struct {
+	int32_t chg_status;      /* BCHGCHARGESTATUS raw */
+	int32_t chg_error;       /* BCHGERRORSTATUS raw (current) */
+	int32_t chg_error_boot;  /* BCHGERRORSTATUS as first read at boot -
+	                          * latched here BEFORE any recovery clears it,
+	                          * so AT+BATT can show what was stuck even
+	                          * after the charger has been released. */
+	bool vbus;
+	bool is_trickle, is_cc, is_cv, complete;
+	bool thermal_disabled;
+	uint8_t sensor_fail;    /* count of failed sensor_channel_get calls
+	                         * (I2C trouble) since boot */
+	uint8_t temp_code;      /* raw NTC ADC code (TS pin) */
+} batt_diag;
+
 /* Recording lockout thresholds (see the poll-side latch logic):
  * latch below 3% raw SoC or 3.45V, unlock on charge/VBUS or >=8%. */
 #define BATTERY_REC_MIN_SOC     3
@@ -331,6 +350,7 @@ bool battery_vbus_present(void)
 	return vbus_present_cached;
 }
 
+
 /* Recording allowed? Cleared at critical battery (a graceful STOP ran
  * there); latched until charging/VBUS or recovery — the latch is what
  * stops a hovering SoC from flapping start/stop. VBUS alone unlocks
@@ -383,21 +403,54 @@ static int read_sensors(float *voltage, float *current, float *temp, int32_t *ch
 
 	ret = sensor_sample_fetch(charger_dev);
 	if (ret < 0) {
+		/* The ONLY call in read_sensors that touches the I2C bus
+		 * (npm13xx_charger.c sample_fetch); the channel_get calls below
+		 * are cache-only. Count it here or AT+BATT's i2c_fail reads 0 on
+		 * a dead bus and misleads the field diagnosis. */
+		batt_diag.sensor_fail++;
 		LOG_WRN("Battery sensor sample fetch failed: %d", ret);
 		return ret;
 	}
 
-	sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_VOLTAGE, &val);
+	ret = sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_VOLTAGE, &val);
+	if (ret < 0) {
+		batt_diag.sensor_fail++;
+		return ret;
+	}
 	*voltage = (float)val.val1 + ((float)val.val2 / 1000000);
 
-	sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_TEMP, &val);
+	ret = sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_TEMP, &val);
+	if (ret < 0) {
+		batt_diag.sensor_fail++;
+		return ret;
+	}
 	*temp = (float)val.val1 + ((float)val.val2 / 1000000);
 
-	sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_AVG_CURRENT, &val);
+	ret = sensor_channel_get(charger_dev, SENSOR_CHAN_GAUGE_AVG_CURRENT, &val);
+	if (ret < 0) {
+		batt_diag.sensor_fail++;
+		return ret;
+	}
 	*current = (float)val.val1 + ((float)val.val2 / 1000000);
 
-	sensor_channel_get(charger_dev, SENSOR_CHAN_NPM13XX_CHARGER_STATUS, &val);
+	ret = sensor_channel_get(charger_dev, SENSOR_CHAN_NPM13XX_CHARGER_STATUS, &val);
+	if (ret < 0) {
+		batt_diag.sensor_fail++;
+		return ret;
+	}
 	*chg_status = val.val1;
+
+	/* Charger error register (VBUS OV, battery OV, NTC fault, safety
+	 * timer, ...). A latched error stops the charger and is NOT cleared by
+	 * the driver's init (which only sets CHGR_EN), so it survives an MCU
+	 * reboot — read it every poll for diagnostics and recovery. */
+	sensor_channel_get(charger_dev, SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &val);
+	batt_diag.chg_error = val.val1;
+	/* Latch the first error seen this boot so the recovery below cannot
+	 * erase the evidence before it is read out with AT+BATT. */
+	if (batt_diag.chg_error_boot == 0 && val.val1 != 0) {
+		batt_diag.chg_error_boot = val.val1;
+	}
 
 	return 0;
 }
@@ -558,6 +611,37 @@ static void read_and_update_locked(void)
 	is_cc = (chg_status & CHG_STATUS_CC_MASK) != 0;
 	is_cv = (chg_status & CHG_STATUS_CV_MASK) != 0;
 	charger_complete = (chg_status & CHG_STATUS_COMPLETE_MASK) != 0;
+
+	/* Charger error recovery. A latched error (safety timer, NTC glitch,
+	 * VBUS transient) stops the charger; the driver init only sets
+	 * CHGR_EN and never clears errors, so the latch survives an MCU
+	 * reboot and the unit stays on "not charging" until something writes
+	 * ERR_CLR. The thermal gate above already uses this exact write to
+	 * resume; here it runs whenever an error is latched while VBUS is up
+	 * and the cell is not full, so charging restarts on the next poll
+	 * instead of never. */
+	if (IS_ENABLED(CONFIG_CLIP_CHARGE_ERROR_RECOVERY) &&
+	    vbus_connected && batt_diag.chg_error != 0 && !charger_complete) {
+		struct sensor_value cur = { .val1 = CHARGE_CURRENT_MA };
+		if (sensor_attr_set(charger_dev,
+				    SENSOR_CHAN_GAUGE_DESIRED_CHARGING_CURRENT,
+				    SENSOR_ATTR_CONFIGURATION, &cur) == 0) {
+			LOG_WRN("charge error 0x%x cleared, charger re-enabled",
+				(unsigned)batt_diag.chg_error);
+		} else {
+			LOG_ERR("charge error 0x%x clear failed",
+				(unsigned)batt_diag.chg_error);
+		}
+	}
+
+	/* Diagnostic snapshot (AT+BATT) */
+	batt_diag.chg_status = chg_status;
+	batt_diag.vbus = vbus_connected;
+	batt_diag.is_trickle = is_trickle;
+	batt_diag.is_cc = is_cc;
+	batt_diag.is_cv = is_cv;
+	batt_diag.complete = charger_complete;
+	batt_diag.thermal_disabled = thermal_charge_disabled;
 
 	/* Determine charger connected status */
 	charger_connected = vbus_connected && (is_trickle || is_cc || is_cv || charger_complete);
@@ -872,6 +956,22 @@ static void read_and_update_locked(void)
 
 /* Wrapper: serialize read_and_update_locked() across threads (display_thread
  * and system workqueue both call it; the fuel gauge is non-reentrant). */
+void battery_get_diag(struct battery_diag *out)
+{
+	if (out) {
+		out->chg_status = batt_diag.chg_status;
+		out->chg_error = batt_diag.chg_error;
+		out->chg_error_boot = batt_diag.chg_error_boot;
+		out->vbus = batt_diag.vbus;
+		out->is_trickle = batt_diag.is_trickle;
+		out->is_cc = batt_diag.is_cc;
+		out->is_cv = batt_diag.is_cv;
+		out->complete = batt_diag.complete;
+		out->thermal_disabled = batt_diag.thermal_disabled;
+		out->sensor_fail = batt_diag.sensor_fail;
+	}
+}
+
 static void read_and_update(void)
 {
 	k_mutex_lock(&battery_mutex, K_FOREVER);

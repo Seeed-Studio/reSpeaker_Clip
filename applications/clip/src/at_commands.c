@@ -273,18 +273,39 @@ static bool is_valid_download_filename(const char *filename)
 /* BATT Command Handler - Get battery status (%, charging, voltage, temp).
  * Exposes the NPM1300 voltage + NTC temperature that battery.c refreshes every
  * poll, alongside the SoC % and charging state. Useful for field/debug thermal
- * monitoring and verifying the 45C charge cutoff. */
+ * monitoring and verifying the 45C charge cutoff.
+ * The chg_* fields are the raw charger registers from the last poll: they
+ * show WHY charging is false (no VBUS, charger idle/error, complete/full,
+ * thermal gate) without a debug build. */
 static int cmd_batt_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     struct clip_context *c = clip_get_context();
-    int n = snprintf(response, len,
-        "{\"ok\":true,\"data\":{\"battery\":%u,\"soc_raw\":%u,\"charging\":%s,\"voltage\":%u,\"temp\":%d}}",
+    struct battery_diag d;
+    int n;
+
+    battery_get_diag(&d);
+    n = snprintf(response, len,
+        "{\"ok\":true,\"data\":{\"battery\":%u,\"soc_raw\":%u,\"charging\":%s,"
+        "\"voltage\":%u,\"temp\":%d,"
+        "\"vbus\":%s,\"chg_status\":%d,\"chg_error\":%d,\"err_boot\":%d,"
+        "\"trickle\":%s,\"cc\":%s,\"cv\":%s,\"complete\":%s,"
+        "\"thermal_off\":%s,\"i2c_fail\":%u}}",
         c->status.battery_percent,
         c->status.battery_soc_raw,
         c->status.battery_charging ? "true" : "false",
         c->status.battery_mv,
-        c->status.battery_temp);
-    if (n < 0 || n >= len - 2) {
+        c->status.battery_temp,
+        d.vbus ? "true" : "false",
+        (int)d.chg_status,
+        (int)d.chg_error,
+        (int)d.chg_error_boot,
+        d.is_trickle ? "true" : "false",
+        d.is_cc ? "true" : "false",
+        d.is_cv ? "true" : "false",
+        d.complete ? "true" : "false",
+        d.thermal_disabled ? "true" : "false",
+        (unsigned)d.sensor_fail);
+    if (n < 0 || n >= (int)len - 2) {
         return AT_ERR_NOMEM;
     }
     response[n] = '\n';
