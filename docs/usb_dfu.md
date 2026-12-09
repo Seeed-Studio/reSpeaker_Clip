@@ -29,8 +29,9 @@ tag, each containing the 8 artifacts listed below:
   image with the serial console disabled.
 - **Debug** builds (console on, higher idle current) are for development and
   post-mortem log inspection.
-- Developers can also **build locally** — see the [repo README](../README.md)
-  and [docs/custom_app_guide.md](custom_app_guide.md). A local build produces
+- Developers can also **build locally** — see
+  [Getting Started](getting-started.md#build-from-source) and the
+  [Custom App Guide](custom_app_guide.md). A local build produces
   the same files in the build directory (`zephyr.signed.bin`,
   `dfu_application.zip`, `merged.hex`, ...); Releases just package them with
   version-tagged names.
