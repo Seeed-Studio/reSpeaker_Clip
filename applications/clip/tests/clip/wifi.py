@@ -29,6 +29,7 @@ import binascii
 import json
 import socket
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -53,6 +54,8 @@ UDP_DATA_HEADER_SIZE = 9  # type(1) + seq(2) + len(2) + crc32(4)
 DEFAULT_HOST = "192.168.4.1"
 DEFAULT_PORT = 8089
 HEARTBEAT_INTERVAL_S = 5.0
+DOWNLOAD_STALL_TIMEOUT_S = 60.0   # no frame for this long: download failed
+ALL_FILES_DONE_WAIT_S = 3.0       # every file in: wait this long for TRANSFER_DONE
 
 
 def _ieee_crc32(data: bytes) -> int:
@@ -347,23 +350,43 @@ class WiFiSync:
         return {"ok": False, "error": "No response"}
 
     def list_sessions(self) -> List[dict]:
-        """List all sessions on the device (paginated)."""
+        """List all sessions on the device (paginated).
+
+        A page is one request and one answer datagram, so a page that got
+        no answer is asked for once more before it counts as failed. The
+        device reads a page from the card, which takes about a second.
+        """
         all_sessions = []
         page = 1
         while True:
             result = self._send_at_command(f"LIST?{page}&50")
             if not result.get("ok"):
-                # Fallback: try without pagination
-                if page == 1:
-                    result = self._send_at_command("LIST")
-                    if not result.get("ok"):
-                        return []
-                    data = result.get("data", [])
-                    if isinstance(data, list):
-                        return data
-                    if isinstance(data, dict):
-                        return data.get("sessions", [])
-                break
+                result = self._send_at_command(f"LIST?{page}&50")
+            if not result.get("ok"):
+                if page > 1:
+                    print(f"  Warning: page {page} of the session list got no "
+                          f"answer, stopping at {len(all_sessions)} session(s)",
+                          file=sys.stderr)
+                    break
+                # Fallback: the plain listing. It is the default page only,
+                # so say what it leaves out instead of passing it off as the
+                # whole card — those sessions are not synced this round.
+                result = self._send_at_command("LIST")
+                if not result.get("ok"):
+                    return []
+                data = result.get("data", [])
+                if isinstance(data, list):
+                    sessions = data
+                elif isinstance(data, dict):
+                    sessions = data.get("sessions", [])
+                else:
+                    sessions = []
+                total = data.get("total", 0) if isinstance(data, dict) else 0
+                if total > len(sessions):
+                    print(f"  Warning: paginated listing failed, the oldest "
+                          f"{total - len(sessions)} of {total} session(s) are "
+                          f"not in this listing", file=sys.stderr)
+                return sessions
 
             data = result.get("data", {})
             if isinstance(data, dict):
@@ -482,6 +505,10 @@ class WiFiSync:
         current_size = 0
         files_received = 0
         frame_count = 0
+        # Set once every expected file is here with a matching CRC. The
+        # device then sends TRANSFER_DONE as one unrepeated datagram, and a
+        # lost one must not turn a complete download into a 60 s "Timeout".
+        all_files_received = False
         last_progress_time = time.time()
         file_crc = 0
         last_pbar_size = 0
@@ -551,10 +578,13 @@ class WiFiSync:
 
         try:
             while True:
-                data = self._recv_frame(5.0)
+                data = self._recv_frame(1.0 if all_files_received else 5.0)
                 if data is None:
                     elapsed = time.time() - last_progress_time
-                    if elapsed > 60:
+                    if all_files_received and elapsed >= ALL_FILES_DONE_WAIT_S:
+                        print("\n  All files received (TRANSFER_DONE not seen)")
+                        break
+                    if elapsed > DOWNLOAD_STALL_TIMEOUT_S:
                         print(f"\n  Timeout ({frame_count} frames, {elapsed:.0f}s)")
                         return False
                     continue
@@ -654,6 +684,8 @@ class WiFiSync:
                             if current_name.endswith('.opus'):
                                 downloaded_files.append((current_name, out_file))
                             files_received += 1
+                            if total_files and files_received >= total_files:
+                                all_files_received = True
 
                         # Flush remaining progress for this file
                         if pbar is not None:

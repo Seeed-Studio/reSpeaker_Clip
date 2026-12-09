@@ -4,9 +4,14 @@ Unit tests that don't require a physical device.
 Tests utility functions, dataclasses, and library internals.
 """
 
-import pytest
+import binascii
+import json
+import socket
+import struct
 import time
 from pathlib import Path
+
+import pytest
 from unittest.mock import AsyncMock
 
 from clip.utils import (
@@ -26,6 +31,13 @@ from clip.commands import (
     BatteryStatus,
 )
 from clip.exceptions import ClipError, ConnectionError, CommandError, TransferError
+from clip.wifi import (
+    UDP_FRAME_DATA,
+    UDP_FRAME_FILE_ACK,
+    UDP_FRAME_FILE_START,
+    UDP_FRAME_FILE_END,
+    UDP_FRAME_AT_RESP,
+)
 
 
 @pytest.mark.unit
@@ -110,6 +122,36 @@ class TestUtilityFunctions:
 
         assert "current state" in str(refused.value)
         assert refused.value.command == "AT+WIFI=on"
+
+    async def test_list_all_sessions_follows_the_page_size_served(self, mock_device):
+        """15 per page asked, 12 served: the loop must go by the served size.
+
+        With the asked-for size the stop check ended the listing at page 5
+        (60 of 69) and the oldest recordings were never returned."""
+        from clip import ClipCommands
+
+        served = 12
+        total = 69
+        ids = [f"2026120{i:05d}" for i in range(total)]
+
+        def page_response(cmd, *_args):
+            """The device pages with the size it serves, as AT+LIST does."""
+            if cmd == "AT+LIST":
+                number = 1
+            else:
+                number = int(cmd[len("AT+LIST?"):].split("&")[0])
+            start = (number - 1) * served
+            return {"ok": True, "data": {"total": total, "page": number, "per_page": served,
+                                         "sessions": [{"id": i, "files": 1, "size": 1000}
+                                                      for i in ids[start:start + served]]}}
+
+        mock_device.send_command = AsyncMock(side_effect=page_response)
+        commands = ClipCommands(mock_device)
+
+        sessions = await commands.list_all_sessions(per_page=15)
+
+        assert [s.id for s in sessions] == ids
+        assert mock_device.send_command.await_count == 6
 
 
 @pytest.mark.unit
@@ -419,3 +461,139 @@ class TestCommandsInit:
         commands = ClipCommands(mock_device)
 
         assert commands.device is mock_device
+
+
+class FakeUdpSocket:
+    """Replays queued datagrams from `recvfrom()`; records what is sent.
+
+    An exhausted queue (or a `None` entry) is a receive timeout, exactly
+    what the library sees when the device sends nothing more.
+    """
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.sent = []
+
+    def settimeout(self, timeout_s):
+        self.timeout = timeout_s
+
+    def sendto(self, data, addr):
+        self.sent.append(bytes(data))
+
+    def recvfrom(self, bufsize):
+        if not self.replies:
+            raise socket.timeout
+        reply = self.replies.pop(0)
+        if reply is None:
+            raise socket.timeout
+        return reply, ("192.168.4.1", 8089)
+
+    def close(self):
+        pass
+
+
+def _at_resp(payload) -> bytes:
+    body = json.dumps(payload).encode()
+    return bytes([UDP_FRAME_AT_RESP, len(body) & 0xFF, len(body) >> 8]) + body
+
+
+def _data_frame(seq: int, payload: bytes) -> bytes:
+    return (bytes([UDP_FRAME_DATA, seq & 0xFF, seq >> 8])
+            + struct.pack("<H", len(payload))
+            + struct.pack("<I", binascii.crc32(payload) & 0xFFFFFFFF)
+            + payload)
+
+
+@pytest.mark.unit
+class TestWiFiSync:
+    """UDP library behaviour that does not need a device on the air."""
+
+    def test_download_completes_without_transfer_done(self, temp_dir):
+        """Every file received and acknowledged is a complete download.
+
+        The device sends TRANSFER_DONE once; when that datagram is lost the
+        download used to sit out the full 60 s stall timeout and fail."""
+        from clip.wifi import WiFiSync
+
+        sid = "20261208112000"
+        audio = bytes(range(256)) * 5
+        sync = WiFiSync()
+        sync.sock = FakeUdpSocket([
+            _at_resp({"ok": True, "data": {"files": 1, "size": len(audio)}}),  # LIST
+            _at_resp({"ok": True, "data": {"files": 1, "size": len(audio)}}),  # DOWNLOAD
+            bytes([UDP_FRAME_FILE_START, len("0001.opus")]) + b"0001.opus"
+            + struct.pack("<I", len(audio)),
+            _data_frame(0, audio[:1024]),
+            _data_frame(1, audio[1024:]),
+            bytes([UDP_FRAME_FILE_END])
+            + struct.pack("<I", binascii.crc32(audio) & 0xFFFFFFFF),
+            # ... and no TRANSFER_DONE
+        ])
+        sync._connected = True
+
+        started = time.time()
+        ok = sync.download_session(sid, temp_dir, convert_ogg=False)
+
+        assert ok is True
+        assert time.time() - started < 10
+        assert (temp_dir / "Clip" / sid / "0001.opus").read_bytes() == audio
+        # one FILE_ACK, CRC OK
+        acks = [f for f in sync.sock.sent if f[:1] == bytes([UDP_FRAME_FILE_ACK])]
+        assert acks == [bytes([UDP_FRAME_FILE_ACK, 0x00])]
+
+    def test_download_fails_while_a_file_is_missing(self, temp_dir, monkeypatch):
+        """Two files announced, one received: not complete, so it still fails
+        (with the stall timeout shortened for the test)."""
+        from clip import wifi as wifi_module
+
+        monkeypatch.setattr(wifi_module, "DOWNLOAD_STALL_TIMEOUT_S", 0.0)
+        sync = wifi_module.WiFiSync()
+        sync.sock = FakeUdpSocket([
+            _at_resp({"ok": True, "data": {"files": 2, "size": 2048}}),
+            _at_resp({"ok": True, "data": {"files": 2, "size": 2048}}),
+            bytes([UDP_FRAME_FILE_START, 9]) + b"0001.opus" + struct.pack("<I", 1024),
+            _data_frame(0, bytes(1024)),
+            bytes([UDP_FRAME_FILE_END]) + struct.pack("<I", binascii.crc32(bytes(1024))),
+        ])
+        sync._connected = True
+
+        assert sync.download_session("20261208112001", temp_dir, convert_ogg=False) is False
+
+    def test_list_sessions_asks_for_a_lost_page_again(self):
+        from clip.wifi import WiFiSync
+
+        page = {"ok": True, "data": {"total": 14, "page": 1, "per_page": 12,
+                                     "sessions": [{"id": str(i)} for i in range(12)]}}
+        last = {"ok": True, "data": {"total": 14, "page": 2, "per_page": 12,
+                                     "sessions": [{"id": "12"}, {"id": "13"}]}}
+        answers = {"LIST?1&50": [page], "LIST?2&50": [{"ok": False}, last]}
+        sync = WiFiSync()
+        asked = []
+
+        def answer(cmd):
+            asked.append(cmd)
+            return answers[cmd].pop(0)
+
+        sync._send_at_command = answer
+        sessions = sync.list_sessions()
+
+        assert [s["id"] for s in sessions] == [str(i) for i in range(14)]
+        assert asked == ["LIST?1&50", "LIST?2&50", "LIST?2&50"]
+
+    def test_list_sessions_says_when_it_fell_back_to_the_default_page(self, capsys):
+        """A lost first page must not pass the default page of 10 off as the
+        whole card: the oldest sessions are named as missing."""
+        from clip.wifi import WiFiSync
+
+        def listing(cmd):
+            if cmd == "LIST":
+                return {"ok": True, "data": {"total": 68, "page": 1, "per_page": 10,
+                                             "sessions": [{"id": str(i)} for i in range(10)]}}
+            return {"ok": False}
+
+        sync = WiFiSync()
+        sync._send_at_command = listing
+        sessions = sync.list_sessions()
+
+        assert len(sessions) == 10
+        assert "the oldest 58 of 68 session(s)" in capsys.readouterr().err

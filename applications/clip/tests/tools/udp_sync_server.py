@@ -181,10 +181,11 @@ def main():
                     continue
                 if evt.get("status") != "on":
                     continue
-                threading.Thread(target=puller.sync, args=(evt,), daemon=True).start()
+                pull = threading.Thread(target=puller.sync, args=(evt,), daemon=True)
+                pull.start()
                 served += 1
                 if args.once and served >= 1:
-                    time.sleep(2)
+                    pull.join()     # the pull runs in that thread: wait for it
                     break
             if args.poll and time.time() - last_poll >= args.poll:
                 last_poll = time.time()
@@ -197,8 +198,6 @@ def main():
         log("interrupted")
     finally:
         sock.close()
-    # give background pulls a moment to finish on --once
-    time.sleep(1)
 
 
 if __name__ == "__main__":

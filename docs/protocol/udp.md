@@ -148,6 +148,12 @@ Field: type  sid_len  session_id   file_count (4)
 | session_id | sid_len | UTF-8 session ID |
 | file_count | 4 | Total files transferred (uint32 LE) |
 
+Sent **once**, after the last file's `FILE_ACK` (the session is marked synced
+before it goes out). Unlike `FILE_END` it is not repeated, so on a lossy link
+that one datagram can go missing. A client that has received and acknowledged
+every expected file already has the complete transfer; the Python library in
+`applications/clip/tests` waits 3 s for `TRANSFER_DONE` and then finishes.
+
 ### AT_RESP (0x20) — Server→Client
 
 ```

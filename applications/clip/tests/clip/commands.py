@@ -478,7 +478,8 @@ class ClipCommands:
         List all recording sessions with automatic pagination.
 
         Args:
-            per_page: Items per page (max 15)
+            per_page: Items per page asked for. The device clamps it to what
+                fits one response (12 today) and reports the value it used.
 
         Returns:
             List of all SessionInfo objects
@@ -505,8 +506,12 @@ class ClipCommands:
             if len(all_sessions) >= total or len(sessions) == 0:
                 break
 
+            # Stop check with the page size the device served, not the one
+            # asked for: 15 asked and 12 served, the fifth page reached
+            # session 60 and (page - 1) * 15 >= total ended the loop with
+            # the oldest recordings never asked for.
             page += 1
-            if (page - 1) * per_page >= total:
+            if (page - 1) * data.get('per_page', per_page) >= total:
                 break
 
         return all_sessions
