@@ -1,0 +1,71 @@
+# Device Management
+
+Open the device page by tapping the Clip's name at the top of the app. It
+shows the connection state, the battery, the recording mode and the firmware
+version, and it holds the actions that affect the device itself.
+
+## Rename
+
+**Rename Device** gives the Clip a name of your choice, shown in the app and
+stored on the device. The name the Clip advertises over Bluetooth stays
+`Clip XXXX`.
+
+## Recording mode
+
+**Recording Mode** switches the Clip between its two modes. The setting is
+stored on the device and applies to every recording made afterwards, with the
+button or from the app.
+
+| Mode | What it does | Battery life |
+|------|--------------|--------------|
+| **Normal** | The plain recording path: the two microphones merged into one signal, with automatic gain control | About 18 hours per charge |
+| **Enhanced** | The same, with noise suppression and dereverberation added — better in noisy or reverberant rooms | About 14 hours per charge |
+
+## Firmware update
+
+Tap the firmware version to open the update page. Two sources are offered:
+
+- **CLOUD UPDATE** — the app checks for a newer release and downloads it.
+- **LOCAL FILE** — pick a firmware file (`zip` or `bin`) that you received or
+  downloaded from the
+  [releases page](https://github.com/Seeed-Studio/reSpeaker_Clip/releases).
+
+Before it starts, the app checks that the Clip is connected, has enough
+battery and is not recording. Keep the phone next to the Clip and the app in
+the foreground until the device has restarted with the new firmware.
+
+> **The update resets the device's settings.** After the update the Clip is on
+> its default settings again — pair it again if the app asks you to, and
+> restore options such as the brightness.
+
+The other update methods — USB without a phone, a programmer — are described
+in [Firmware Upgrade](../guide/firmware-update.md).
+
+## Unbind
+
+**Unbind Device** disconnects the Clip, clears the pairing on the device and
+removes it from the app's list. The recordings on the device are kept. Use it
+before pairing the Clip with another phone. On iOS, also forget the Clip in
+the phone's Bluetooth settings afterwards.
+
+## Reset
+
+**Reset Device** returns the Clip to its factory defaults: the settings are
+reset, the pairing is cleared and the device restarts. It also **erases every
+recording on the device** — sync what you want to keep first.
+
+## Purge recordings
+
+**Purge Device Sessions** deletes all recordings on the device. This cannot
+be undone.
+
+> **Firmware 1.0.0 does not support this yet.** The app asks the device with
+> the `AT+PURGE` command, which the current firmware does not have, so the
+> recordings stay where they are. Until a firmware with the command is
+> available, remove recordings one by one, or accept that the app deletes a
+> recording from the Clip once it has been synced.
+
+## Refresh
+
+**Refresh** reads the device status again: battery, free space, firmware
+version and the number of recordings.

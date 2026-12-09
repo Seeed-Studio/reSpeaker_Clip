@@ -133,30 +133,29 @@ def page(path):
 
 
 def resolve(docs, src, target):
-    """Link target -> (file path or None, fragment)."""
+    """Link target -> (site-absolute or None, path, fragment)."""
     target = target.split(" ")[0]
     if target.startswith(EXTERNAL):
-        return None, None
+        return False, None, None
     path, _, fragment = target.partition("#")
     path = path.split("?")[0]
     if path == "":
-        return src, fragment
+        return False, src, fragment
     if path.startswith("/"):
-        base = os.path.join(docs, path.lstrip("/"))
-    else:
-        base = os.path.normpath(os.path.join(os.path.dirname(src), path))
-    if base.endswith("/") or base == docs:
-        base = os.path.join(base, "index.md")
-    return base, fragment
+        return True, os.path.join(docs, path.lstrip("/")), fragment
+    return False, os.path.normpath(os.path.join(os.path.dirname(src), path)), fragment
 
 
-def candidate_paths(path):
-    """A link may name the page with or without .md / index."""
+def candidate_paths(docs, site_absolute, path):
+    """The files a link can refer to: the page itself, the page with .md or an
+    index.md, or — for a site-absolute path — an asset in docs/public."""
     out = [path]
     if not os.path.splitext(path)[1]:
         out += [path + ".md", os.path.join(path, "index.md")]
     elif path.endswith(".html"):
         out += [path[:-5] + ".md"]
+    if site_absolute:
+        out += [os.path.join(docs, "public", os.path.relpath(path, docs))]
     return out
 
 
@@ -193,21 +192,22 @@ def main():
                 targets.append((no, m.group(1)))
         offset = 0 if not front else front.count("\n") + 2
         for no, target in targets:
-            path, fragment = resolve(docs, src, target)
+            site_absolute, path, fragment = resolve(docs, src, target)
             if path is None:
                 continue
-            if not any(os.path.isfile(p) for p in candidate_paths(path)):
+            candidates = candidate_paths(docs, site_absolute, path)
+            if not any(os.path.isfile(p) for p in candidates):
                 problems.append(f"{rel}:{no + offset}: dead link {target}")
                 continue
             if fragment and path.endswith(".md"):
-                real = next(p for p in candidate_paths(path) if os.path.isfile(p))
+                real = next(p for p in candidates if os.path.isfile(p))
                 if fragment not in page(real)[0]:
                     problems.append(f"{rel}:{no + offset}: broken anchor {target}")
         for no, line in enumerate(front.split("\n"), 1):
             m = FRONT_LINK.match(line)
             if m:
-                path, _ = resolve(docs, src, m.group(1))
-                if path and not any(os.path.isfile(p) for p in candidate_paths(path)):
+                site_absolute, path, _ = resolve(docs, src, m.group(1))
+                if path and not any(os.path.isfile(p) for p in candidate_paths(docs, site_absolute, path)):
                     problems.append(f"{rel}: frontmatter: dead link {m.group(1)}")
 
     # References to documentation pages from the rest of the repository.

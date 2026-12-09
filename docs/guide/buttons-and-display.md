@@ -1,0 +1,60 @@
+# Buttons and Display
+
+The Clip has one button, a small OLED and a vibration motor. Every gesture is
+confirmed by a vibration, so you can operate it without looking at it.
+
+![Button gestures: start and stop a recording by holding for a second, mark a moment with a click, switch off with a long hold](../assets/product/recording-ops.webp)
+
+## Action Button
+
+| Gesture | While idle | While recording |
+|---------|-----------|-----------------|
+| **Click** | Shows the status screen | Marks the current moment (a bookmark) |
+| **Hold for about one second, then release** | Starts a recording | — |
+| **Hold for about one second** | — | Stops the recording |
+| **Keep holding for about three seconds** | Shows the power-off screen | Stops the recording, then shows the power-off screen |
+| **Release on the power-off screen** | Switches the device off | Switches the device off |
+
+How it feels in practice:
+
+- **Start.** Hold the button. The device vibrates once after about a second.
+  Release it and the recording starts.
+- **Stop.** Hold the button again. The device vibrates and the recording
+  stops.
+- **Mark.** Click once to drop a bookmark at the current position. The app and
+  the SDKs list the bookmarks of a recording with their offsets.
+- **Switch off.** Keep holding past the first vibration. After about three
+  seconds the power-off screen appears; release to switch off. On the charger
+  the device ignores the power-off gesture.
+- **Status.** Click while idle to see the battery and connection state.
+
+Starting a recording needs enough battery. At a critical battery level the
+device answers with an alert vibration and shows *Battery Low* instead.
+
+## Turning it on
+
+Press and hold the Action Button until the display lights up. A device that
+does not react may be deeply discharged — charge it for ten minutes on the
+base and try again.
+
+## What the display shows
+
+| Screen | Meaning |
+|--------|---------|
+| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds. |
+| **Recording** | A waveform animation when the recording starts, then a recording indicator for as long as the recording runs. |
+| **Pairing guide** | Shown when the device is on but not paired with a phone, so you can find it in the app. |
+| **Power-off screen** | Shown while you hold the button; release here to switch off. |
+| **Error text** | Short messages such as *Battery Low*. |
+| **Update progress** | A progress bar while a firmware update is being installed. |
+
+The display is off most of the time to save power. Its brightness can be set
+from 0 to 255 with `AT+BRIGHTNESS` (the default is 32).
+
+## Vibrations
+
+| Vibration | Meaning |
+|-----------|---------|
+| One short pulse while holding | The one-second mark — release to start a recording |
+| Pulse when a recording stops, and when a bookmark is set | The gesture was accepted |
+| Alert pattern | The battery is too low to record |

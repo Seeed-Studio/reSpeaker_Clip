@@ -30,8 +30,25 @@ const protocol: Item[] = [
   { text: 'Protocol Notes', link: '/protocol/notes' },
 ]
 
+const product: Item[] = [
+  { text: 'Overview', link: '/product/overview' },
+  { text: 'Hardware', link: '/product/hardware' },
+  { text: 'Quick Start', link: '/product/quick-start' },
+]
+
+const app: Item[] = [
+  { text: 'Getting started', link: '/app/' },
+  { text: 'Connect a device', link: '/app/connect' },
+  { text: 'Recordings and sync', link: '/app/recordings' },
+  { text: 'AI: transcribe and summarize', link: '/app/ai' },
+  { text: 'Device management', link: '/app/device' },
+  { text: 'App FAQ', link: '/app/faq' },
+]
+
 const guide: Item[] = [
+  { text: 'Buttons and display', link: '/guide/buttons-and-display' },
   { text: 'Firmware Upgrade', link: '/guide/firmware-update' },
+  { text: 'Device FAQ', link: '/guide/faq' },
 ]
 
 const firmware: Item[] = [
@@ -80,6 +97,8 @@ export default defineConfig({
 
   sitemap: { hostname: 'https://seeed-studio.github.io' },
 
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/images/favicon.png' }]],
+
   markdown: {
     // The docs carry GitHub-style in-page anchors (e.g. #atwsta---wifi-sta-join-a-router),
     // which must resolve to the same ids on the site.
@@ -102,15 +121,19 @@ export default defineConfig({
 
   themeConfig: {
     nav: [
-      { text: 'Protocol', items: protocol, activeMatch: '^/protocol/' },
+      { text: 'Product', items: product, activeMatch: '^/product/' },
+      { text: 'App', items: app, activeMatch: '^/app/' },
       { text: 'Guide', items: guide, activeMatch: '^/guide/' },
+      { text: 'Protocol', items: protocol, activeMatch: '^/protocol/' },
       { text: 'Firmware', items: firmware, activeMatch: '^/firmware/' },
       { text: 'Releases', link: '/release_notes/', activeMatch: '^/(release_notes|firmware/release)' },
     ],
 
     sidebar: {
-      '/protocol/': protocol,
+      '/product/': product,
+      '/app/': app,
       '/guide/': guide,
+      '/protocol/': protocol,
       '/firmware/': firmware,
       '/release_notes/': releases,
     },
