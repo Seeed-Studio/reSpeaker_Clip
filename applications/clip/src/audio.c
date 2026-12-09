@@ -252,7 +252,8 @@ int audio_init(void)
         return ret;
     }
 
-    /* Set microphone gain - +10dB for balanced near/far-field */
+    /* Set microphone gain - 0x48 = +16 dB for balanced near/far-field
+     * (PDM GAINL/GAINR: 0.5 dB steps around the 0x28 reset value, i.e. 0 dB) */
 #ifdef NRF_PDM0_S
     nrf_pdm_gain_set(NRF_PDM0_S, 0x48, 0x48);
 #else
