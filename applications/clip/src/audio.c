@@ -275,10 +275,6 @@ int audio_init(void)
     }
     k_thread_name_set(&audio_thread_data, "audio_rec");
 
-    LOG_DBG("audio: pri=%d stk=%u",
-        CONFIG_CLIP_AUDIO_THREAD_PRIORITY,
-        CONFIG_CLIP_AUDIO_STACK_SIZE);
-
     return 0;
 }
 
@@ -327,7 +323,7 @@ static int audio_start_common(enum audio_mode mode, bool persists)
         uint32_t uptime_sec = (uint32_t)(k_uptime_get() / 1000);
         snprintf(current_session_id, sizeof(current_session_id),
             "0%013u", uptime_sec);
-        LOG_WRN("time unset, using uptime session id");
+        LOG_DBG("time unset, using uptime session id");
     }
 
     /* Reset counters */
@@ -351,8 +347,6 @@ static int audio_start_common(enum audio_mode mode, bool persists)
         return -ENOMSG;
     }
     k_mutex_unlock(&audio_state_mutex);
-
-    LOG_INF("rec start (mode=%d, %s)", mode, current_session_id);
     return 0;
 }
 
@@ -393,11 +387,10 @@ int audio_stop_recording(void)
     stop_requested = true;
 
     k_mutex_unlock(&audio_state_mutex);
-    LOG_DBG("Recording stop requested");
 
     /* Wait for audio thread to finish cleanup (file close + sync on slow SD) */
     if (k_sem_take(&stop_done_sem, K_MSEC(5000)) != 0) {
-        LOG_WRN("audio stop timed out (slow SD close?)");
+        LOG_WRN("audio stop timeout (slow SD?)");
         return -ETIMEDOUT;
     }
 
@@ -416,8 +409,6 @@ int audio_pause_recording(void)
     /* Set pause request flag */
     pause_requested = true;
     k_mutex_unlock(&audio_state_mutex);
-
-    LOG_DBG("Recording pause requested");
     return 0;
 }
 
@@ -433,8 +424,6 @@ int audio_resume_recording(void)
     /* Clear paused state - audio thread's polling loop will detect this */
     is_paused = false;
     k_mutex_unlock(&audio_state_mutex);
-
-    LOG_DBG("Recording resume requested");
     return 0;
 }
 
@@ -603,13 +592,12 @@ static int audio_start_recording_internal(enum audio_mode mode)
      * The 10ms mic stabilization delay also serves as CPU frequency
      * settling time.
      */
-    LOG_DBG("Boosting CPU for recording");
     clip_cpu_boost_acquire();
 
     /* Power on microphone with delay for stabilization */
     ret = mic_power_on();
     if (ret < 0) {
-        LOG_ERR("Failed to power on microphone: %d", ret);
+        LOG_ERR("power on microphone: %d", ret);
         clip_cpu_boost_release();
         return ret;
     }
@@ -617,7 +605,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
     /* Initialize Opus encoder (only if not initialized or params changed) */
     ret = init_opus_encoder();
     if (ret < 0) {
-        LOG_ERR("Failed to init Opus encoder: %d", ret);
+        LOG_ERR("init Opus encoder: %d", ret);
         mic_power_off();
         clip_cpu_boost_release();
         return ret;
@@ -644,7 +632,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
     /* Start DMIC */
     ret = dmic_trigger(dmic_dev, DMIC_TRIGGER_START);
     if (ret < 0) {
-        LOG_ERR("Failed to start DMIC: %d", ret);
+        LOG_ERR("start DMIC: %d", ret);
         mic_power_off();
         clip_cpu_boost_release();
         return ret;
@@ -661,7 +649,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
         ret = storage_create_session(current_session_id, channels,
                                      AUDIO_SAMPLE_RATE, mode_str);
         if (ret != 0 && ret != -EEXIST) {
-            LOG_WRN("Failed to create storage session: %d", ret);
+            LOG_WRN("create storage session: %d", ret);
         }
 
         ret = storage_create_file(&current_storage_file, current_session_id,
@@ -672,7 +660,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
              * wrote files:1 into session.json with ZERO files on disk —
              * a json-only phantom the scan trusts forever. Tear the
              * just-created session down and surface Rec Fail. */
-            LOG_ERR("first file create %d — aborting session", ret);
+            LOG_ERR("first file create %d, abort", ret);
             storage_abort_session(current_session_id);
             current_session_id[0] = '\0';
             mic_power_off();
@@ -689,12 +677,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
     recording_active = true;
     is_paused = false;
 
-    /* Calculate actual bitrate for logging */
-    uint32_t actual_bitrate = (current_mode == AUDIO_MODE_STEREO) ?
-        CONFIG_CLIP_NORMAL_BITRATE * 2 : CONFIG_CLIP_ENHANCED_BITRATE;
-    LOG_DBG("rec: %s %ukbps %s",
-        (current_mode == AUDIO_MODE_STEREO) ? "stereo" : "mono",
-        actual_bitrate/1000, current_session_id);
+    LOG_INF("rec %ukbps %s", CONFIG_CLIP_ENHANCED_BITRATE / 1000, current_session_id);
     return 0;
 }
 
@@ -714,14 +697,14 @@ static int audio_stop_recording_internal(void)
     /* Stop DMIC */
     ret = dmic_trigger(dmic_dev, DMIC_TRIGGER_STOP);
     if (ret < 0) {
-        LOG_ERR("Failed to stop DMIC: %d", ret);
+        LOG_ERR("stop DMIC: %d", ret);
     }
 
     /* Close storage file if open */
     if (current_storage_file.is_open) {
         ret = storage_close_file(&current_storage_file);
         if (ret != 0) {
-            LOG_WRN("Failed to close storage file: %d", ret);
+            LOG_WRN("close storage file: %d", ret);
         }
     }
 
@@ -735,7 +718,7 @@ static int audio_stop_recording_internal(void)
         duration_sec = stats.recording_time_ms / 1000;
         ret = storage_close_session(current_session_id, duration_sec, files_created);
         if (ret != 0) {
-            LOG_WRN("Failed to close storage session: %d", ret);
+            LOG_WRN("close storage session: %d", ret);
         }
     }
 
@@ -748,7 +731,6 @@ static int audio_stop_recording_internal(void)
     /* Power off microphone to save power */
     mic_power_off();
 
-    LOG_DBG("Recording stopped, releasing CPU boost");
     clip_cpu_boost_release();
 
     /* Release the codec state. The Opus encoder and the SpeexDSP
@@ -808,7 +790,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
         /* Perform initialization in audio thread context */
         ret = audio_start_recording_internal(req.mode);
         if (ret < 0) {
-            LOG_ERR("Failed to start recording: %d", ret);
+            LOG_ERR("start recording: %d", ret);
             /* The dispatcher already committed RECORDING when it accepted
              * the START. Tell it the start failed so it goes back to IDLE;
              * staying in RECORDING with nothing recording refused every
@@ -829,7 +811,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 if (current_storage_file.is_open) {
                     ret = storage_close_file(&current_storage_file);
                     if (ret != 0) {
-                        LOG_WRN("Failed to close file on pause: %d", ret);
+                        LOG_WRN("close file on pause: %d", ret);
                     }
                 }
 
@@ -868,7 +850,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 mic_power_on();
                 ret = dmic_trigger(dmic_dev, DMIC_TRIGGER_START);
                 if (ret < 0) {
-                    LOG_ERR("Failed to restart DMIC: %d", ret);
+                    LOG_ERR("restart DMIC: %d", ret);
                     break;
                 }
 
@@ -1018,7 +1000,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
             if (current_storage_file.is_open) {
                 ret = storage_write_frame(&current_storage_file, opus_packet, encoded_bytes);
                 if (ret != 0) {
-                    LOG_ERR("Storage write error (card full?): %d", ret);
+                    LOG_ERR("SD write error (card full?): %d", ret);
                     storage_close_file(&current_storage_file);
                     memset(&current_storage_file, 0, sizeof(current_storage_file));
                     /* Card full: stop recording cleanly + show on screen */
@@ -1074,7 +1056,7 @@ create_new_segment:
 
                         ret = storage_close_file(&current_storage_file);
                         if (ret != 0) {
-                            LOG_WRN("Failed to close segment file: %d", ret);
+                            LOG_WRN("close segment file: %d", ret);
                         }
 
                         LOG_DBG("seg #%u: %u frm %uB %us",
@@ -1086,7 +1068,7 @@ create_new_segment:
                     current_file_index++;
                     ret = storage_create_file(&current_storage_file, current_session_id, current_file_index);
                     if (ret != 0) {
-                        LOG_ERR("Failed to create new segment file: %d", ret);
+                        LOG_ERR("create new segment file: %d", ret);
                         current_file_index--;
                         /* Continue recording without storage */
                     } else {
@@ -1166,7 +1148,7 @@ static int init_opus_encoder(void)
     opus_encoder = opus_encoder_create(AUDIO_SAMPLE_RATE, opus_channels,
                        OPUS_APPLICATION_AUDIO, &err);
     if (!opus_encoder) {
-        LOG_ERR("Failed to create Opus encoder: %d", err);
+        LOG_ERR("create Opus encoder: %d", err);
         return err;
     }
 
@@ -1180,7 +1162,7 @@ static int init_opus_encoder(void)
     /* Set complexity from Kconfig (mode-specific) */
     err = opus_encoder_ctl(opus_encoder, OPUS_SET_COMPLEXITY(effective_complexity));
     if (err != OPUS_OK) {
-        LOG_ERR("Failed to set complexity: %d", err);
+        LOG_ERR("set complexity: %d", err);
         return err;
     }
 
@@ -1201,10 +1183,6 @@ static int init_opus_encoder(void)
     encoder_params.complexity = effective_complexity;
     encoder_params.channels = opus_channels;
     encoder_params.initialized = true;
-
-    LOG_DBG("opus: %dch %ukbps c=%u %s",
-        opus_channels, actual_bitrate / 1000, effective_complexity,
-        (current_mode == AUDIO_MODE_STEREO) ? "stereo" : "mono");
 
     return 0;
 }
@@ -1279,10 +1257,6 @@ static int init_speex_preprocessor(void)
      */
 
     dsp_params.initialized = true;
-
-    LOG_DBG("dsp: noise=%ddB drv=%d agc=integer",
-            CONFIG_CLIP_DEFAULT_NOISE,
-            IS_ENABLED(CONFIG_CLIP_DEFAULT_DEREVERB) ? 1 : 0);
 
     return 0;
 }

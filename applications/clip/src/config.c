@@ -712,7 +712,7 @@ int config_save(void)
                                (const uint8_t *)&ctx->config + entry->offset,
                                entry->size);
         if (err) {
-            LOG_ERR("Failed to save %s: %d", entry->name, err);
+            LOG_ERR("save %s: %d", entry->name, err);
             return err;
         }
     }
@@ -1206,7 +1206,7 @@ int config_generate_wifi_password(void)
     int err = settings_save_one(SETTING_WIFI_PASSWORD,
                             (const uint8_t *)ctx->config.wifi_password, 9);
     if (err) {
-        LOG_ERR("Failed to save wifi_password: %d", err);
+        LOG_ERR("save wifi_password: %d", err);
         return err;
     }
 

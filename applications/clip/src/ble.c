@@ -431,7 +431,7 @@ static void adv_timeout_handler(struct k_work *work)
 	int err = bt_le_adv_start(&adv_param_slow, ad, ARRAY_SIZE(ad),
 				  sd, ARRAY_SIZE(sd));
 	if (err && err != -EALREADY) {
-		LOG_ERR("Slow advertising start failed: %d", err);
+		LOG_ERR("slow adv start failed: %d", err);
 	}
 }
 
@@ -453,7 +453,7 @@ static void adv_work_handler(struct k_work *work)
 
 	err = bt_le_adv_start(param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
 	if (err && err != -EALREADY) {
-		LOG_ERR("Advertising restart failed: %d", err);
+		LOG_ERR("adv restart failed: %d", err);
 	} else {
 		/* Schedule switch to slow advertising after timeout */
 		k_work_reschedule(&adv_timeout_work,
@@ -796,7 +796,7 @@ int ble_init(void)
     err = bt_le_adv_start(&adv_param_fast, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
     if (err) {
         if (err != -EALREADY) {
-            LOG_ERR("Advertising start failed: %d", err);
+            LOG_ERR("adv start failed: %d", err);
         }
     }
 
@@ -1161,7 +1161,7 @@ void ble_adv_restart_fast(void)
     int err = bt_le_adv_start(&adv_param_fast, ad, ARRAY_SIZE(ad),
 				      sd, ARRAY_SIZE(sd));
     if (err && err != -EALREADY) {
-	LOG_ERR("Fast advertising restart failed: %d", err);
+	LOG_ERR("fast adv restart failed: %d", err);
     } else {
 	LOG_INF("fast adv (button)");
 	is_fast_adv = true;

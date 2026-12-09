@@ -129,7 +129,7 @@ int haptic_set_motor(bool enable)
 		}
 		LOG_DBG("Motor %s via GPIO1.%d", enable ? "ON" : "OFF", HAPTIC_MOTOR_GPIO_PIN);
 	} else {
-		LOG_ERR("Failed to set motor state: %d", ret);
+		LOG_ERR("set motor state: %d", ret);
 	}
 
 	return ret;

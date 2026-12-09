@@ -260,13 +260,7 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 		break;
 	case NET_EVENT_WIFI_AP_STA_CONNECTED:
 	{
-		const struct wifi_ap_sta_info *sta_info = (const struct wifi_ap_sta_info *)cb->info;
-		char mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
-		snprintf(mac_string_buf, sizeof(mac_string_buf),
-				 "%02x:%02x:%02x:%02x:%02x:%02x",
-				 sta_info->mac[0], sta_info->mac[1], sta_info->mac[2],
-				 sta_info->mac[3], sta_info->mac[4], sta_info->mac[5]);
-		LOG_DBG("STA+: %s", mac_string_buf);
+		LOG_DBG("AP: client connected");
 		sta_connected = true;
 		cancel_wifi_timeout();
 		transport_udp_update_active(false); /* Reset, waiting for new client */
@@ -274,13 +268,7 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 	}
 	case NET_EVENT_WIFI_AP_STA_DISCONNECTED:
 	{
-		const struct wifi_ap_sta_info *sta_info = (const struct wifi_ap_sta_info *)cb->info;
-		char mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
-		snprintf(mac_string_buf, sizeof(mac_string_buf),
-				 "%02x:%02x:%02x:%02x:%02x:%02x",
-				 sta_info->mac[0], sta_info->mac[1], sta_info->mac[2],
-				 sta_info->mac[3], sta_info->mac[4], sta_info->mac[5]);
-		LOG_DBG("STA-: %s", mac_string_buf);
+		LOG_DBG("AP: client left");
 		sta_connected = false;
 		schedule_wifi_timeout();
 		transport_udp_update_active(false); /* Notify transport of disconnect */
@@ -432,7 +420,6 @@ static void wifi_sta_ipv4_event_handler(struct net_mgmt_event_callback *cb,
 
 static void wifi_ready_callback(bool ready)
 {
-	LOG_DBG("WiFi ready: %s", ready ? "yes" : "no");
 	wifi_ready = ready;
 	if (ready)
 	{
@@ -474,8 +461,6 @@ int wifi_init(void)
 
 	udp_push_init();
 
-	LOG_DBG("WiFi module initialized");
-
 
 	return 0;
 }
@@ -491,7 +476,7 @@ static int wifi_set_reg_domain(struct net_if *iface)
 	ret = net_mgmt(NET_REQUEST_WIFI_REG_DOMAIN, iface, &regd, sizeof(regd));
 	if (ret)
 	{
-		LOG_WRN("Failed to set reg domain: %d", ret);
+		LOG_WRN("set reg domain: %d", ret);
 	}
 
 	return ret;
@@ -911,10 +896,6 @@ static int wifi_start_dhcp_server(struct net_if *iface)
 	{
 		LOG_WRN("DHCP server start failed: %d", ret);
 	}
-	else
-	{
-		LOG_DBG("DHCP server started");
-	}
 
 	return ret;
 }
@@ -973,7 +954,6 @@ static int wifi_iface_up(struct net_if *iface)
 {
 	int ret;
 
-	LOG_WRN("Interface is down, bringing up");
 	ret = net_if_up(iface);
 	if (ret)
 	{
@@ -1012,7 +992,6 @@ static int wifi_on(void)
 		ap_running = false;
 		ap_run_mark = 3;
 	} else if (ap_running) {
-		LOG_DBG("AP already running");
 		return 0;
 	}
 
@@ -1375,9 +1354,7 @@ static void wifi_worker_fn(void *p1, void *p2, void *p3)
 		k_condvar_broadcast(&wifi_op_cv);
 		k_mutex_unlock(&wifi_op_mu);
 
-		if (rc == 0) {
-			LOG_DBG("WiFi %s done", req.on ? "on" : "off");
-		} else {
+		if (rc != 0) {
 			LOG_WRN("WiFi %s failed: %d", req.on ? "on" : "off", rc);
 		}
 

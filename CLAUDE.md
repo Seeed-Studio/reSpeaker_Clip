@@ -72,7 +72,7 @@ Snippets are in `applications/clip/snippets/`. Each snippet has a conf file, opt
 
 The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`); DBG (`AT+LOG=debug`) is compiled for the `audio` and `wifi` modules only. Use the `production` snippet for battery/production builds where the console leak matters.
 
-**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (measured on the 1.0.0 tree: debug 948076 B — only 2.2 KB of headroom — and production 942116 B; both grew by 3–5 KB with the features added after the SN-bound commit). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
+**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (measured on the 1.0.0 tree after the log diet: debug 945692 B — 4.5 KB of headroom — and production 941308 B; SRAM is as tight: about 3.3 KB free of 440 KB in both variants). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
 
 Build with snippet: `west build ... -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production` (under sysbuild the app dir is not searched for snippets — SNIPPET_ROOT must point at it, absolute path).
 
@@ -253,7 +253,7 @@ All commands return JSON responses. Key commands:
 
 ### Storage & Transfer
 
-- `transfer.c` - File transfer engine with pause/resume/cancel. Runs on dedicated thread. Cancel is thread-safe via volatile flag checked in transfer loop.
+- `transfer.c` - File transfer engine: cancel, and resume from a file (`transfer_resume_from`). Runs on dedicated thread. Cancel is thread-safe via volatile flag checked in transfer loop. There is **no paused transfer state**: `TRANSFER_STATE_PAUSED` is never set and `transfer_pause_requested` is only ever cleared.
 - `storage.c` - FAT filesystem on SD card, session management (session.json per session), file numbering (0001.opus, 0002.opus...), binary bookmark storage (marks.bin)
 
 ### UDP File Transfer Protocol

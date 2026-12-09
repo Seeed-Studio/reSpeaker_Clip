@@ -20,7 +20,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 ### 1.2 Architectural Drivers
 
 **Primary Drivers:**
-1. **Memory Constraints**: 192KB non-secure SRAM, 936KB of flash for the application image
+1. **Memory Constraints**: 440 KB of SRAM and 936 KB of flash for the application image, both nearly full
 2. **Real-Time Audio**: Must process audio with < 20ms per-frame budget
 3. **Power Efficiency**: CPU boost system (128MHz recording / 64MHz idle)
 4. **Dual Transport**: BLE for always-available control, WiFi UDP for fast file transfer
@@ -1125,6 +1125,12 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | Opus encoder state | ~20 KB | Heap (opus_encoder_create) |
 | SpeexDSP preprocessor | ~10 KB | Heap (speex_preprocess_state_init) |
 | Storage write buffer | 4 KB | Static |
+
+Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
+the image uses 447 256 bytes in the debug build and 447 000 bytes in the
+production build — about 3.3 KB free in either. The application is built for
+the secure domain (`clip/nrf5340/cpuapp`), so the 192 KB non-secure SRAM
+split of the nRF5340 is not in play.
 
 ### 9.2 Flash Storage
 

@@ -1236,14 +1236,14 @@ static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
          * seconds to remove a card full of old recordings. */
         int err = ble_clear_bonds();
         if (err != 0) {
-            LOG_WRN("Failed to clear pairing bonds: %d", err);
+            LOG_WRN("clear pairing bonds: %d", err);
             return create_json_response(false, "Failed to clear pairing", NULL,
                                         response, len);
         }
 
         err = settings_save();
         if (err != 0) {
-            LOG_WRN("Failed to persist cleared pairing: %d", err);
+            LOG_WRN("persist cleared pairing: %d", err);
             return create_json_response(false, "Failed to save pairing reset", NULL,
                                         response, len);
         }
@@ -1252,7 +1252,7 @@ static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
          * transport the same response window previously used for reboot. */
         err = k_work_schedule(&pair_reset_work, K_MSEC(500));
         if (err < 0) {
-            LOG_ERR("Failed to schedule SD erase: %d", err);
+            LOG_ERR("schedule SD erase: %d", err);
             return create_json_response(false, "Failed to schedule SD erase", NULL,
                                         response, len);
         }

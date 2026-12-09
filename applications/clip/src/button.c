@@ -199,7 +199,7 @@ int button_init(void)
 
     err = button_callback_register(button_dev, button_event_callback);
     if (err < 0) {
-        LOG_ERR("Failed to register button callback: %d", err);
+        LOG_ERR("register button callback: %d", err);
         return err;
     }
 

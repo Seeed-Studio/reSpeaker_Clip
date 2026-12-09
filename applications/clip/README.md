@@ -67,7 +67,7 @@ Event-driven, with one AT server in front of three transports:
 |------|-------|
 | Start-up and events | `main.c`, `clip_event.c` (the central dispatcher: async from button ISRs, sync from AT commands) |
 | Audio | `audio.c` — PDM → mono merge → high-pass → AGC → Opus; SpeexDSP noise suppression and dereverberation in *enhanced* mode. `rtc_stream.c` — live Opus frames over BLE (`AT+START=RTC`) |
-| Storage and transfer | `storage.c` — FAT on the SD card, sessions, bookmarks. `transfer.c` — download with pause/resume/cancel on its own thread |
+| Storage and transfer | `storage.c` — FAT on the SD card, sessions, bookmarks. `transfer.c` — download on its own thread; cancel, and resume from a file |
 | Transports | `transport.c` over `transport_ble.c`, `transport_udp.c`, `usb_cdc.c` |
 | AT commands | `at_server.c` (queue, parser, dispatch), `at_commands.c` (the handlers) |
 | Connectivity | `ble.c`, `wifi.c` (access point and router modes), `wifi_udp.c`, `udp_push.c` (announcement to a sync server) |

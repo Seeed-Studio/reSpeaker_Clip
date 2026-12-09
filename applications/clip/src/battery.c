@@ -408,7 +408,7 @@ static int read_sensors(float *voltage, float *current, float *temp, int32_t *ch
 		 * are cache-only. Count it here or AT+BATT's i2c_fail reads 0 on
 		 * a dead bus and misleads the field diagnosis. */
 		batt_diag.sensor_fail++;
-		LOG_WRN("Battery sensor sample fetch failed: %d", ret);
+		LOG_WRN("battery sample failed: %d", ret);
 		return ret;
 	}
 
@@ -653,7 +653,7 @@ static void read_and_update_locked(void)
 				       : NRF_FUEL_GAUGE_EXT_STATE_INFO_VBUS_DISCONNECTED,
 			NULL);
 		if (ret < 0) {
-			LOG_WRN("Could not update VBUS state: %d", ret);
+			LOG_WRN("VBUS state update failed: %d", ret);
 		}
 
 		/* Update charge status if changed */

@@ -53,8 +53,7 @@ static void storage_note_sd_result(int rc)
     }
     if (rc == -EIO && sd_mounted &&
         atomic_inc(&sd_consecutive_eio) + 1 >= SD_EIO_RECOVER_THRESHOLD) {
-        LOG_ERR("SD persistent EIO - marking unmounted for power-cycle "
-                "remount on next access");
+        LOG_ERR("SD EIO persists: unmount, power-cycle remount on next access");
         atomic_set(&sd_consecutive_eio, 0);
         sd_mounted = false;
     }
@@ -416,12 +415,11 @@ int storage_init(void)
          * boot degradation this loop exists to fix. */
         rc = disk_access_init("SD");
         if (rc != 0 && rc != -ENOTSUP) {
+            LOG_WRN("SD init failed: %d (attempt %d)", rc, attempt);
             if (attempt < 4) {
-                LOG_WRN("SD init failed: %d (attempt %d)", rc, attempt);
                 k_msleep(100 * attempt);
                 continue;
             }
-            LOG_WRN("SD init failed: %d", rc);
             return rc;
         }
 
@@ -430,12 +428,11 @@ int storage_init(void)
         if (rc == 0) {
             break;
         }
+        LOG_WRN("SD mount failed: %d (attempt %d)", rc, attempt);
         if (attempt < 4) {
-            LOG_WRN("SD mount failed: %d (attempt %d)", rc, attempt);
             k_msleep(100 * attempt);
             continue;
         }
-        LOG_WRN("SD mount failed: %d", rc);
         sd_mounted = false;
         return rc;
     }
@@ -460,7 +457,7 @@ int storage_init(void)
         rc = fs_mkdir(STORAGE_BASE_PATH);
         if (rc != 0 && rc != -EEXIST)
         {
-            LOG_ERR("Failed to create REC directory: %d", rc);
+            LOG_ERR("create REC directory: %d", rc);
             return rc;
         }
     }
@@ -801,7 +798,7 @@ int storage_create_session(const char *session_id, uint8_t channels,
     rc = ensure_bucket_directories(session_id);
     k_mutex_unlock(&recdir_mutex);
     if (rc != 0) {
-        LOG_ERR("Failed to create session bucket: %d", rc);
+        LOG_ERR("create session bucket: %d", rc);
         goto fail;
     }
 
@@ -930,7 +927,7 @@ int storage_write_chunk(const char *session_id, uint32_t chunk_index,
     rc = fs_open(&file, filepath, FS_O_CREATE | FS_O_WRITE);
     if (rc != 0)
     {
-        LOG_ERR("Failed to create chunk file %s: %d", filepath, rc);
+        LOG_ERR("create chunk file %s: %d", filepath, rc);
         return rc;
     }
 
@@ -1035,7 +1032,7 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
     rc = fs_open(&file->internal_file, filepath, FS_O_CREATE | FS_O_WRITE);
     if (rc != 0)
     {
-        LOG_ERR("Failed to create file %s: %d", filepath, rc);
+        LOG_ERR("create file %s: %d", filepath, rc);
         return rc;
     }
 
@@ -1130,7 +1127,7 @@ int storage_close_file(struct storage_file *file)
         rc = flush_write_buffer();
         if (rc != 0)
         {
-            LOG_ERR("Failed to flush buffer: %d", rc);
+            LOG_ERR("flush buffer: %d", rc);
         }
     }
 
@@ -1188,7 +1185,7 @@ int storage_read_chunk(const char *session_id, uint32_t chunk_index,
     rc = fs_open(&file, filepath, FS_O_READ);
     if (rc != 0)
     {
-        LOG_ERR("Failed to open chunk file %s: %d", filepath, rc);
+        LOG_ERR("open chunk file %s: %d", filepath, rc);
         return rc;
     }
 
@@ -1224,7 +1221,7 @@ int storage_delete_chunk(const char *session_id, uint32_t chunk_index)
     rc = fs_unlink(filepath);
     if (rc != 0)
     {
-        LOG_WRN("Failed to delete chunk %s: %d", filepath, rc);
+        LOG_WRN("delete chunk %s: %d", filepath, rc);
     }
 
     return rc;
@@ -2463,7 +2460,7 @@ static int create_marks_file(const char *marks_path)
     rc = fs_open(&file, marks_path, FS_O_CREATE | FS_O_WRITE);
     if (rc != 0)
     {
-        LOG_ERR("Failed to create marks.bin: %d", rc);
+        LOG_ERR("create marks.bin: %d", rc);
         return rc;
     }
 
@@ -2472,7 +2469,7 @@ static int create_marks_file(const char *marks_path)
     written = fs_write(&file, header, 6);
     if (written != 6)
     {
-        LOG_ERR("Failed to write marks.bin header: %zd", written);
+        LOG_ERR("write marks.bin header: %zd", written);
         fs_close(&file);
         return -EIO;
     }
@@ -2497,7 +2494,7 @@ static int create_session_json(const char *json_path, const char *session_id,
     rc = fs_open(&file, json_path, FS_O_CREATE | FS_O_WRITE);
     if (rc != 0)
     {
-        LOG_ERR("Failed to create session.json: %d", rc);
+        LOG_ERR("create session.json: %d", rc);
         return rc;
     }
 
@@ -2724,7 +2721,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         rc = fs_open(&file, filepath, FS_O_READ | FS_O_WRITE);
         if (rc != 0)
         {
-            LOG_ERR("Failed to open bookmarks file: %d", rc);
+            LOG_ERR("open bookmarks file: %d", rc);
             return rc;
         }
 
@@ -2733,7 +2730,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         ret = fs_read(&file, header, sizeof(header));
         if (ret != sizeof(header))
         {
-            LOG_ERR("Failed to read bookmark header: %zd", ret);
+            LOG_ERR("read bookmark header: %zd", ret);
             fs_close(&file);
             return -EIO;
         }
@@ -2755,7 +2752,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         rc = fs_seek(&file, 4, FS_SEEK_SET);
         if (rc != 0)
         {
-            LOG_ERR("Failed to seek to count position: %d", rc);
+            LOG_ERR("seek to count position: %d", rc);
             fs_close(&file);
             return rc;
         }
@@ -2764,7 +2761,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         ret = fs_write(&file, &count, 2);
         if (ret != 2)
         {
-            LOG_ERR("Failed to write bookmark count: %zd", ret);
+            LOG_ERR("write bookmark count: %zd", ret);
             fs_close(&file);
             return -EIO;
         }
@@ -2773,7 +2770,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         rc = fs_seek(&file, 0, FS_SEEK_END);
         if (rc != 0)
         {
-            LOG_ERR("Failed to seek to end: %d", rc);
+            LOG_ERR("seek to end: %d", rc);
             fs_close(&file);
             return rc;
         }
@@ -2782,7 +2779,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         ret = fs_write(&file, &offset_sec, sizeof(uint32_t));
         if (ret != sizeof(uint32_t))
         {
-            LOG_ERR("Failed to write bookmark: %zd", ret);
+            LOG_ERR("write bookmark: %zd", ret);
             fs_close(&file);
             return -EIO;
         }
@@ -2798,7 +2795,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         rc = fs_open(&file, filepath, FS_O_CREATE | FS_O_WRITE);
         if (rc != 0)
         {
-            LOG_ERR("Failed to create bookmarks file: %d", rc);
+            LOG_ERR("create bookmarks file: %d", rc);
             return rc;
         }
 
@@ -2810,7 +2807,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         ret = fs_write(&file, header, sizeof(header));
         if (ret != sizeof(header))
         {
-            LOG_ERR("Failed to write bookmark header: %zd", ret);
+            LOG_ERR("write bookmark header: %zd", ret);
             fs_close(&file);
             return -EIO;
         }
@@ -2819,7 +2816,7 @@ int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
         ret = fs_write(&file, &offset_sec, sizeof(uint32_t));
         if (ret != sizeof(uint32_t))
         {
-            LOG_ERR("Failed to write first bookmark: %zd", ret);
+            LOG_ERR("write first bookmark: %zd", ret);
             fs_close(&file);
             return -EIO;
         }

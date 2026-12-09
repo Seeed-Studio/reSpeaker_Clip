@@ -329,7 +329,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         struct storage_session_info session_info;
         err = storage_get_session_info(session_id, &session_info);
         if (err < 0) {
-            LOG_ERR("Failed to get session info: %d", err);
+            LOG_ERR("get session info: %d", err);
             goto fail;
         }
         current_transfer.total_files = session_info.file_count;
@@ -451,7 +451,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
     struct storage_session_info session_info;
     err = storage_get_session_info(session_id, &session_info);
     if (err < 0) {
-        LOG_ERR("Failed to get session info: %d", err);
+        LOG_ERR("get session info: %d", err);
         goto fail;
     }
 
@@ -593,7 +593,7 @@ int transfer_set_synced_files(const char *session_id, uint32_t count)
             storage_session_json_unlock();
             return 0;
         }
-        LOG_ERR("Failed to open session.json: %d", ret);
+        LOG_ERR("open session.json: %d", ret);
         storage_session_json_unlock();
         return ret;
     }
@@ -602,7 +602,7 @@ int transfer_set_synced_files(const char *session_id, uint32_t count)
     fs_close(&file);
 
     if (bytes_read < 0) {
-        LOG_ERR("Failed to read session.json: %zd", bytes_read);
+        LOG_ERR("read session.json: %zd", bytes_read);
         storage_session_json_unlock();
         return bytes_read;
     }
@@ -683,7 +683,7 @@ int transfer_set_synced_files(const char *session_id, uint32_t count)
     fs_close(&file);
 
     if (bytes_written < 0) {
-        LOG_ERR("Failed to write session.json: %zd", bytes_written);
+        LOG_ERR("write session.json: %zd", bytes_written);
         storage_session_json_unlock();
         return bytes_written;
     }
