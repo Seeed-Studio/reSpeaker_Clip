@@ -112,8 +112,26 @@ static void update_activity(void)
 /* Low-level send                                                              */
 /* ========================================================================== */
 
+static int sendto_addr(const void *buf, size_t len,
+                       const struct sockaddr *addr, socklen_t alen)
+{
+    int ret;
+
+    k_mutex_lock(&udp_mutex, K_FOREVER);
+    ret = zsock_sendto(server_sock, buf, len, 0, addr, alen);
+    k_mutex_unlock(&udp_mutex);
+
+    if (ret < 0) {
+        LOG_ERR("UDP sendto error: %d", errno);
+        return -errno;
+    }
+    return ret;
+}
+
 static int raw_sendto(const void *buf, size_t len)
 {
+    int ret;
+
     if (server_sock < 0) {
         return -EBADF;
     }
@@ -121,17 +139,11 @@ static int raw_sendto(const void *buf, size_t len)
         return -ENOTCONN;
     }
 
-    k_mutex_lock(&udp_mutex, K_FOREVER);
-    int ret = zsock_sendto(server_sock, buf, len, 0,
-                           (struct sockaddr *)&udp_client_addr,
-                           sizeof(udp_client_addr));
-    k_mutex_unlock(&udp_mutex);
-
-    if (ret < 0) {
-        LOG_ERR("UDP sendto error: %d", errno);
-        return -errno;
+    ret = sendto_addr(buf, len, (struct sockaddr *)&udp_client_addr,
+                      sizeof(udp_client_addr));
+    if (ret >= 0) {
+        update_activity();
     }
-    update_activity();
     return ret;
 }
 
@@ -581,16 +593,8 @@ void transport_udp_update_client_addr(const struct sockaddr *addr, socklen_t len
     }
 }
 
-void transport_udp_set_peer(const struct sockaddr *addr, socklen_t len)
-{
-    if (!addr || len == 0 || len > sizeof(udp_client_addr)) {
-        return;
-    }
-    transport_udp_update_client_addr(addr, len);
-    transport_udp_update_active(true);
-}
-
-int transport_udp_send_event(const char *json)
+int transport_udp_send_event_to(const struct sockaddr *addr, socklen_t alen,
+                                const char *json)
 {
     size_t n = json ? strlen(json) : 0;
     uint8_t frame[3 + 480];
@@ -598,7 +602,7 @@ int transport_udp_send_event(const char *json)
     if (server_sock < 0) {
         return -EBADF;
     }
-    if (udp_client_len == 0) {
+    if (!addr || alen == 0) {
         return -ENOTCONN;
     }
     if (n == 0 || n > 480) {
@@ -608,7 +612,7 @@ int transport_udp_send_event(const char *json)
     frame[1] = n & 0xFF;
     frame[2] = (n >> 8) & 0xFF;
     memcpy(&frame[3], json, n);
-    return raw_sendto(frame, sizeof(frame) - (sizeof(frame) - 3 - n));
+    return sendto_addr(frame, 3 + n, addr, alen);
 }
 
 void transport_udp_notify_file_ack(uint8_t result, const uint8_t *bitmap,

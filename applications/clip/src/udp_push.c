@@ -144,14 +144,19 @@ static void announce_work_fn(struct k_work *work)
 	if (!server_valid || announce_left == 0) {
 		return;
 	}
-	/* Always re-point the transport at the server's listen port. The peer
-	 * it learned from the server's last pull is that socket's ephemeral
-	 * source port, which the server closes after the pull — announcing
-	 * there reaches nobody (seen on the bench: the "device online" of the
-	 * second window went to a dead port and the server never pulled). */
-	transport_udp_set_peer((struct sockaddr *)&server_addr,
-			       sizeof(server_addr));
-	(void)transport_udp_send_event(announce_json);
+	/* Always to the server's listen port. Announcing at the peer the
+	 * transport learned from the server's last pull reaches nobody: that
+	 * is the socket's ephemeral source port, which the server closes
+	 * after the pull (seen on the bench: the "device online" of the
+	 * second window went to a dead port and the server never pulled).
+	 * The transport itself is left alone on purpose. It used to be
+	 * re-pointed at the server here, so the answer to a request that
+	 * arrived between two copies went to the listen port instead of the
+	 * socket that asked: the server's first AT+LIST (it answers an
+	 * announcement within milliseconds, a list takes >1 s) was lost, and
+	 * the legacy server fell back to the default page of 10 sessions. */
+	(void)transport_udp_send_event_to((struct sockaddr *)&server_addr,
+					   sizeof(server_addr), announce_json);
 	announce_left--;
 	if (announce_left > 0) {
 		k_work_reschedule(&announce_work, K_MSEC(ANNOUNCE_GAP_MS));
@@ -167,9 +172,8 @@ void udp_push_announce(bool up)
 	if (!up) {
 		/* Best effort, before the socket goes away — to the listen port
 		 * (see announce_work_fn). */
-		transport_udp_set_peer((struct sockaddr *)&server_addr,
-				       sizeof(server_addr));
-		transport_udp_send_event(announce_json);
+		transport_udp_send_event_to((struct sockaddr *)&server_addr,
+					    sizeof(server_addr), announce_json);
 		return;
 	}
 	/* The link is up again: restart the reconnect back-off. */

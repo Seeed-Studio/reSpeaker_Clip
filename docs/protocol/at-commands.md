@@ -1409,6 +1409,9 @@ Both settings persist in settings (cleared by `AT+FACTORY`, like the other
 firmware updates; also in `AT+DEVICE?`). `sessions` is the number of
 recordings on the card (`-1` if the card is not mounted). Three copies go out
 0/300/600 ms apart; `status:"off"` is sent once before the link goes down.
+The announcement does not change where the device sends its replies: a
+command that reaches it between two copies (the server's first `AT+LIST`
+does) is answered to the socket that sent it.
 The server learns the device's address from the datagram's source and the
 `ip`/`port` fields, then pulls (see [UDP File Transfer](udp.md)).
 

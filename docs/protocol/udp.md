@@ -180,10 +180,12 @@ Field: type  len (2)   json
 Emitted when WiFi comes up (three copies, about 50/350/650 ms) and once (`status`
 `"off"`) before it goes down. Existing clients ignore the type: it is neither
 an AT response (0x20) nor file data, so a client with a command in flight is
-never confused. On receipt the server pulls the device at `ip:port` with the
-normal protocol (`tools/udp_sync_server.py`); several devices are told apart
-by `dev` and addressed from the datagram's source address (DHCP addresses and
-the nRF70 station MAC are not stable identifiers).
+never confused. The announcement does not change where the device sends its
+replies: a command that reaches it between two copies is answered to the
+socket that sent it. On receipt the server pulls the device at `ip:port` with
+the normal protocol (`tools/udp_sync_server.py`); several devices are told
+apart by `dev` and addressed from the datagram's source address (DHCP
+addresses and the nRF70 station MAC are not stable identifiers).
 
 ### HEARTBEAT (0x30) — Client→Server
 
