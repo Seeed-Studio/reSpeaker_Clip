@@ -1539,6 +1539,20 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             int page, per_page;
             parse_pagination(ctx->args + 1, &page, &per_page, 50);
 
+            /* A page must fit the response buffer (~76 bytes per entry).
+             * Clamp the page size to what fits and report it, so a client
+             * pages with the same arithmetic. With per_page=50 the loop
+             * below emitted only the ~15 entries that fit, and page 2 then
+             * started at offset 50 — sessions 16..50 were never listed
+             * (the sync server only ever saw the newest 15). */
+            int max_fit = (int)((len - 96) / 76);
+            if (max_fit < 1) {
+                max_fit = 1;
+            }
+            if (per_page > max_fit) {
+                per_page = max_fit;
+            }
+
             int total_count = storage_list_session_ids(list_ids, 200);
             if (total_count < 0) {
                 return create_json_response(false, "Failed to list sessions", NULL, response, len);

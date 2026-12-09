@@ -746,7 +746,10 @@ AT+LIST=20240203100000?1&20
 **Fields:**
 - `total`: Total number of items (sessions or files)
 - `page`: Current page number (default 1)
-- `per_page`: Items per page (default 10; session list caps at 50, file list caps at 20)
+- `per_page`: Items per page (default 10; session list caps at 50, file list caps at 20).
+  The session list additionally clamps `per_page` to what fits in one response
+  (about 12 entries) and reports the value it used — keep paging with the
+  returned `per_page` until `page * per_page >= total`
 - `sessions`: Array of session objects (session list pagination)
   - `id`: Session ID
   - `files`: Total number of audio files in session
