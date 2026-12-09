@@ -13,6 +13,7 @@ from typing import Optional, Callable, Dict, List, Any
 from .client import ClipDevice
 from .commands import ClipCommands
 from .exceptions import TransferError, TimeoutError, StateError
+from .utils import error_message
 
 
 class FileTransfer:
@@ -105,7 +106,7 @@ class FileTransfer:
         else:
             response = await self.device.send_command(f"AT+DOWNLOAD={session_id}")
         if not response.get("ok"):
-            raise TransferError(response.get("error", "Failed to start download"))
+            raise TransferError(error_message(response, "Failed to start download"))
 
         # Wait for download to start
         await asyncio.sleep(0.5)

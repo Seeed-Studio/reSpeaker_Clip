@@ -151,7 +151,7 @@ class UDPTerminal:
             else:
                 print(data)
         else:
-            print(f"Error: {response.get('error', 'Unknown error')}")
+            print(f"Error: {response.get('msg', 'Unknown error')}")
 
     def _run_test(self):
         """Run connection test."""
@@ -167,7 +167,7 @@ class UDPTerminal:
                     state = data.get("state", "unknown")
                     print(f"  State: {state}")
             else:
-                print(f"  ✗ Error: {response.get('error')}")
+                print(f"  ✗ Error: {response.get('msg')}")
 
             # Test VERSION command
             print("\nSending AT+VERSION...")
@@ -179,7 +179,7 @@ class UDPTerminal:
                     fw = data.get("firmware", "unknown")
                     print(f"  Firmware: {fw}")
             else:
-                print(f"  ✗ Error: {response.get('error')}")
+                print(f"  ✗ Error: {response.get('msg')}")
 
             print("\nTest complete!")
         except Exception as e:

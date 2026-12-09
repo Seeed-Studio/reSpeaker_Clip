@@ -7,6 +7,7 @@ Tests utility functions, dataclasses, and library internals.
 import pytest
 import time
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 from clip.utils import (
     parse_session_id,
@@ -15,6 +16,7 @@ from clip.utils import (
     format_duration,
     validate_session_id,
     merge_opus_files,
+    error_message,
 )
 from clip.commands import (
     VersionInfo,
@@ -86,6 +88,28 @@ class TestUtilityFunctions:
         assert validate_session_id("20240101_12000") is False  # Too short
         assert validate_session_id("2024-01-01_12:00:00") is False  # Wrong format
         assert validate_session_id("invalid") is False
+
+    def test_error_message(self):
+        """Should read the reason the firmware put in a failed response."""
+        assert error_message({"ok": False, "msg": "Cannot start WiFi in current state"}) == \
+            "Cannot start WiFi in current state"
+        assert error_message({"ok": False, "error": "old key"}) == "old key"
+        assert error_message({"ok": False}, "Nothing said") == "Nothing said"
+        assert error_message({}) == "Command failed"
+
+    async def test_failed_command_carries_device_message(self, mock_device):
+        """The device answers {"ok":false,"msg":...}; the error should say so."""
+        from clip import ClipCommands
+
+        mock_device.send_command = AsyncMock(
+            return_value={"ok": False, "msg": "Cannot start WiFi in current state"})
+        commands = ClipCommands(mock_device)
+
+        with pytest.raises(CommandError) as refused:
+            await commands.wifi_on()
+
+        assert "current state" in str(refused.value)
+        assert refused.value.command == "AT+WIFI=on"
 
 
 @pytest.mark.unit

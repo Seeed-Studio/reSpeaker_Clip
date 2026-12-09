@@ -36,7 +36,7 @@ from typing import Optional, List, Dict, Callable, Any
 
 from .exceptions import ConnectionError, TimeoutError, ResponseError
 from .codec import convert_to_ogg_opus
-from .utils import format_bytes
+from .utils import error_message, format_bytes
 
 
 # Frame types
@@ -437,7 +437,7 @@ class WiFiSync:
             result = self._send_at_command(f"DOWNLOAD={session_id}")
 
         if not result.get("ok"):
-            print(f"  Error: {result.get('error', 'unknown')}")
+            print(f"  Error: {error_message(result, 'unknown')}")
             return False
 
         # Override with DOWNLOAD response if available (more accurate)

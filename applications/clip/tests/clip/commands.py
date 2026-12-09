@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from .client import ClipDevice
 from .exceptions import CommandError, StateError, TimeoutError
+from .utils import error_message
 
 
 @dataclass
@@ -179,7 +180,7 @@ class ClipCommands:
                 response = await self.device.send_command(command, timeout)
                 if not response.get('ok'):
                     raise CommandError(
-                        response.get('error', 'Command failed'),
+                        error_message(response),
                         command=command,
                     )
                 return response

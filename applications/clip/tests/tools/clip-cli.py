@@ -33,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from clip import ClipDevice, ClipCommands, SessionSync
-from clip.utils import format_bytes, format_duration, format_speed
+from clip.utils import error_message, format_bytes, format_duration, format_speed
 
 
 async def cmd_status(device, args):
@@ -44,7 +44,7 @@ async def cmd_status(device, args):
         # WiFiDevice doesn't have ClipCommands, use send_command directly
         resp = await device.send_command("AT+GSTAT")
         if not resp.get("ok"):
-            print(f"Error: {resp.get('error')}")
+            print(f"Error: {error_message(resp)}")
             return 1
         data = resp.get("data", {})
         print(f"State:    {data.get('state', '?')}")
@@ -78,7 +78,7 @@ async def cmd_version(device, args):
     if isinstance(device, dict):
         resp = await device.send_command("AT+VERSION")
         if not resp.get("ok"):
-            print(f"Error: {resp.get('error')}")
+            print(f"Error: {error_message(resp)}")
             return 1
         data = resp.get("data", {})
         print(f"Firmware:  {data.get('firmware', '?')}")
@@ -332,7 +332,7 @@ async def cmd_config(device, args):
         if resp.get("ok"):
             print(f"  {key} = {value}")
         else:
-            print(f"Error: {resp.get('error')}")
+            print(f"Error: {error_message(resp)}")
             return 1
     return 0
 
@@ -349,7 +349,7 @@ async def cmd_delete(device, args):
     if resp.get("ok"):
         print(f"Deleted: {args.session}")
     else:
-        print(f"Error: {resp.get('error')}")
+        print(f"Error: {error_message(resp)}")
         return 1
     return 0
 
@@ -368,7 +368,7 @@ async def cmd_bookmark(device, args):
         data = resp.get("data", {})
         print(f"Bookmark at {data.get('offset', '?')}s")
     else:
-        print(f"Error: {resp.get('error')}")
+        print(f"Error: {error_message(resp)}")
         return 1
     return 0
 

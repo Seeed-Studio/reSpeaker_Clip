@@ -12,6 +12,20 @@ from typing import Optional, List, Any
 from datetime import datetime
 
 
+def error_message(response: dict, default: str = "Command failed") -> str:
+    """
+    The reason a device gave in a failed response.
+
+    The firmware answers ``{"ok": false, "msg": "..."}``; ``error`` is read
+    only as a fallback.
+    """
+    for key in ("msg", "error"):
+        value = response.get(key)
+        if value:
+            return str(value)
+    return default
+
+
 def parse_session_id(session_id: str) -> dict:
     """
     Parse a session ID into components.
