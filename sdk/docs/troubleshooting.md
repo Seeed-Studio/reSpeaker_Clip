@@ -12,10 +12,11 @@ makes this a `async with` re-entry). This is by design, not a bug.
 
 - The device advertises as `Clip XXXX`. `BleTransport(name="Clip")`
   scans; pass `address=` when several devices are around.
-- Pairing is **Just Works** (no PIN). Bonding uses a **single slot**:
-  pairing a second phone silently evicts the first (keys-overwrite-
-  oldest). If a previously paired phone cannot reconnect,
-  `reset_pairing(confirm=True)` and pair again.
+- Pairing is **Just Works** (no PIN). Bonding uses a **single slot**. On a
+  debug image a second phone silently evicts the first (keys-overwrite-
+  oldest); the production image does not allow that. If a previously
+  paired phone cannot reconnect, `reset_pairing(confirm=True)` and pair
+  again.
 - If the app previously enabled USB-only mode (`AT+USB=on` keeps the
   USB stack up), BLE still works — USB and BLE are independent.
 

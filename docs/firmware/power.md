@@ -3,7 +3,7 @@
 > **This file owns the power figures.** Other docs quote these numbers;
 > if a number changes, change it here first.
 
-All measurements are on the **3V3 rail** (firmware v0.0.5 baseline).
+All measurements are on the **3V3 rail** (firmware 1.0.0 baseline).
 
 ## Summary
 
@@ -27,8 +27,9 @@ All measurements are on the **3V3 rail** (firmware v0.0.5 baseline).
   `applications/clip/Kconfig`) of no SD access: unmount → disk deinit → SPI4
   runtime-PM suspend → CS pin parked low → LDO2 off. Remount is lazy on the
   next access via `storage_ensure_mounted()`.
-- **nRF70 (WiFi) QSPI low power** — `CONFIG_NRF70_QSPI_LOW_POWER=y` puts QSPI
-  in low power whenever WiFi is not in use.
+- **nRF70 (WiFi) QSPI low power** — `CONFIG_NRF70_QSPI_LOW_POWER` is `n`: the
+  low-power mode raced the per-transaction re-initialisation of the bus, so
+  QSPI is not parked when WiFi is off.
 - **BLE advertising** — slow advertising uses a **100–150 ms** interval
   (`BT_GAP_ADV_FAST_INT_MIN_2`/`MAX_2` in `ble.c`); its current is included in
   the ~350µA at 3.7V. (The earlier “~1 s / ~0.1 mA” note was stale: a
@@ -90,7 +91,7 @@ GPIO-controlled regulators:
 
 | GPIO | Rail | Consumer |
 |------|------|----------|
-| gpio1.14 | mic_vdd | PDM microphones |
+| gpio1.14 | PDM_EN | PDM level-shifter enable (the microphones are on LDO1 1.8 V) |
 | gpio1.8 | oled_vdd | CH1115 OLED |
 | gpio0.29 | rfsw_vdd | RF switch |
 | gpio0.27 | flash_vdd | External SPI flash (PY25Q64H) |

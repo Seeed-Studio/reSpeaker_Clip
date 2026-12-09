@@ -46,10 +46,10 @@ The reSpeaker Clip uses a JSON-based AT command protocol for communication betwe
 
 > **Transports:** AT commands run over three transports — BLE GATT (this
 > section), WiFi UDP ([UDP page](udp.md)), and USB CDC ACM serial. All three feed the
-> same AT server; the active transport for responses is auto-selected per
-> response with priority **UDP > BLE** (USB CDC behaves identically to BLE for
-> AT commands). File transfer uses the BLE File Data characteristic or the UDP
-> binary frames.
+> same AT server, and every answer goes back on the transport the command
+> arrived on. File transfer uses the BLE File Data characteristic or the UDP
+> binary frames; a transfer needs a *connected* transport, picked in the order
+> **UDP > BLE**.
 
 **Service UUID**: `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
 
@@ -133,8 +133,9 @@ This custom UUID defines the reSpeaker Clip communication service.
 #### 2.2.1 Command Receive (Write)
 
 **UUID**: `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
-**Properties**: Write
-**Max Length**: 512 bytes
+**Properties**: Write Without Response — a Write *Request* is not supported
+**Permissions**: encrypted link (`WRITE_ENCRYPT`)
+**Max Length**: 255 bytes — longer writes are dropped (`CONFIG_CLIP_AT_MAX_CMD_LEN` is 256)
 **Purpose**: Receive AT commands from mobile app
 
 The app writes AT command strings to this characteristic. Each write is processed as a complete command.
@@ -207,11 +208,11 @@ space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
 
 | Requirement | Specification |
 |-------------|---------------|
-| Pairing | LE Secure Connections, **Just Works** (unauthenticated) — see below |
+| Pairing | **Just Works** (unauthenticated), encryption mandatory — see below |
 | Bonding | Required (stored for auto-reconnect, single bond) |
 | Encryption | AES-128 CCM, level 2 (mandatory) |
 | MTU | Negotiated up to 517 (default 23) |
-| Connection Interval | 15-80 ms (adaptive) |
+| Connection Interval | 18.75–37.5 ms by default (7.5–15 ms while an RTC stream runs, 75–112.5 ms when idle); requests from the central are clamped, not rejected |
 
 **Pairing/association model (what a client should expect):**
 
@@ -224,8 +225,10 @@ space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
   Secure Connections (when the central supports it). There is no PIN to enter
   and no user confirmation number.
 - Pairing is **bondable with a single bond slot** (`CONFIG_BT_BONDABLE=y`,
-  `CONFIG_BT_MAX_PAIRED=1`, `CONFIG_BT_KEYS_OVERWRITE_OLDEST=y`); keys persist
-  in settings. On reconnect the device re-encrypts with the stored LTK and
+  `CONFIG_BT_MAX_PAIRED=1`); keys persist in settings. The debug image also
+  sets `CONFIG_BT_KEYS_OVERWRITE_OLDEST=y`, so a new pairing replaces the
+  stored bond; the production image leaves it off — a second phone cannot take
+  a paired device over until it is unpaired (`AT+PAIR=reset`). On reconnect the device re-encrypts with the stored LTK and
   disconnects the link if encryption is not reached (level < 2 or pairing
   error), so a client that deleted its bond will be disconnected and must
   re-pair.

@@ -8,7 +8,8 @@ firmware.
 ## Enabling USB
 
 The Clip keeps USB off until it is needed. Switch it on over Bluetooth or
-Wi-Fi with `AT+USB=on`; `AT+USB?` shows the state.
+Wi-Fi with `AT+USB=on`; `AT+USB?` shows the state. The request is refused while
+a recording or a transfer is running.
 
 USB switches itself off again when the cable is unplugged, and ten minutes
 after it was switched on without a cable. So: seat the Clip on the base

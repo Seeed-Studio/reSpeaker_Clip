@@ -64,6 +64,12 @@ responses see the [AT Command Reference](at-commands.md).
 - **WIFI_SYNC**: WiFi AP active, file transfer available
 - **PAUSED**: Recording paused
 - **ERROR**: Error state, requires intervention
+- **OTA**: Firmware update in progress
+
+> Only `IDLE`, `RECORDING`, `PAUSED` and `WIFI_SYNC` are entered by the 1.0.0
+> application. `TRANSMITTING` and `ERROR` are in the transition table but have
+> no writer: a download runs while the device state stays where it was, and
+> `OTA` reports its progress without changing the state.
 - **OTA**: Defined for firmware-upload flows but never entered during an upload
   (DFU activity is tracked by a separate flag); button input is ignored while
   an upload runs
@@ -208,7 +214,7 @@ hold-release; RTC streaming starts with `AT+START=rtc` (AT only).
 
 **Fields:**
 - `event`: Always `"state"` for state change events
-- `state`: New state — `"RECORDING"`, `"IDLE"`, or `"PAUSED"`
+- `state`: New state — `"RECORDING"`, `"IDLE"`, `"PAUSED"`, or `"STREAMING"` for an RTC session
 - `session`: Session ID
 - `duration`: Recording duration in seconds (only present on stop/IDLE)
 
@@ -246,6 +252,7 @@ Other state-change events use the generic two-field form
 | `storage` | `full` | SD card crosses the storage-full threshold; recording is refused |
 | `rtc` | `timeout` | RTC session aborted — no `AT+DOWNLOAD` within the start timeout ([Section 4.8](ble-file-transfer.md#48-rtc-live-streaming)) |
 | `battery` | `low` | Raw SoC crossed 3% (or 3.45V): active recording stopped gracefully, new recordings refused until charge/recovery |
+| `battery` | `critical` | Sent right before the automatic power-off at the critical voltage |
 | `poweroff` | `failed` | Power-off rejected (ship mode refused); device recovered |
 
 This is the complete list of `ble_notify_event` sources.

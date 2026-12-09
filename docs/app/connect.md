@@ -29,9 +29,9 @@ space — and the Clip appears in the device selector at the top of the app.
 - **The four characters are the device's identity.** A Clip called `Clip EAE0`
   shows the same `EAE0` in its Wi-Fi network name, `ClipAP_EAE0`. If you own
   several devices, this is how you tell them apart.
-- **One phone at a time.** The Clip keeps a single Bluetooth bond. Pairing it
-  with a second phone replaces the first one. To hand a device over cleanly,
-  unbind it in the current phone's app first — see
+- **One phone at a time.** The Clip keeps a single Bluetooth bond, and the
+  production firmware does not let a second phone take a paired device over.
+  To hand a Clip over, unbind it in the current phone's app first — see
   [Device management](device.md).
 - **The app belongs to an account.** A Clip that is bound to another account
   has to be unbound there before you can add it.

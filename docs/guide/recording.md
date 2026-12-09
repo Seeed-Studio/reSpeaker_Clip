@@ -28,8 +28,9 @@ and `AT+RESUME` pause it — there is no pause gesture on the button.
 
 Both record mono, 16 kHz, encoded with Opus at 32 kbps. Switch the mode in the
 app (device page, **Recording Mode**) or with `AT+MODE=normal|enhanced`; the
-setting is stored on the device. `AT+START=enhanced` records a single
-session in the other mode.
+setting is stored on the device. `AT+START=enhanced` switches the mode for
+the recordings that follow, without changing the stored setting: it stays in
+effect until the device restarts or `AT+MODE` is set again.
 
 ## What a recording is
 

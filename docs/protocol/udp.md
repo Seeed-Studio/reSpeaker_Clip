@@ -177,7 +177,7 @@ Field: type  len (2)   json
  "sessions":3,"bat":96}
 ```
 
-Emitted when WiFi comes up (three copies, 0/300/600 ms) and once (`status`
+Emitted when WiFi comes up (three copies, about 50/350/650 ms) and once (`status`
 `"off"`) before it goes down. Existing clients ignore the type: it is neither
 an AT response (0x20) nor file data, so a client with a command in flight is
 never confused. On receipt the server pulls the device at `ip:port` with the
@@ -188,8 +188,9 @@ the nRF70 station MAC are not stable identifiers).
 ### HEARTBEAT (0x30) — Client→Server
 
 The device **never sends** HEARTBEAT frames — it only receives them (to reset the
-connection-inactivity timer). Sending them is a client-side choice; the reference
-Python client sends one every 5 seconds.
+connection-inactivity timer). Sending them is a client-side choice: the Python
+library in `applications/clip/tests` sends one every 5 seconds, the Python SDK
+sends one when it connects so that answers are routable.
 
 ```
 Byte:  [0]   [1] [2] [3] [4]
@@ -315,7 +316,7 @@ Both server (Zephyr) and client (Python) must use the **same algorithm**:
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| Heartbeat interval | client-side (reference client: 5 s) | Keepalive frequency — the client's choice; the device never sends heartbeats. (`CONFIG_CLIP_UDP_HEARTBEAT_INTERVAL_MS` exists in Kconfig but is unused by the firmware.) |
+| Heartbeat interval | client-side (5 s in the Python library) | Keepalive frequency — the client's choice; the device never sends heartbeats. (`CONFIG_CLIP_UDP_HEARTBEAT_INTERVAL_MS` exists in Kconfig but is unused by the firmware.) |
 | Connection timeout | 30000 ms | No activity = disconnected (`CONFIG_CLIP_UDP_CONNECTION_TIMEOUT_MS`) |
 | FILE_ACK timeout | 2000 ms | Max wait for FILE_ACK after FILE_END |
 | FILE_END retries | 3 | Max FILE_END retransmissions before abort |

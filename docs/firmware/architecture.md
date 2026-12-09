@@ -20,7 +20,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 ### 1.2 Architectural Drivers
 
 **Primary Drivers:**
-1. **Memory Constraints**: 192KB non-secure SRAM, 192KB flash for application
+1. **Memory Constraints**: 192KB non-secure SRAM, 936KB of flash for the application image
 2. **Real-Time Audio**: Must process audio with < 20ms per-frame budget
 3. **Power Efficiency**: CPU boost system (128MHz recording / 64MHz idle)
 4. **Dual Transport**: BLE for always-available control, WiFi UDP for fast file transfer
@@ -106,14 +106,14 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |  |              Event Dispatcher                      | |
 |  |  Table-driven state machine in main thread         | |
 |  |  States: UNINITIALIZED, IDLE, RECORDING,           | |
-|  |          TRANSMITTING, WIFI_SYNC, PAUSED, ERROR     | |
+|  |          TRANSMITTING, WIFI_SYNC, PAUSED, ERROR, OTA | |
 |  +-------|-------------------------------------------+ |
 |          |                                               |
 |  +-------v-------+  +----------------+  +-------------+  |
 |  | AT Server     |  | Transport      |  | Transfer    |  |
 |  | (dedicated    |  | Abstraction    |  | Manager     |  |
 |  |  thread)      |  | Layer          |  | (dedicated  |  |
-|  | 30 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
+|  | 33 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
 |  +---------------+  +----------------+  +-------------+  |
 |                                                         |
 |  +---------------------------------------------------+ |
@@ -159,17 +159,21 @@ The main thread runs a blocking event loop using `k_msgq` for events and `k_sem`
 
 **Initialization Order** (`clip_init()`):
 1. Config (Zephyr Settings on LittleFS)
-2. BLE (`bt_enable` must complete before other threads start)
-3. Transport layer + BLE transport + UDP transport
-4. Audio subsystem (creates audio thread)
-5. Storage (SD card FAT32)
-6. Transfer subsystem (creates transfer thread)
-7. WiFi module (does NOT start AP; only initializes SSID)
-8. WiFi UDP server (creates UDP thread)
-9. AT command registration + AT server thread
-10. Button handler (custom input driver)
-11. Display (CH1115 OLED)
-12. Event dispatcher
+2. Battery (PMIC and fuel gauge)
+3. Haptic motor
+4. Display (CH1115 OLED, boot animation)
+5. BLE (`bt_enable` must complete before other threads start)
+6. Transport layer, BLE transport, UDP transport
+7. Audio subsystem (creates audio thread)
+8. Storage (SD card FAT32)
+9. USB CDC (serial port and mass storage)
+10. Transfer subsystem (creates transfer thread)
+11. RTC stream (creates the stream thread)
+12. WiFi module (does NOT start AP; only initializes SSID)
+13. WiFi UDP server (creates UDP thread)
+14. AT command registration + AT server thread
+15. Button handler (custom input driver)
+16. Event dispatcher
 
 **Main Loop** (`clip_main_loop()`):
 ```c
@@ -200,6 +204,7 @@ enum clip_state {
     CLIP_STATE_WIFI_SYNC,
     CLIP_STATE_PAUSED,
     CLIP_STATE_ERROR,
+    CLIP_STATE_OTA,
 };
 ```
 
@@ -228,10 +233,17 @@ enum clip_event {
 UNINITIALIZED       --     --     --     --    --      --       --
 IDLE              REC     --     --     --    --    WIFI       --
 RECORDING           --   IDLE   PAUSED   --   SAME     --       --
-TRANSMITTING        --     --     --     --    --      --       --
-WIFI_SYNC           --     --     --     --    --      --     IDLE
-PAUSED              --   IDLE    --    REC   SAME     --       --
+TRANSMITTING        --     --     --     --    --    WIFI       --
+WIFI_SYNC           --     --     --     --    --     SAME     IDLE
+PAUSED              --   IDLE    --    REC   SAME   WIFI       --
+ERROR             IDLE     --     --     --    --    WIFI       --
+OTA                 --     --     --     --    --    WIFI       --
 ```
+
+The power-off events (`POWER_OFF_SHOW`, `POWER_OFF_EXEC`) keep the current state
+in every row, and `OTA_DONE` takes OTA back to IDLE. Only IDLE, RECORDING,
+PAUSED and WIFI_SYNC are entered today: nothing writes TRANSMITTING, ERROR or
+OTA — a download runs while the device state stays where it was.
 
 **CPU Boost System:**
 ```c
@@ -272,7 +284,7 @@ struct at_command {
 };
 ```
 
-**Registered Commands (30):**
+**Registered Commands (33):**
 
 | Command | Operations | Description |
 |---------|-----------|-------------|
@@ -286,7 +298,7 @@ struct at_command {
 | BRIGHTNESS | SET, QUERY, EXEC | Set/get OLED brightness (0-255) |
 | POWEROFF | EXEC | Enter PMIC ship mode |
 | FACTORY | SET, EXEC | Factory reset (requires confirmation; formats SD + reboot) |
-| PAIR | SET, QUERY | Query pairing status or `AT+PAIR=reset` to clear bonds + reboot |
+| PAIR | SET, QUERY | Query pairing status, or `AT+PAIR=reset`: clear the bonds, erase the card, reboot |
 | SN | SET, QUERY | Product serial number (write-once; rewrite requires the device MAC) |
 | REBOOT | EXEC | Reboot device (optionally clear bonds) |
 | DFU | EXEC | Reboot into MCUboot recovery mode |
@@ -306,6 +318,9 @@ struct at_command {
 | NAME | SET, QUERY | Set/get custom BLE device name |
 | USB | SET, QUERY, EXEC | Enable/disable USB CDC+MSC, query status (default: off) |
 | LOG | SET, QUERY, EXEC | SD log backend level: off \| info \| debug |
+| WSTA | SET, QUERY, EXEC | Router mode: `AT+WSTA=<ssid>,<psk>`, on / off / scan / diag, status |
+| UDP | SET, QUERY, EXEC | Sync server for phone-less LAN sync: `AT+UDP=<ip>,<port>`, `auto,<0\|1>` |
+| GC | EXEC | Remove empty session leftovers on demand |
 
 **Response Format**: JSON over the originating transport.
 ```json
@@ -336,6 +351,7 @@ struct transport_ops {
     int (*send_transfer_done)(const char *session_id, uint32_t file_count);
     bool (*is_connected)(void);
     void *(*get_conn)(void);
+    int (*repair_missing)(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us);
 };
 ```
 
@@ -351,7 +367,7 @@ transport_register(transport_udp_get());
 
 **Purpose**: PDM microphone capture, DSP processing, Opus encoding, and storage writing.
 
-**Audio Thread** (priority 0, stack 32768): The audio thread blocks on `audio_start_sem` when idle. When recording, it reads DMIC blocks, processes PCM, encodes Opus, writes to storage, and manages segment files.
+**Audio Thread** (priority 0, stack 32768): The audio thread waits on the `audio_start_q` message queue when idle. When recording, it reads DMIC blocks, processes PCM, encodes Opus, writes to storage, and manages segment files.
 
 **Pipeline:**
 ```
@@ -362,8 +378,8 @@ process_pcm_frame():
     both presets: delay-aligned L+R merge -> high-pass -> integer AGC
     normal:   SpeexDSP bypassed
     enhanced: SpeexDSP noise suppression + dereverb
-              (only when config/noise_suppress > 0; SpeexDSP AGC
-               is unavailable in the FIXED_POINT build)
+              (only when config/noise_suppress > 0; the SpeexDSP AGC
+               is skipped: about 15 ms per frame)
     |
     v
 Opus Encoder (mono, 20ms frames, 320 samples, 32kbps)
@@ -409,7 +425,7 @@ the next recording start (`audio_start_recording_internal` reads
 
 **Audio Visualization**: Energy level (0-10) calculated from RMS of each frame, sent as BLE notifications every ~200ms. 13-sample history packed into 7 bytes (4 bits per sample).
 
-**DMIC Recovery**: After 5 consecutive timeouts, the DMIC is retriggered automatically.
+**DMIC Recovery**: After 2 consecutive timeouts, the DMIC is retriggered automatically.
 
 **Memory**: Audio buffers allocated from `K_MEM_SLAB_DEFINE_STATIC(audio_mem_slab, AUDIO_BLOCK_SIZE, 32, 4)` (32 blocks of 1280 bytes = 40 KB).
 
@@ -570,7 +586,7 @@ timeout; the device never sends a heartbeat itself.
 
 **Storage Backend**: LittleFS mounted at `/lfs`, settings stored at `/lfs/settings/run`.
 
-**Settings Keys (8 config keys + time + SN):**
+**Settings Keys (13 config keys + time + SN):**
 
 | Key | Settings Path | Type | Default | Description |
 |-----|--------------|------|---------|-------------|
@@ -582,6 +598,11 @@ timeout; the device never sends a heartbeat itself.
 | CONFIG_KEY_DEVICE_NAME | config/device_name | char[257] | "" | User-defined name |
 | CONFIG_KEY_WIFI_CHANNEL | config/wifi_channel | uint8_t | 36 | WiFi AP channel |
 | CONFIG_KEY_WIFI_REG_DOMAIN | config/wifi_reg_domain | char[3] | "US" | WiFi regulatory domain |
+| — | config/wifi_sta_ssid | char[33] | "" | Router network (`AT+WSTA`) |
+| — | config/wifi_sta_psk | char[65] | "" | Router passphrase |
+| — | config/udp_host | char[16] | "" | Sync server address (`AT+UDP`) |
+| — | config/udp_port | uint16_t | 8089 | Sync server port |
+| — | config/wifi_auto | uint8_t | 0 | Unattended sync window (`AT+UDP=auto`) |
 | — | time/unix_timestamp | int64_t | — | Last synced time |
 | — | sn/value | string | "" | Factory serial number |
 
@@ -612,8 +633,9 @@ boot/connect-drop, then drops to **slow advertising** — the code uses
 `BT_GAP_ADV_FAST_INT_MIN_2`/`MAX_2` (100–150 ms), including for un-bonded
 devices, to minimise idle current. (A 1–2 s interval was tried and rejected
 because phones connected unreliably; the older "~1 s" note was stale.) Once
-connected, the link requests a tight interval (15–30) with a supervision timeout of
-800; parameter-update requests from the central are accepted (clamped) rather than
+connected, the link requests a tight interval (15–30, i.e. 18.75–37.5 ms) with a
+supervision timeout of 1600 (1.6 s); parameter-update requests from the central
+are accepted (clamped) rather than
 rejected, so iOS/Android centrals settle quickly and the link stays stable.
 
 ### 3.11a BLE Event Notifications
@@ -679,9 +701,9 @@ the gauge to 0% while the cell still held charge.
 | Single click | RECORDING / PAUSED | `CLIP_EVENT_MARK` (bookmark) |
 | Single click | IDLE / ERROR / WIFI_SYNC | `CLIP_EVENT_STATUS_SHOW` |
 | Long press | RECORDING | `CLIP_EVENT_STOP` |
-| Long press + release | IDLE | RTC-marked `CLIP_EVENT_START` (requires BLE File Data notify) |
-| Long press level 1/2/3 | Any | `CLIP_EVENT_POWER_OFF_SHOW` |
-| Release (after power-off show) | Any | `CLIP_EVENT_POWER_OFF_EXEC` |
+| Long press + release | IDLE | `CLIP_EVENT_START` — an SD recording; the button never starts an RTC stream |
+| Long press level 1 (about 3 s), not on USB power | Any | `CLIP_EVENT_POWER_OFF_SHOW` |
+| Release (after power-off show) | Any | `clip_request_shutdown()` — a dedicated shutdown thread that bypasses the event queue |
 
 **Power-Off Sequence**: Two-step shutdown. Hold button shows power-off confirmation screen. Release triggers PMIC ship mode via `regulator_parent_ship_mode()`.
 
@@ -710,7 +732,11 @@ enum ui_state {
     UI_STATE_POWER_OFF,        // Power-off confirmation
     UI_STATE_USB_CONNECTED,    // USB plugged in
     UI_STATE_OTA,              // OTA in progress
+    UI_STATE_OTA_PROGRESS,     // OTA with progress bar
+    UI_STATE_ERROR,            // Error message
     UI_STATE_LOW_BATTERY,      // Low battery (<=15%, discharging) fullscreen
+    UI_STATE_WIFI_BLOCKED,     // WiFi active, cannot record
+    UI_STATE_USB_BLOCKED,      // USB MSC active, cannot record
 };
 ```
 
@@ -747,7 +773,7 @@ enum ui_state {
 | HAPTIC_LONG | Long pulse | 500ms |
 | HAPTIC_ALERT | Alert sequence | 150ms x2 + 400ms |
 
-**Usage**: Recording start/stop/bookmark use HAPTIC_SHORT. Power-off uses HAPTIC_DOUBLE.
+**Usage**: Recording start and stop use HAPTIC_DOUBLE, a bookmark HAPTIC_SHORT, a critical battery HAPTIC_ALERT; the power-off confirmation buzz plays on the haptic thread while the device shuts down.
 
 ## 4. Data Flow Architecture
 
@@ -871,14 +897,20 @@ Main thread: clip_event_process()
 | Transfer | 5 | 4096 (CONFIG_CLIP_TRANSFER_STACK_SIZE, prj.conf; Kconfig default 16384) | File transfer (read + send chunks) |
 | UDP Server | 5 | 2048 (CONFIG_CLIP_UDP_THREAD_STACK_SIZE, prj.conf; Kconfig default 4096) | WiFi UDP packet handling |
 | Input driver | 5 | 512 (CONFIG_INPUT_GPIO_BUTTON_THREAD_STACK_SIZE) | Button debounce and event detection |
-| Display UI | - | - | Zephyr display subsystem thread |
+| Display UI | 6 | 2048 (`K_THREAD_DEFINE` in display.c) | Status bar and animations |
+| RTC stream | 4 | 2048 (CONFIG_CLIP_RTC_STACK_SIZE) | Live Opus frames to BLE |
+| Shutdown | 1 | 4096 (static, clip_event.c) | Power-off sequence outside the event queue |
+| Shutdown failsafe | 1 | 2048 (static, clip_event.c) | Cuts power if the shutdown hangs |
+| Haptic | 4 | 1024 (haptic.c, only with the motor enabled) | Vibration patterns |
 | BLE stack | - | 4096 (CONFIG_BT_RX_STACK_SIZE) | Zephyr BLE internal |
 | WPA supplicant | - | 10240 (CONFIG_WIFI_NM_WPA_SUPPLICANT_THREAD_STACK_SIZE) | WiFi auth |
 
 **Priority Rationale:**
-- **AT Server (7)**: Highest app priority for responsive command processing
-- **Transfer (5)** / **UDP (5)** / **Input (5)**: Mid-priority for I/O operations
-- **Audio (0)** / **Main (0)**: Audio needs large stack; main runs the dispatcher transitions
+- **Audio (0)**: the only hard deadline in the system — one Opus frame every 20 ms
+- **Main (0)**: the dispatcher shares the top priority with audio; it only runs transitions
+- **Transfer (5)** / **UDP (5)** / **Input (5)** / **Wi-Fi worker (5)**: I/O work
+- **AT Server (7)**: the lowest application priority (a lower number is higher in Zephyr), so a slow command never delays audio
+- **Shutdown (1)**: above everything but audio and main, so a power-off cannot be starved
 
 ### 5.2 Inter-Thread Communication
 
@@ -888,7 +920,7 @@ Main thread: clip_event_process()
 
 **Semaphores (k_sem):**
 - `event_notify_sem`: Main loop wake-up (1 slot, binary)
-- `audio_start_sem`: Audio thread start/pause/resume signal
+- `audio_start_q`: start/stop requests to the audio thread, four slots, each stamped with a generation counter so a stale request cannot start a "zombie" recording
 - `stop_done_sem`: Audio thread stop-completion signal
 - `transfer_trigger_sem`: Transfer thread start signal
 - `file_closed_sem`: Storage -> transfer coordination
@@ -963,7 +995,7 @@ Main thread: clip_event_process()
 | Any | (same) | MARK | audio_add_bookmark, display mark |
 | Any | (same) | STATUS_SHOW | display status |
 | Any | (same) | POWER_OFF_SHOW | display power-off screen |
-| Any | (same) | POWER_OFF_EXEC | haptic, PMIC ship mode |
+| Any | (same) | power-off release | `clip_request_shutdown()`: stop recording, cancel a transfer, save the gauge state, PMIC ship mode |
 
 ### 6.2 Transfer State Machine
 
@@ -989,7 +1021,7 @@ Managed independently by the transfer subsystem. Does not affect device state di
 
 | Category | Example | Severity | Recovery |
 |----------|---------|----------|----------|
-| DMIC Timeout | 5 consecutive timeouts | Low | Auto-retrigger DMIC |
+| DMIC Timeout | 2 consecutive timeouts | Low | Auto-retrigger DMIC |
 | DMIC Read Error | I2S error | Medium | Stop recording |
 | Opus Encode Error | opus_encode() < 0 | High | Drop frame, continue |
 | SD Card Write Error | fs_write() failure | High | Close file, continue without storage |
@@ -1000,7 +1032,7 @@ Managed independently by the transfer subsystem. Does not affect device state di
 
 ### 7.2 Graceful Degradation
 
-**Init failures**: Most subsystems (storage, WiFi, display, button, transfer) log a warning and continue if initialization fails. Only BLE and audio init are treated as hard failures.
+**Init failures**: Most subsystems (storage, WiFi, display, button, transfer) log a warning and continue if initialization fails. BLE, the transport layer, the BLE transport, audio, AT command registration, the AT server and the event dispatcher abort the boot when they fail.
 
 **Recording with issues**: DMIC timeouts trigger auto-recovery. SD write errors close the current file but recording continues. Opus encode errors drop individual frames.
 
@@ -1043,7 +1075,7 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | CLIP_UDP_THREAD_PRIORITY | 5 | UDP server thread priority |
 | CLIP_UDP_RECV_BUF_SIZE | 2048 | UDP receive buffer size |
 | CLIP_UDP_MAX_DATA_SIZE | 1024 | UDP maximum data per packet |
-| CLIP_UDP_HEARTBEAT_INTERVAL_MS | 5000 | UDP heartbeat interval (client side) |
+| CLIP_UDP_HEARTBEAT_INTERVAL_MS | 5000 | Declared but unused: heartbeats are sent by the client |
 | CLIP_UDP_CONNECTION_TIMEOUT_MS | 30000 | UDP connection timeout |
 | CLIP_STORAGE_CHUNK_SIZE | 4096 | Storage write buffer size |
 | CLIP_WIFI_TIMEOUT_MS | 180000 | WiFi AP auto-off timeout (ms), 0 to disable |
@@ -1088,7 +1120,7 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | AT server thread stack | 8 KB | Static (prj.conf; Kconfig default 4 KB) |
 | UDP server thread stack | 2 KB | Static (prj.conf; Kconfig default 4 KB) |
 | Main thread stack | 6 KB | Static (CONFIG_MAIN_STACK_SIZE) |
-| Heap | 72.5 KB | Static (CONFIG_HEAP_MEM_POOL_SIZE=74240 in prj.conf) |
+| Heap | 69.25 KB | Static (CONFIG_HEAP_MEM_POOL_SIZE=70912 in prj.conf) |
 | Transfer chunk buffer | 4 KB | Static |
 | Opus encoder state | ~20 KB | Heap (opus_encoder_create) |
 | SpeexDSP preprocessor | ~10 KB | Heap (speex_preprocess_state_init) |
@@ -1129,7 +1161,7 @@ RAM (`ram_flash`), not internal flash. Layout (see
 | Pin | Function | Direction |
 |-----|----------|-----------|
 | GPIO1.15 | User button | Input, pull-up, active-low |
-| GPIO1.14 | Microphone power enable | Output |
+| GPIO1.14 | PDM level-shifter enable (PDM_EN) | Output |
 | GPIO1.8 | OLED display power enable | Output |
 | GPIO1.9 | OLED display reset | Output |
 | GPIO0.29 | WiFi RF switch power | Output |
@@ -1153,13 +1185,14 @@ RAM (`ram_flash`), not internal flash. Layout (see
 
 | Regulator | Output | Purpose | Control |
 |-----------|--------|---------|---------|
-| BUCK1 | MOTOR_3V3 | Vibration motor power | PMIC GPIO2 |
+| BUCK1 | MOTOR_3V3 | Vibration motor power | PMIC GPIO1 |
 | BUCK2 | VDD_3V3 | Main system power | Always-on |
-| LDO1 | VDDMIC_1V8 | Microphone power | Always-on |
+| LDO1 | VDDMIC_1V8 | Microphone power | Runtime-gated (on while recording) |
 | LDO2 | VDD_SD | SD card power | Runtime-gated (idle power-off) |
 
-GPIO-controlled power rails: `mic_vdd` (GPIO1.14), `oled_vdd` (GPIO1.8),
-`rfsw_vdd` (GPIO0.29), `flash_vdd` (GPIO0.27).
+GPIO-controlled power rails: `oled_vdd` (GPIO1.8), `rfsw_vdd` (GPIO0.29),
+`flash_vdd` (GPIO0.27). The microphones are powered by the PMIC's LDO1; GPIO1.14
+only enables their level shifter.
 
 ### 10.5 Power Management
 
@@ -1167,7 +1200,9 @@ The nRF5340 main and radio regulators are configured for **DCDC** mode
 (`vregmain`/`vregradio`), which saves ~500–600µA over LDO. Combined with SD card
 idle power-gating (LDO2 + SPI4 off after 45s inactivity, §3.6), removal of the SPI
 `bias-pull-up`, and the production snippet disabling the UART console (which
-otherwise leaks ~570µA), the production image reaches **~170µA** steady-state idle
-(3V3 rail) while remaining BLE-connectable. The debug image idles higher because
-the console stays on. `CONFIG_PM_DEVICE_RUNTIME=y` lets UART/I²C/SPI suspend
-between accesses; `CONFIG_NRF70_QSPI_LOW_POWER=y` parks QSPI when WiFi is off.
+otherwise leaks ~570µA), the production image reaches **~350µA** at 3.7 V while
+BLE-connectable — 170µA of it is the steady baseline, the rest BLE and display
+wake-ups. The debug image idles higher because the console stays on.
+`CONFIG_PM_DEVICE_RUNTIME=y` lets UART/I²C/SPI suspend between accesses.
+`CONFIG_NRF70_QSPI_LOW_POWER` is deliberately `n`: the low-power mode raced the
+per-transaction re-initialisation of the bus.

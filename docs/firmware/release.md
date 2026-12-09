@@ -23,7 +23,7 @@ Two images per release, both sysbuilds (MCUboot + app core + ipc-radio):
 | Variant | Build dir | Console | Purpose |
 |---------|-----------|---------|---------|
 | Debug | `build-clip` | UART console + SD log (`/SD:/LOG`, INF) | Development, field debugging |
-| Production | `build-clip-prod` | Console off (low idle power, ~170µA) | Battery/production builds |
+| Production | `build-clip-prod` | Console off (about 350 µA idle at 3.7 V, 170 µA of it the steady baseline) | Battery/production builds |
 
 ```sh
 # Debug
@@ -66,7 +66,9 @@ git push origin vX.Y.Z
 CI (`.github/workflows/release.yml`) then automatically:
 - builds both variants (debug + production),
 - exports the 8 artifacts above,
-- creates the GitHub Release with the release notes file as the body.
+- creates the GitHub Release, titled with the tag, with the release notes file
+  as the body — and flagged as a **pre-release** (the workflow always passes
+  `--prerelease`; clear the flag by hand for a final release).
 
 ### Fixing a botched release
 
@@ -128,5 +130,6 @@ like `cryptography`; the *base* zephyr file is used instead of the full
 `requirements.txt` because the full one pulls `requirements-extras.txt` →
 `spsdk`, whose git `#egg=` deps make pip backtrack through every
 `setuptools_scm` version and hang), applies the MCUboot patches
-(idempotent `git apply --check` loop), and `west build`s the sysbuild.
-Compilation check only; verified locally in a clean `ubuntu:22.04` container.
+(idempotent `git apply --check` loop), `west build`s the sysbuild, exports the
+same 8 artifacts as the release and uploads them. A compilation check — no
+flashing, no host tests; verified locally in a clean `ubuntu:22.04` container.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="100%" role="img" aria-labelledby="threads-t threads-d">
 <title id="threads-t">Threads and how they talk</title>
-<desc id="threads-d">The threads of the Clip firmware around the main event loop: the button driver and the AT server post events into an eight-slot queue; the audio thread (priority 0) encodes and writes to the SD card; transfer, UDP, RTC stream, Wi-Fi, display and shutdown work beside it, coordinated by semaphores and volatile flags.</desc>
+<desc id="threads-d">The threads of the Clip firmware around the main event loop: the button driver and the AT server post events into an eight-slot queue; the audio thread (priority 0) encodes and writes to the SD card; transfer, UDP, RTC stream, Wi-Fi worker, display and shutdown work beside it, coordinated by semaphores and volatile flags. Stack sizes are the effective ones from prj.conf.</desc>
 <style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
 <defs><marker id="threads-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="threads-mk-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mk"/></marker><marker id="threads-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="threads-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker><marker id="threads-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker></defs>
 <rect x="0" y="0" width="960" height="530" class="card" rx="14"/>
@@ -16,7 +16,7 @@
 <text x="828.0" y="97.0" font-size="12.5" text-anchor="middle" class="t2">status bar, animations</text>
 <rect x="22.0" y="180.0" width="220.0" height="84.0" rx="10" class="box"/>
 <text x="132.0" y="208.5" font-size="15" text-anchor="middle" font-weight="600" class="t">at_server</text>
-<text x="132.0" y="229.5" font-size="12.5" text-anchor="middle" class="t2">prio 7 · 4 KB stack</text>
+<text x="132.0" y="229.5" font-size="12.5" text-anchor="middle" class="t2">prio 7 · 8 KB stack</text>
 <text x="132.0" y="245.0" font-size="12.5" text-anchor="middle" class="t2">AT lines from BLE, UDP, USB</text>
 <rect x="310.0" y="180.0" width="340.0" height="90.0" rx="10" class="hi"/>
 <text x="480.0" y="212.1" font-size="17" text-anchor="middle" font-weight="600" class="t">audio_rec</text>
@@ -28,11 +28,11 @@
 <text x="828.0" y="245.0" font-size="12.5" text-anchor="middle" class="t2">brings the AP or station up</text>
 <rect x="22.0" y="340.0" width="220.0" height="84.0" rx="10" class="box"/>
 <text x="132.0" y="368.5" font-size="15" text-anchor="middle" font-weight="600" class="t">wifi_udp</text>
-<text x="132.0" y="389.5" font-size="12.5" text-anchor="middle" class="t2">prio 5 · 4 KB stack</text>
+<text x="132.0" y="389.5" font-size="12.5" text-anchor="middle" class="t2">prio 5 · 2 KB stack</text>
 <text x="132.0" y="405.0" font-size="12.5" text-anchor="middle" class="t2">AT and frames on port 8089</text>
 <rect x="310.0" y="340.0" width="340.0" height="90.0" rx="10" class="hi"/>
 <text x="480.0" y="372.1" font-size="17" text-anchor="middle" font-weight="600" class="t">transfer</text>
-<text x="480.0" y="393.5" font-size="12.5" text-anchor="middle" class="t2">prio 5 · 16 KB stack</text>
+<text x="480.0" y="393.5" font-size="12.5" text-anchor="middle" class="t2">prio 5 · 4 KB stack</text>
 <text x="480.0" y="409.0" font-size="12.5" text-anchor="middle" class="t2">reads the SD card, sends, repairs</text>
 <rect x="718.0" y="340.0" width="220.0" height="84.0" rx="10" class="box"/>
 <text x="828.0" y="368.5" font-size="15" text-anchor="middle" font-weight="600" class="t">rtc_stream</text>

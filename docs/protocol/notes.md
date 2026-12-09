@@ -38,8 +38,9 @@ These message strings appear across commands (exact text from the handlers):
 | `Brightness must be 0-255` | `AT+BRIGHTNESS` out of range |
 | `Log mode must be off, info or debug` | Bad `AT+LOG` value |
 | `Debug log not available in this build` | `AT+LOG=debug` on production (DBG not compiled; use `info` or the debug image) |
-| `Cannot format while recording` | `AT+FORMAT` while recording |
-| `Recording in progress, stop first` | `AT+USB`/`AT+WIFI` blocked by active recording |
+| `Recording or transfer active, stop first` | `AT+FORMAT` or `AT+FACTORY=confirm` while a recording or a transfer runs |
+| `recording active, stop first` / `transfer active, cancel first` | `AT+USB=on` while the device is busy |
+| `WiFi active, cannot record` | `AT+START` while Wi-Fi is up |
 | `Cannot start WiFi in current state` | `AT+WIFI=on` while recording/transferring |
 
 ### 8.3 Recovery
@@ -53,36 +54,32 @@ These message strings appear across commands (exact text from the handlers):
 
 ## 9. Timing and Constraints
 
-### 9.1 Command Timeouts
+### 9.1 Timeouts the device defines
 
 | Operation | Timeout |
 |-----------|---------|
-| Command processing | 5 seconds |
-| File open | 2 seconds |
-| Recording start | 3 seconds |
-| Factory reset | 10 seconds |
-| Reboot | 5 seconds |
+| Reboot after a command | 500 ms (`AT+REBOOT`, `AT+FACTORY`) |
+| Wi-Fi bring-up | up to 40 s; router mode waits 45 s for the association and 25 s for the address |
+| RTC start without a download | 5 s — the session is aborted |
+| Transfer, idle wait between files | 1–3 s |
+| UDP: wait for `FILE_ACK` | 2 s, up to 3 retries of `FILE_END` |
+| UDP: connection loss | 30 s without any frame |
 
-### 9.2 Transfer Timeouts
+These are the limits a client should time around; everything else is bounded
+by the link. A recording stop waits up to 5 s for the audio thread to flush.
 
-| Operation | Timeout |
-|-----------|---------|
-| Transfer start | 10 seconds |
-| Between chunks | 30 seconds |
-| Total transfer | 1 hour |
+### 9.3 Command queue
 
-### 9.3 Rate Limiting
-
-To prevent BLE congestion:
-- **Max commands per second**: 10
-- **Min interval between notifications**: 20ms
+The AT server keeps a queue of **10 commands** (`CONFIG_CLIP_AT_SERVER_QUEUE_SIZE`)
+and processes them one at a time. There is no rate limiter and no request id —
+which is why a client sends one command at a time.
 
 ### 9.4 Buffer Sizes
 
 | Buffer | Size |
 |--------|------|
-| Command buffer | 512 bytes |
-| Response buffer | 512 bytes |
+| Command buffer | 256 bytes (`CONFIG_CLIP_AT_MAX_CMD_LEN`) |
+| Response buffer | 1024 bytes (`CONFIG_CLIP_AT_MAX_RESPONSE_LEN`) |
 | File chunk buffer | 4096 bytes (compile-time via Kconfig) |
 | Audio buffer | 32KB |
 | SD card buffer | 4KB |
@@ -91,8 +88,8 @@ To prevent BLE congestion:
 
 ### 10.1 Authentication
 
-**LE Secure Connections (mandatory)**
-- Uses Elliptic Curve Diffie-Hellman (ECDH)
+**Encryption (mandatory)**
+- Link-layer encryption, level 2 — the device drops a link that is not encrypted
 - Association method is **Just Works** (device has no input/output for
   passkey display or numeric comparison; the device auto-confirms pairing)
 - Consequently pairing is unauthenticated — MITM protection is *not* provided
@@ -109,7 +106,8 @@ To prevent BLE congestion:
 
 **Single Bond Policy**
 - Device stores bond for one central device
-- New pairing clears previous bond
+- A second phone cannot take over a bonded Clip on the production image
+  (`CONFIG_BT_KEYS_OVERWRITE_OLDEST=n`); the debug image overwrites the bond
 - AT+PAIR=reset clears bond manually (also formats the SD card for privacy, then reboots)
 
 ## 11. Command Sequences
@@ -167,4 +165,5 @@ To prevent BLE congestion:
 - Optional fields can be added to responses
 - Bitrate and complexity are mode-specific (configured at build time via Kconfig), not individually configurable at runtime
 - Transfer chunk size is compile-time (`CONFIG_CLIP_TRANSFER_CHUNK_SIZE`)
-- AGC is not supported (SpeexDSP FIXED_POINT build limitation)
+- The SpeexDSP AGC is not used (about 15 ms per frame); the integer AGC of the
+  merge path is always on and not configurable

@@ -188,7 +188,8 @@ App                              Device
 File transfer runs in the background. AT commands can be sent during transfer:
 
 **Supported during transfer:**
-- `AT+GSTAT` — Query status (returns "TRANSMITTING" state with `state`, `session`, `total`, `bytes` fields)
+- `AT+GSTAT` — Query status. The device state does not change for a download
+  (it stays `IDLE`, or `RECORDING`); the progress is the DATA stream itself
 - `AT+CANCEL` — Cancel transfer (thread-safe: handled in transfer thread)
 
 > `AT+PAUSE`/`AT+RESUME` apply to **recording only**, not to transfers — there
@@ -202,7 +203,7 @@ Device: {"ok":true}
 Device: <FILE_START frame>
 Device: <DATA frames...>
 App: AT+GSTAT  (Non-blocking!)
-Device: {"ok":true, "data":{"state":"TRANSMITTING",...}}
+Device: {"ok":true, "data":{"state":"IDLE",...}}
 Device: <DATA frames continue...>
 Device: <FILE_END frame>
 Device: <TRANSFER_DONE frame>

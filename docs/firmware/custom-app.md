@@ -332,8 +332,9 @@ SB_CONFIG_SECURE_BOOT_NETCORE=n        # also skip b0n (network-core secure boot
                                        #           (set this if the app doesn't use BLE)
 ```
 
-This is exactly what the `tests/` targets do (`tests/clip`, `tests/dtm`,
-`tests/wifi_radio`, `tests/re`). The result is a direct-flash image — flash it
+This is exactly what most `tests/` targets do (`tests/clip`, `tests/dtm`,
+`tests/wifi_radio`, `tests/wifi_shell`, `tests/battery_cycle`; `tests/re` keeps
+MCUboot). The result is a direct-flash image — flash it
 with `west flash` and `nrfutil device reset`. There is no signature check and no
 recovery mode, so keep a J-Link available.
 
@@ -384,7 +385,6 @@ and `tests/clip/src/oled.c` (a minimal bring-up driver). Copy one of those into
 your app; the board DTS already provides the I2C node.
 
 ## 8. Troubleshooting
-
 
 
 ### "Signature verification failed" on boot

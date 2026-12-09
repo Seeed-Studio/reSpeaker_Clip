@@ -191,7 +191,8 @@ Two Kconfig symbols control it (board defaults in
 
 | Kconfig | Default | What it does |
 |---------|---------|--------------|
-| `CONFIG_CLIP_USB_DFU` | `y` (app images; `!MCUBOOT` excludes the bootloader) | The shared `clip_usb_dfu_check()` hook — on 1200 baud it calls `bootmode_set(BOOT_MODE_TYPE_BOOTLOADER)` and schedules a deferred reboot. Any app's USB message callback can call it. |
+| `CONFIG_CLIP_USB_DFU` | `y` when `BOOTLOADER_MCUBOOT` is set: every app image has it, while the
+bootloader and the test images without MCUboot do not | The shared `clip_usb_dfu_check()` hook — on 1200 baud it calls `bootmode_set(BOOT_MODE_TYPE_BOOTLOADER)` and schedules a deferred reboot. Any app's USB message callback can call it. |
 | `CONFIG_CLIP_USB_DFU_DEFAULT_CDC` | `y` | A minimal CDC-ACM interface, auto-initialized and enabled via `SYS_INIT` (Arduino-style), so apps without their own USB stack (e.g. samples) get the trigger with zero code. Apps with their own CDC (the clip app) set this to `n` and call `clip_usb_dfu_check()` from their own USB message callback. |
 
 The hook pulls in `REBOOT`, `UART_LINE_CTRL` (required to read the host-requested

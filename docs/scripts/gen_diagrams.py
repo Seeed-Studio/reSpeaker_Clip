@@ -757,8 +757,9 @@ def firmware_layers(c):
 @diagram("threads", 960, 530, "Threads and how they talk",
          "The threads of the Clip firmware around the main event loop: the button driver and "
          "the AT server post events into an eight-slot queue; the audio thread (priority 0) "
-         "encodes and writes to the SD card; transfer, UDP, RTC stream, Wi-Fi, display and "
-         "shutdown work beside it, coordinated by semaphores and volatile flags.")
+         "encodes and writes to the SD card; transfer, UDP, RTC stream, Wi-Fi worker, display "
+         "and shutdown work beside it, coordinated by semaphores and volatile flags. Stack "
+         "sizes are the effective ones from prj.conf.")
 def threads(c):
     labels = []
 
@@ -771,13 +772,13 @@ def threads(c):
           cls="hi", size=17)
     c.box(718, 34, 220, 80, ["display"], ["prio 6 · 2 KB stack", "status bar, animations"], size=15)
     # row B
-    c.box(22, 180, 220, 84, ["at_server"], ["prio 7 · 4 KB stack", "AT lines from BLE, UDP, USB"], size=15)
+    c.box(22, 180, 220, 84, ["at_server"], ["prio 7 · 8 KB stack", "AT lines from BLE, UDP, USB"], size=15)
     c.box(310, 180, 340, 90, ["audio_rec"], ["prio 0 · 32 KB stack", "PDM → DSP → Opus, every 20 ms"],
           cls="hi", size=17)
     c.box(718, 180, 220, 84, ["wifi_worker"], ["prio 5 · 4 KB stack", "brings the AP or station up"], size=15)
     # row C
-    c.box(22, 340, 220, 84, ["wifi_udp"], ["prio 5 · 4 KB stack", "AT and frames on port 8089"], size=15)
-    c.box(310, 340, 340, 90, ["transfer"], ["prio 5 · 16 KB stack", "reads the SD card, sends, repairs"],
+    c.box(22, 340, 220, 84, ["wifi_udp"], ["prio 5 · 2 KB stack", "AT and frames on port 8089"], size=15)
+    c.box(310, 340, 340, 90, ["transfer"], ["prio 5 · 4 KB stack", "reads the SD card, sends, repairs"],
           cls="hi", size=17)
     c.box(718, 340, 220, 84, ["rtc_stream"], ["prio 4 · 2 KB stack", "live frames over BLE"], size=15)
     # row D

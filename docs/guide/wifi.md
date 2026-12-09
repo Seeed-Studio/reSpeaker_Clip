@@ -45,7 +45,7 @@ see [UDP File Transfer](../protocol/udp.md).
 - **Channel.** 5 GHz, channel 36 by default. `AT+WIFICFG=<channel>:<country>`
   changes the channel and the regulatory domain for the next start — channels
   1–13 for 2.4 GHz, 36–165 for 5 GHz, for example `AT+WIFICFG=36:DE`.
-- **One client.** Only one device can be connected at a time.
+- **One client.** The access point hands out a single address, so one device can be connected at a time.
 
 ## Router mode
 
@@ -90,8 +90,9 @@ listens for the announcements and downloads every recording of every device
 that shows up.
 
 1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>`.
-2. Whenever its Wi-Fi comes up, the Clip sends one announcement to that
-   address — its ID, its firmware, its address and the number of recordings.
+2. Whenever its Wi-Fi comes up, the Clip sends its announcement to that
+   address — three copies within about 0.7 s, each with its ID, its firmware,
+   its address and the number of recordings.
 3. The server then downloads the recordings.
 
 With `AT+UDP=auto,1` the Clip does this unattended: after a recording stops,
