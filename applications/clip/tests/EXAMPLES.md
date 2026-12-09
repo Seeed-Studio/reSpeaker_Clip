@@ -191,7 +191,7 @@ await cmds.set_config_dict({
 
 ## WiFi Transport
 
-WiFi uses UDP on port 8089. Connect to the device's WiFi AP (SSID: `ClipAP_XXXX`, password: `12345678`).
+WiFi uses UDP on port 8089. Connect to the device's WiFi AP (SSID: `ClipAP_XXXX`; the password is generated per device at first boot — read it with `AT+WIFI?`).
 
 ### WiFiDevice (async, compatible with ClipDevice)
 

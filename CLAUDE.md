@@ -101,7 +101,7 @@ python applications/clip/tests/tools/record.py
 python applications/clip/tests/tools/udp_terminal.py
 ```
 
-WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID), Password `12345678`, IP `192.168.4.1`, UDP Port `8089`
+WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID), Password **per-device, randomly generated at first boot** (read it with `AT+WIFI?`; there is no universal default — the old `12345678` constant is unused), IP `192.168.4.1`, UDP Port `8089`
 
 ### BLE Testing
 

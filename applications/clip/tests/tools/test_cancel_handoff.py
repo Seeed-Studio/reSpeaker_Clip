@@ -296,11 +296,16 @@ async def main():
     print("  Waiting for WiFi AP to start (8s)...")
     await asyncio.sleep(8)
 
-    # WiFi AP info from AT+WIFI=on response
-    ssid = wifi_info["ssid"] if wifi_info else "ClipAP_xxxx"
-    password = wifi_info["password"] if wifi_info else "12345678"
-    host = wifi_info["ip"] if wifi_info else DEFAULT_WIFI_HOST
-    port = wifi_info["port"] if wifi_info else DEFAULT_WIFI_PORT
+    # WiFi AP info from the AT+WIFI=on response. The AP password is
+    # generated per device at first boot - there is no default to fall
+    # back to.
+    if not wifi_info:
+        print("  AT+WIFI=on returned no credentials; cannot join the AP")
+        return 1
+    ssid = wifi_info["ssid"]
+    password = wifi_info["password"]
+    host = wifi_info["ip"]
+    port = wifi_info["port"]
 
     print(f"\n  >>> Connect your computer to WiFi: {ssid}")
     print(f"  >>> Password: {password}")

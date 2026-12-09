@@ -192,8 +192,8 @@ and known pitfalls.
 python applications/clip/tests/tools/ble_terminal.py
 python applications/clip/tests/tools/ble_terminal.py AA:BB:CC:DD:EE:FF
 
-# WiFi UDP file sync (connect to ClipAP_XXXX first; password 12345678 by default,
-# becomes a random one after the first BLE pairing)
+# WiFi UDP file sync (connect to ClipAP_XXXX first; the AP password is
+# generated per device at first boot - read it with AT+WIFI?)
 python applications/clip/tests/tools/udp_sync.py --session <session_id>
 
 # Hardware test firmware
@@ -203,7 +203,7 @@ west build --build-dir build-test --board clip/nrf5340/cpuapp --pristine tests/c
 cd applications/clip/tests && pytest   # docs: tests/docs/testing.md
 ```
 
-WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID) · Password `12345678` (default; random after first pairing) · IP `192.168.4.1` · UDP Port `8089`
+WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID) · Password **per device, randomly generated at first boot** (`AT+WIFI?`; there is no universal default) · IP `192.168.4.1` · UDP Port `8089`
 
 Note: that AP identity is for the **main app**. The **hardware test firmware**
 (`tests/clip`) instead uses a per-device BLE name + AP SSID `Clip_<6hex>`

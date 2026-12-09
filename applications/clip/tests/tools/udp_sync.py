@@ -6,9 +6,10 @@ Downloads recording sessions via UDP with per-file CRC32 verification.
 
 WiFi AP Configuration:
   SSID:     ClipAP_XXXX  (XXXX = last 4 hex digits of chip ID)
-  Password: 12345678
+  Password: per device, generated at first boot (AT+WIFI?)
   IP:       192.168.4.1
   UDP Port: 8089
+In STA mode (AT+WSTA) pass the router-leased address with --host.
 
 Usage:
   python udp_sync.py                          # list sessions

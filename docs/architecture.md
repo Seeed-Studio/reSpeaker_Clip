@@ -504,8 +504,9 @@ enum transfer_state {
 **Configuration** (defaults; channel/reg-domain are runtime settings persisted in settings key `config/wifi_channel` / the reg-domain value, settable at any time via `AT+WIFICFG=<channel>:<CC>` — channels 1-13 (2.4GHz) or 36-165 (5GHz)):
 ```c
 #define WIFI_AP_SSID_PREFIX "ClipAP_"     // + 4 hex digits of chip ID
-#define WIFI_AP_PASSWORD "12345678"       // default; random 8-char password
-                                        // generated on first pairing
+                                        // no fixed password: a per-device random
+                                        // 8-char key is generated at first boot
+                                        // (config/wifi_password, shown by AT+WIFI?)
 #define WIFI_AP_CHANNEL 36               // 5GHz default (CONFIG_CLIP_WIFI_AP_CHANNEL)
 #define WIFI_AP_MAX_CLIENTS 1
 #define WIFI_AP_REG_DOMAIN "US"          // CONFIG_CLIP_WIFI_AP_REG_DOMAIN

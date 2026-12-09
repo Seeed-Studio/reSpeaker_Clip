@@ -69,8 +69,9 @@ All three transports speak the same JSON AT commands
 
 - **BLE**: advertises as `Clip XXXX` (last 4 hex of chip id) — also the
   BLE OTA channel
-- **WiFi AP**: SSID `ClipAP_XXXX`, password `12345678` (default), IP
-  `192.168.4.1`, UDP port `8089` ([docs/udp_protocol.md](../../docs/udp_protocol.md))
+- **WiFi AP**: SSID `ClipAP_XXXX`, password generated per device at first
+  boot (`AT+WIFI?`), IP `192.168.4.1`, UDP port `8089`
+  ([docs/udp_protocol.md](../../docs/udp_protocol.md))
 - **USB**: CDC ACM serial AT channel + MSC mass storage (SD card)
 
 ## Documentation

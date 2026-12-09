@@ -221,7 +221,8 @@ int config_set_wifi_password(const char *password);
 /**
  * @brief Get WiFi AP password
  *
- * @return Password string, or "12345678" if not set
+ * @return Password string; a per-device random one is generated (and
+ *         persisted) on the first call after it was never set
  */
 const char *config_get_wifi_password(void);
 

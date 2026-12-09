@@ -7,7 +7,7 @@ Device must be connected to the Clip's WiFi AP first.
 
 WiFi AP Configuration:
 - SSID: ClipAP_XXXX (XXXX = chip ID suffix)
-- Password: 12345678
+- Password: generated per device at first boot (AT+WIFI? over BLE)
 - IP: 192.168.4.1
 - UDP Port: 8089
 

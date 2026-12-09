@@ -2145,8 +2145,9 @@ static int cmd_wifi_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
      * AT+WIFI=off - Stop WiFi AP
      * AT+WIFI?    - Query WiFi AP status
      *
-     * Response (on success):
-     * {"ok":true,"data":{"ssid":"ClipAP_xxxx","password":"12345678","ip":"192.168.4.1","port":8080}}
+     * Response (on success) - the password is generated per device at
+     * first boot, there is no universal default:
+     * {"ok":true,"data":{"ssid":"ClipAP_xxxx","password":"<8 chars>","ip":"192.168.4.1","port":8089,"mode":"ap"}}
      */
 
     if (ctx->type == AT_CMD_TYPE_SET || ctx->type == AT_CMD_TYPE_EXEC) {

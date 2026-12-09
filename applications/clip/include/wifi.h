@@ -14,7 +14,8 @@
  * @brief WiFi AP configuration
  */
 #define WIFI_AP_SSID_PREFIX "ClipAP_"
-#define WIFI_AP_PASSWORD "12345678"
+/* No WIFI_AP_PASSWORD: the key is a per-device random string generated at
+ * first boot (config_get_wifi_password()), read with AT+WIFI?. */
 #define WIFI_AP_CHANNEL 36          /* 5GHz channel */
 #define WIFI_AP_MAX_CLIENTS 1
 #define WIFI_AP_REG_DOMAIN "US"
