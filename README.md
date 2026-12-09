@@ -1,239 +1,262 @@
-# reSpeaker Clip Firmware
+<img src="docs/assets/product/banner.webp" alt="reSpeaker Clip — Open Wearable AI Recorder: noise suppression with a two-microphone array, BLE 5.3 and Wi-Fi 6, 2 GB of local storage, open SDK and firmware" width="100%">
 
-Zephyr RTOS firmware for the **Seeed reSpeaker Clip** — a wearable voice
-recording device based on the Nordic nRF5340 dual-core MCU, with BLE, WiFi AP,
-USB, AT-command control, and UDP file transfer.
+# reSpeaker Clip
 
-> **Note**: Product name is spelled **reSpeaker** (lowercase `r`).
+[![firmware](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml)
+[![mobile-ci](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/mobile-ci.yml)
+[![Documentation](https://img.shields.io/badge/documentation-online-43801a)](https://seeed-studio.github.io/reSpeaker_Clip/)
+[![Release](https://img.shields.io/github/v/release/Seeed-Studio/reSpeaker_Clip?include_prerelease)](https://github.com/Seeed-Studio/reSpeaker_Clip/releases)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-## Hardware
+**An open wearable AI recorder.** Clip it on, press one button, and it records
+speech on its own — no phone has to be nearby. The companion app, or a few
+lines of your own code, then turns the audio into transcripts and summaries
+with the speech-to-text and language models you choose. Firmware, app, SDKs
+and protocol are all open.
 
-| Component | Part |
-|-----------|------|
-| MCU | nRF5340 (Application core + Network core, dual-core) |
-| WiFi | nRF7002 (QSPI, AP mode) |
-| PMIC / Charger | NPM1300 + nRF Fuel Gauge |
-| Display | CH1115 OLED (88×48) |
-| Audio | PDM microphone array (DMIC) |
-| Storage | microSD (FAT) + 64 Mbit external SPI flash (LittleFS) |
-| Connectivity | BLE 5.x + WiFi 2.4/5G AP + USB CDC ACM + USB MSC |
+The device runs Zephyr RTOS on Nordic's nRF5340 and nRF7002. It syncs over
+Bluetooth LE, Wi-Fi or USB, and answers to one documented set of JSON **AT
+commands** on every transport — so whatever the app can do, a script of your
+own can do as well.
 
-## Key Features
+[Documentation](https://seeed-studio.github.io/reSpeaker_Clip/) ·
+[Quick Start](https://seeed-studio.github.io/reSpeaker_Clip/product/quick-start) ·
+[AT Command Reference](https://seeed-studio.github.io/reSpeaker_Clip/protocol/at-commands) ·
+[Product page](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html)
 
-- **Audio**: PDM mic → SpeexDSP preprocessing (noise suppression / dereverb; custom integer AGC) → Opus encoding
-- **BLE**: AT-command protocol, OTA DFU (MCUmgr), GATT notifications
-- **WiFi**: AP mode (`ClipAP_XXXX`) with UDP file transfer (CRC32-verified)
-- **USB**: CDC ACM serial (3rd AT channel) + MSC mass storage (SD card) + 1200-baud → DFU recovery trigger
-- **Power**: Production idle ~170µA (DCDC, SD power-gating, console off)
-- **Battery**: NPM1300 charging + nRF Fuel Gauge SoC, custom "240" cell model
-- **OTA**: MCUboot (custom) with signed images, BLE/USB serial DFU
+## Highlights
 
-## Getting Started
+| | |
+|---|---|
+| **One button, works alone** | Hold the Action Button for about a second to record; click it to mark a moment. Recordings are stored on the device as Opus; the OLED and a vibration motor give feedback. |
+| **Clearer speech** | Two PDM microphones. An *enhanced* mode adds noise suppression and dereverberation; *normal* mode trades it for the longest battery life. |
+| **You choose the AI** | The app sends audio to the speech-to-text and language-model providers you configure — commercial cloud or a model on your own machine. |
+| **Three ways in, one command set** | Bluetooth LE 5.3 · Wi-Fi 6, 2.4 and 5 GHz, as its own access point or on your router · USB serial. Every command, every answer is JSON. |
+| **Open SDKs** | A Python SDK with command-line tools; Flutter, Android and iOS SDKs; the SenseCraft Voice app. |
+| **Updatable in the field** | Signed firmware updates over Bluetooth or USB — no probe, no opened case. |
+| **Built for battery** | About 350 µA at idle in the production image; 14–18 hours of recording per charge. |
 
-### Prerequisites
+## How it works
 
-- [nRF Connect SDK (NCS) v3.3.0](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/index.html)
-- Zephyr SDK (toolchain)
-- `west` (Zephyr's meta-tool)
-- nRF Connect for Desktop (flashing) or `nrfutil`
-- Python 3.10+ (for test tools)
+<img src="docs/assets/diagrams/user-workflow.svg" alt="Record on the Clip, sync to a phone or a computer over Bluetooth, Wi-Fi or USB, transcribe with a speech-to-text model, summarize with a language model, keep the audio, transcript and note" width="760">
 
-### Installing the toolchain
+1. **Record** — on the device, into its own storage.
+2. **Sync** — the app pulls recordings over Bluetooth LE, or over Wi-Fi when
+   there is a lot to transfer. A computer can do the same with the Python SDK
+   or the command-line tools; over USB the storage mounts as a drive.
+3. **Transcribe and summarize** — in the app, with the providers you picked.
+4. **Keep** — play back, trim and export the audio, the transcript and the
+   summary.
 
-This repo is a Zephyr **module**, not a standalone west workspace — you need an
-NCS v3.3.0 workspace *beside* it first.
-
-```sh
-# 1. Install west
-pip install west
-
-# 2. Initialize an NCS v3.3.0 workspace (manifest tag verified against the
-#    local dev workspace: nrf repo at tag v3.3.0, a.k.a. ncs-v3.3.0)
-west init -m https://github.com/nrfconnect/sdk-nrf --mr v3.3.0 ~/ncs/v3.3.0
-cd ~/ncs/v3.3.0
-west update
-
-# 3. Zephyr SDK 0.17.0 (toolchain)
-west sdk install --sdk-version 0.17.0
-
-# 4. Python requirements (same combo CI uses — the nrf one carries
-#    image-signing deps like cryptography)
-pip install zephyr/scripts/requirements-base.txt nrf/scripts/requirements.txt
-```
-
-Then clone this repo anywhere and pick up the Build steps below (the
-`source .../zephyr-env.sh` + `export ZEPHYR_EXTRA_MODULES=$(pwd)` pair registers
-the module). Canonical fallback:
-[Nordic — Install nRF Connect SDK](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/installation.html).
-
-### Build
-
-```sh
-# 1. Source the NCS v3.3.0 environment
-source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
-
-# 2. Set the module path (REQUIRED — enables Kconfig to discover this repo's
-#    board/drivers/lib. Must be an env var, not -D, because Kconfig module
-#    discovery runs before CMake.)
-export ZEPHYR_EXTRA_MODULES=$(pwd)
-
-# 3. Build the clip app (sysbuild: mcuboot + app + network-core radio)
-west build --build-dir build-clip --board clip/nrf5340/cpuapp applications/clip
-```
-
-**Production (low-power, console off):**
-```sh
-west build --build-dir build-clip-prod --board clip/nrf5340/cpuapp applications/clip \
-  -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production
-```
-(`SNIPPET_ROOT` is required: under sysbuild the app's own `snippets/` directory
-is not searched, so a plain `-DSNIPPET=production` fails with "snippets not
-found". It must be an absolute path.)
-
-> **Board identifier**: `clip/nrf5340/cpuapp` (NOT `respeaker/...`)
-
-### Firmware Upgrade (USB — no J-Link needed)
-
-The reSpeaker Clip ships in an **enclosed housing**, so the SWD/J-Link pads are
-not reachable for end users. Firmware upgrades happen over **USB** (or BLE) with
-mcumgr — no probe, no opening the case. Every clip app has the **1200-baud DFU
-trigger** built in (board-level, `lib/clip_usb_dfu`).
-
-1. Enter MCUboot serial recovery — open the device's USB CDC-ACM port at
-   **1200 baud** (the app reboots into recovery automatically):
-   ```sh
-   python3 -c "import serial; s=serial.Serial('/dev/ttyACMx',1200); s.close()"
-   ```
-   The clip app keeps USB off by default — send `AT+USB=on` over BLE first.
-   Samples and custom apps with the default CDC auto-enable USB (no BLE step).
-   (Holding the user button while plugging USB also enters recovery.)
-2. A new CDC-ACM port appears — **PID `0x8069`** (the running app is `0x0069`;
-   the `0x8000` bit marks bootloader mode; both Seeed VID `0x2886`). Upload the
-   signed app:
-   ```sh
-   nrfutil mcu-manager serial image-upload --firmware clip-<v>-signed.bin --serial-port /dev/ttyACMx
-   nrfutil mcu-manager serial reset     --serial-port /dev/ttyACMx
-   ```
-   MCUboot verifies the signature and boots the new app; the bootloader partition
-   is never touched.
-
-Full guide (BLE OTA, the button path, `mcumgr`/nRF Connect, troubleshooting):
-[docs/guide/firmware-update.md](docs/guide/firmware-update.md).
-
-### Flash (development — J-Link/SWD)
-
-For development with a debug probe. The enclosed device has no user-accessible SWD
-— end users use USB DFU (above).
-
-```sh
-# west flash handles the dual-core routing (app + net core)
-west flash --build-dir build-clip && nrfutil device reset
-```
-
-> `west flash --reset` does NOT work on this board — use `nrfutil device reset`
-> after flashing. If the net-core access port is b0n-locked (after a prior boot),
-> add `--recover`.
-
-### Serial Console
-
-```sh
-minicom -D /dev/ttyACM0 -b 921600
-```
-
-## Project Structure
-
-| Path | Description |
-|------|-------------|
-| `applications/clip/` | Main application (AT commands, audio, BLE, WiFi, storage) |
-| `boards/seeed/clip/` | Board support package (device trees, Kconfig) |
-| `drivers/` | Custom drivers (GPIO button) |
-| `lib/` | Libraries (Opus, SpeexDSP, Lua, 1200-baud USB DFU trigger) |
-| `samples/` | Example apps (hello_world, opus_encode, wifi_ap_iperf, etc.) |
-| `tests/` | Factory/RF test firmware (`clip`, `battery_cycle`, `dtm`, `wifi_radio`, `re`) |
-| `patches/mcuboot/` | MCUboot customization patches (applied to the NCS tree) |
-| `docs/` | Project documentation |
+The device itself only records. Transcription and summaries run in the cloud
+or on your own infrastructure, so you decide where your audio goes.
 
 ## Documentation
 
-### Official References
+The full documentation is the website at
+**<https://seeed-studio.github.io/reSpeaker_Clip/>**. Its source is the
+[`docs/`](docs/README.md) directory of this repository.
 
-- **[nRF Connect SDK](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/index.html)** — NCS documentation (this firmware targets NCS v3.3.0)
-- **[Zephyr Project](https://docs.zephyrproject.org/)** — Zephyr RTOS documentation
-- **[nRF5340 Product Page](https://www.nordicsemi.com/Products/nRF5340)** — MCU datasheet & specs
-- **[nRF7002](https://www.nordicsemi.com/Products/nRF7002)** — WiFi chipset
-- **[NPM1300](https://www.nordicsemi.com/Products/npm1300)** — PMIC / battery charger
+| Section | What is in it | Start with |
+|---------|---------------|------------|
+| Product | What the Clip is, its hardware, what is in the box | [Quick Start](https://seeed-studio.github.io/reSpeaker_Clip/product/quick-start) |
+| App | SenseCraft Voice: connect a device, sync recordings, transcribe and summarize, manage a device | [The app](https://seeed-studio.github.io/reSpeaker_Clip/app/) |
+| Guide | Buttons and display, recording, Wi-Fi, USB, firmware updates, FAQ | [Firmware Update](https://seeed-studio.github.io/reSpeaker_Clip/guide/firmware-update) |
+| Developers | Python SDK, Python library and tools, mobile SDKs, live audio streaming, tutorials | [For developers](https://seeed-studio.github.io/reSpeaker_Clip/developers/) |
+| Protocol | AT command reference, BLE file transfer, states and events, UDP transfer, BLE OTA | [AT Command Reference](https://seeed-studio.github.io/reSpeaker_Clip/protocol/at-commands) |
+| Firmware | Build and flash, architecture, power, extending and custom apps, testing, troubleshooting, release process | [Firmware](https://seeed-studio.github.io/reSpeaker_Clip/firmware/) |
+| Release notes | One page per version | [Releases](https://seeed-studio.github.io/reSpeaker_Clip/release_notes/) |
 
-### Project Docs (`docs/`)
+Each firmware release from 1.0.0 on keeps its own copy of the documentation;
+the **Version** menu of the site switches to the pages of the release a
+device runs.
 
-The documentation is published as a website —
-**<https://seeed-studio.github.io/reSpeaker_Clip/>** — built from `docs/`
-with [VitePress](https://vitepress.dev) on every push to `main`. On GitHub,
-start with the [documentation map](docs/README.md).
+## Get started
 
-| Doc | Description |
-|-----|-------------|
-| [docs/firmware/build.md](docs/firmware/build.md) | **Getting started** — use the device, upgrade the firmware, build from source, Python SDK |
-| [architecture.md](docs/firmware/architecture.md) | System architecture & design |
-| [protocol.md](docs/protocol/index.md) | BLE AT command protocol specification |
-| [udp_protocol.md](docs/protocol/udp.md) | WiFi UDP file transfer protocol |
-| [requirements.md](docs/firmware/requirements.md) | Product requirements |
-| [custom_app_guide.md](docs/firmware/custom-app.md) | **Custom app development guide** — build, flash, BLE OTA, USB serial DFU recovery |
-| [usb_dfu.md](docs/guide/firmware-update.md) | Firmware upgrade guide (USB / BLE / programmer) |
-| [release_process.md](docs/firmware/release.md) | Releasing — tagging, CI, artifacts |
-| [audio_quality_standard.md](docs/firmware/audio-quality-standard.md) | Audio recording quality standard |
-| [development.md](docs/firmware/development-log.md) | Development log |
+### Use the device
 
-Release artifacts (debug + production images, OTA zips) for every version are on
-the [GitHub Releases page](https://github.com/Seeed-Studio/reSpeaker_Clip/releases).
+Charge it, install the SenseCraft Voice app (Android 7.0 or iOS 15.6 and
+later), add the Clip, and hold the button to record. The
+[Quick Start](https://seeed-studio.github.io/reSpeaker_Clip/product/quick-start)
+walks through the first ten minutes, up to the first summary.
 
-See [CLAUDE.md](CLAUDE.md) for detailed build/flash/power-management guidance
-and known pitfalls.
+### Control it from code
 
-> English docs are canonical; a Chinese translation is maintained for the
-> hardware test firmware (`tests/clip/README_zh.md`).
+The Python SDK (`sdk/`) talks to the Clip over Bluetooth LE or Wi-Fi. The
+Wi-Fi transport needs only the standard library.
+
+```sh
+cd sdk && python -m pip install -e '.[ble]'
+```
+
+```python
+import asyncio
+from clip import BleTransport, ClipClient
+
+async def main() -> None:
+    async with ClipClient(BleTransport(name="Clip")) as clip:
+        print(await clip.status())                      # state, battery, free space
+        await clip.start_recording(mode="enhanced")
+        await asyncio.sleep(30)
+        await clip.stop_recording()
+        sessions = await clip.list_all_sessions()       # newest first
+        print((await clip.download_session(sessions[0].id, "recordings")).files)
+
+asyncio.run(main())
+```
+
+It also installs command-line tools for the everyday tasks —
+`clip.terminal`, `clip.record`, `clip.sync`, `clip.stream`, `clip.wifi`,
+`clip.web` and the JSON-oriented `clip-sdk`. Details:
+[Python SDK](https://seeed-studio.github.io/reSpeaker_Clip/developers/python-sdk).
+
+### Build your own app
+
+The mobile SDKs (`mobile/sdk/`) offer the same commands to Flutter, Android
+and iOS apps, including Wi-Fi sync and firmware updates; `mobile/app/` is the
+SenseCraft Voice app itself. See
+[Mobile SDK](https://seeed-studio.github.io/reSpeaker_Clip/developers/mobile-sdk)
+and [mobile/README.md](mobile/README.md).
+
+### Build the firmware
+
+You need an nRF Connect SDK **v3.3.0** workspace and the Zephyr SDK 0.17.0;
+this repository is a Zephyr module, not a west workspace.
+
+```sh
+west init -m https://github.com/nrfconnect/sdk-nrf --mr v3.3.0 ~/ncs/v3.3.0
+cd ~/ncs/v3.3.0 && west update && west sdk install --sdk-version 0.17.0
+pip install zephyr/scripts/requirements-base.txt nrf/scripts/requirements.txt
+```
+
+```sh
+source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
+cd reSpeaker_Clip
+export ZEPHYR_EXTRA_MODULES=$(pwd)     # required: an env var, not a -D
+
+# Debug image: UART console on, logs also written to the SD card
+west build --build-dir build-clip --board clip/nrf5340/cpuapp applications/clip
+
+# Production image: console off, lowest idle power
+west build --build-dir build-clip-prod --board clip/nrf5340/cpuapp applications/clip \
+  -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production
+
+# Flash with a J-Link probe on the SWD pads
+west flash --build-dir build-clip && nrfutil device reset
+```
+
+`west flash --reset` does not work on this board. The board identifier is
+`clip/nrf5340/cpuapp`.
+
+A device in the field is updated over Bluetooth or USB instead — the Clip
+ships in a closed housing:
+[Firmware Update](https://seeed-studio.github.io/reSpeaker_Clip/guide/firmware-update).
+
+## The protocol in one look
+
+Everything the device does is an AT command, and every answer is JSON. This
+is the same over the Bluetooth GATT service, the Wi-Fi UDP port and the USB
+serial port.
+
+```text
+App:    AT+GSTAT
+Device: {"ok":true,"data":{"state":"IDLE","recording":false,"battery":85,"charging":true,"mode":"normal",...}}
+
+App:    AT+START
+Device: {"ok":true,"data":{"session":"20240203100000",...}}
+Device: {"event":"state","state":"RECORDING","session":"20240203100000"}
+
+App:    AT+MARK
+Device: {"ok":true,"data":{"offset":45}}
+
+App:    AT+STOP
+Device: {"ok":true,"data":{"duration":600,...}}
+
+App:    AT+DOWNLOAD=20240203100000
+Device: <FILE_START "0001.opus" size=2400>
+Device: <DATA seq=0 len=239 payload=...>
+...
+```
+
+The reference with every command, the binary file-transfer frames, the
+events and the error codes is the
+[Protocol section](https://seeed-studio.github.io/reSpeaker_Clip/protocol/).
+
+## Hardware
+
+| | |
+|---|---|
+| Main controller | nRF5340 — the application core runs the firmware, the network core the Bluetooth LE 5.3 controller |
+| Wi-Fi | nRF7002 — Wi-Fi 6, 2.4 and 5 GHz, access point or station |
+| Microphones | 2 × PDM, merged to 16 kHz mono |
+| Display and feedback | CH1115 OLED, 88 × 48 pixels; vibration motor |
+| Storage | microSD card inside the housing (FAT32; 2 GB in the product) and 8 MB of SPI flash for settings and firmware update slots |
+| Power | nPM1300 power manager with the nRF Fuel Gauge; 240 mAh Li-Po battery |
+| USB | CDC ACM serial port (AT commands) and SD-card mass storage, through the magnetic charging base |
+
+Pins, buses and regulators:
+[Architecture](https://seeed-studio.github.io/reSpeaker_Clip/firmware/architecture)
+and [Power Management](https://seeed-studio.github.io/reSpeaker_Clip/firmware/power).
+Drawings and the 3D model: [Hardware](https://seeed-studio.github.io/reSpeaker_Clip/product/hardware).
+
+## Repository layout
+
+| Path | What it is |
+|------|------------|
+| `applications/clip/` | The firmware: audio, storage, file transfer, AT commands, UI, connectivity |
+| `boards/seeed/clip/` | Board support: device trees, partitions, MCUboot and sysbuild configuration |
+| `patches/mcuboot/` | The MCUboot patches: OLED display, recovery rules, factory commands |
+| `lib/`, `drivers/` | Opus, SpeexDSP, Lua, the USB DFU trigger; the button driver |
+| `sdk/` | The Python SDK (`respeaker-clip-sdk`) and its command-line tools |
+| `mobile/` | The SenseCraft Voice app, and the Flutter, Android and iOS SDKs |
+| `applications/clip/tests/` | The older Python library, its tools, and the host test suite |
+| `samples/` | Ten small example applications, from `hello_world` to Wi-Fi throughput |
+| `tests/` | Hardware test images: hardware test, BLE DTM, Wi-Fi radio, Wi-Fi shell, battery cycling |
+| `skills/` | Instructions for AI coding agents: `clip-dev` for the firmware, `clip-sdk` for the Python SDK |
+| `docs/` | This documentation |
 
 ## Testing
 
 ```sh
-# Interactive BLE AT terminal (auto-discovers the device, or pass a BLE address)
-python applications/clip/tests/tools/ble_terminal.py
-python applications/clip/tests/tools/ble_terminal.py AA:BB:CC:DD:EE:FF
+# Python SDK — no device needed
+cd sdk && python -m pip install -e '.[dev,ble]' && pytest
 
-# WiFi UDP file sync (connect to ClipAP_XXXX first; the AP password is
-# generated per device at first boot - read it with AT+WIFI?)
-python applications/clip/tests/tools/udp_sync.py --session <session_id>
+# Older Python library — the unit tests need no device
+cd applications/clip/tests && python -m pip install -r requirements.txt && pytest -m unit
 
-# Hardware test firmware
-west build --build-dir build-test --board clip/nrf5340/cpuapp --pristine tests/clip
-
-# Python test suite (unit tests, no device needed)
-cd applications/clip/tests && pytest   # docs: tests/docs/testing.md
+# A hardware test image, flashed with a probe
+west build --build-dir build-test --pristine --board clip/nrf5340/cpuapp tests/clip
+west flash --build-dir build-test && nrfutil device reset
 ```
 
-WiFi AP: SSID `ClipAP_XXXX` (last 4 hex of chip ID) · Password **per device, randomly generated at first boot** (`AT+WIFI?`; there is no universal default) · IP `192.168.4.1` · UDP Port `8089`
+CI compiles the firmware and builds the mobile SDKs, and runs the mobile unit
+tests on pull requests. The Python suites and the hardware images are not run
+there. What each image is for, and the audio quality standard:
+[Testing](https://seeed-studio.github.io/reSpeaker_Clip/firmware/testing).
 
-Note: that AP identity is for the **main app**. The **hardware test firmware**
-(`tests/clip`) instead uses a per-device BLE name + AP SSID `Clip_<6hex>`
-derived from the chip ID — see `tests/clip/README.md` ("Device Identity").
+## Contributing
 
-## Mobile App & SDK
+Code must compile with zero warnings, and documentation is updated together
+with the code it describes. See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[CLAUDE.md](CLAUDE.md), which also lists the known pitfalls of the board.
 
-The companion phone app and SDKs (Flutter, Android, iOS) live under
-[`mobile/`](mobile/README.md). They talk to the Clip over BLE and the device
-Wi-Fi AP — no API key or backend required. See the mobile monorepo README for
-the layout, running the example/sample apps, and the integration & verification
-guides in `mobile/docs/`. The mobile SDKs are licensed under the same
-[Apache License 2.0](LICENSE) as the firmware.
+The product name is spelled **reSpeaker** (lowercase *r*).
 
 ## License
 
-This firmware and the mobile SDKs (Flutter, Android, and iOS) are licensed
-under the [Apache License 2.0](LICENSE). See individual files for
-`SPDX-License-Identifier` details. Third-party libraries (Opus, SpeexDSP, Lua)
-retain their respective licenses.
+The firmware, the SDKs and the app are licensed under the
+[Apache License 2.0](LICENSE). The mobile SDKs carry the same license in
+`mobile/sdk/*/LICENSE`. Third-party libraries — Opus, SpeexDSP, Lua — keep
+their own licenses.
 
 ## Acknowledgements
 
-- [Nordic Semiconductor](https://www.nordicsemi.com/) — nRF Connect SDK, nRF5340, nRF7002, NPM1300
+- [Nordic Semiconductor](https://www.nordicsemi.com/) — nRF Connect SDK, nRF5340, nRF7002, nPM1300
 - [Zephyr Project](https://zephyrproject.org/) — RTOS
 - [Seeed Studio](https://www.seeedstudio.com/) — reSpeaker Clip hardware
+
+## References
+
+- [nRF Connect SDK](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/index.html) — this firmware targets NCS v3.3.0
+- [Zephyr Project](https://docs.zephyrproject.org/) — Zephyr RTOS documentation
+- [nRF5340](https://www.nordicsemi.com/Products/nRF5340) · [nRF7002](https://www.nordicsemi.com/Products/nRF7002) · [nPM1300](https://www.nordicsemi.com/Products/nPM1300) — product pages

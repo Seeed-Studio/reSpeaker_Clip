@@ -42,7 +42,9 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
 
 - **Image size.** The signed app image must stay at or below 950 272 bytes,
   because the factory serial-number page sits at `0xFE000` inside the primary
-  slot. The link fails otherwise. When the budget is hit, cut logging first.
+  slot. The link fails otherwise. At 1.0.0 the debug image is 948 076 bytes —
+  about 2 KB below the limit — so a new feature usually has to take its space
+  from somewhere else. When the budget is hit, cut logging first.
 - **Memory.** 192 KB of non-secure SRAM and a 69 KB heap that the Opus encoder
   and the Wi-Fi bring-up share — the codec state is released at every
   recording stop for that reason.

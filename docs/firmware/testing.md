@@ -19,8 +19,9 @@ the conventions for a new test are described in
 [`testing.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/applications/clip/tests/docs/testing.md)
 in that directory.
 
-> CI compiles the firmware and the mobile SDKs; it does **not** run these
-> suites. Run them yourself before a release.
+> CI compiles the firmware and builds the mobile SDKs, and runs the mobile
+> unit tests on pull requests. Nothing in CI runs the Python suites or a
+> hardware image — run those yourself before a release.
 
 ## Hardware test images
 

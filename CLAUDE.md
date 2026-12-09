@@ -9,7 +9,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-reSpeaker Clip is a Zephyr RTOS firmware project for the Seeed reSpeaker Clip board, based on the Nordic nRF5340 dual-core MCU. It is a voice recording device with BLE, WiFi AP, and USB connectivity, AT command control, and UDP file transfer.
+reSpeaker Clip is a Zephyr RTOS firmware project for the Seeed reSpeaker Clip board, based on the Nordic nRF5340 dual-core MCU. It is a voice recording device with BLE, WiFi (access point and router modes), and USB connectivity, AT command control, and UDP file transfer.
+
+The same repository carries the clients that talk to that AT protocol: the Python SDK (`sdk/`), the older Python library and tools (`applications/clip/tests/`), and the SenseCraft Voice app with the Flutter, Android and iOS SDKs (`mobile/`).
 
 - **RTOS**: Zephyr RTOS v3.3.0 (via Nordic nRF Connect SDK) — active on `main`. v3.2.1 is no longer supported (`main` requires v3.3.0-only Kconfig).
 - **Hardware**: nRF5340 (dual-core: Application core + Network core)
@@ -70,7 +72,7 @@ Snippets are in `applications/clip/snippets/`. Each snippet has a conf file, opt
 
 The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`); DBG (`AT+LOG=debug`) is compiled for the `audio` and `wifi` modules only. Use the `production` snippet for battery/production builds where the console leak matters.
 
-**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (debug ≈ 944.7 KB, production ≈ 936.8 KB at 1.0.0). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
+**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (measured on the 1.0.0 tree: debug 948076 B — only 2.2 KB of headroom — and production 942116 B; both grew by 3–5 KB with the features added after the SN-bound commit). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
 
 Build with snippet: `west build ... -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production` (under sysbuild the app dir is not searched for snippets — SNIPPET_ROOT must point at it, absolute path).
 
@@ -122,15 +124,16 @@ west flash --build-dir build-test && nrfutil device reset
 
 ### Factory & RF Test Firmware
 
-Each is a standalone sysbuild image under `tests/<name>`, built like the hardware test above (`west build --build-dir build-<name> --pristine --board clip/nrf5340/cpuapp tests/<name>`). **Tests opt out of MCUboot** (factory/cert firmware, flashed directly via J-Link) via a per-test `sysbuild.conf` setting `SB_CONFIG_BOOTLOADER_NONE=y` (+ `SB_CONFIG_SECURE_BOOT_NETCORE=n`, and `SB_CONFIG_NETCORE_NONE=y` for tests that don't need BLE).
+Each is a standalone sysbuild image under `tests/<name>`, built like the hardware test above (`west build --build-dir build-<name> --pristine --board clip/nrf5340/cpuapp tests/<name>`). **All of them except `tests/re` opt out of MCUboot** (factory/cert firmware, flashed directly via J-Link) via a per-test `sysbuild.conf` setting `SB_CONFIG_BOOTLOADER_NONE=y` (+ `SB_CONFIG_SECURE_BOOT_NETCORE=n`, and `SB_CONFIG_NETCORE_NONE=y` for tests that don't need BLE).
 
 | Test | Purpose |
 |------|---------|
 | `tests/clip` | Multi-image hardware test suite (also hosts the `lfxo`/`hfxo` shell below); per-board unique BLE name + AP SSID `Clip_<6hex>` derived from chip id (FICR), read via the `ident` shell command |
 | `tests/dtm` | BLE Direct Test Mode for RF conformance/certification (2-wire UART @19200; cpunet runs DTM, cpuapp bridges IPC→UART) |
 | `tests/wifi_radio` | nRF70 WiFi radio test for RF certification (TX/RX, tone, IQ, FICR) |
-| `tests/re` | Reference-board bring-up variant |
+| `tests/wifi_shell` | Nordic's Wi-Fi shell with zperf on the board: the DUT for the EN 300 328 / EN 301 893 adaptivity measurements (EU regulatory domain by default) |
 | `tests/battery_cycle` | Battery cycle-life test image — voltage-hysteresis charge/discharge state machine (3.5V/4.12V), discharging via WiFi TX load, fuel-gauge % + state on OLED, temp-hysteresis charge cutoff |
+| `tests/re` | Reference-board bring-up: a peripheral soak test with pass/fail totals (builds with MCUboot, the board defaults) |
 
 ### Crystal Capacitance Tuning (tests/clip)
 
@@ -157,20 +160,28 @@ After finding optimal values, configure in device tree:
 
 ## Documentation
 
-Published as a website — <https://seeed-studio.github.io/reSpeaker_Clip/> — built from `docs/` with VitePress (`docs/.vitepress/config.mts`: nav, sidebar, GitHub-compatible heading anchors) by `.github/workflows/docs.yml` on push to `main`. Local preview: `cd docs && npm ci && npm run dev`; the build fails on a dead link or on a bare `<placeholder>` outside code (escape it or put it in backticks). `docs/README.md` is the GitHub-facing map plus the writing rules.
+Published as a website — <https://seeed-studio.github.io/reSpeaker_Clip/> — built from `docs/` with VitePress (`docs/.vitepress/config.mts`: nav, sidebar, GitHub-compatible heading anchors) by `.github/workflows/docs.yml` on every push to `main`. The pages are product-level, not firmware-only: sections `product/`, `app/` (the SenseCraft Voice app), `guide/`, `developers/`, `protocol/`, `firmware/`, `release_notes/`. `docs/README.md` is the GitHub-facing map, the writing rules and the "single source of truth" table (which page owns which fact).
 
+- `docs/product/` - overview, hardware (owns the product specifications), quick-start
+- `docs/app/` - the phone app: connect, recordings and sync, AI providers, device management, FAQ
+- `docs/guide/` - buttons-and-display (owns the gestures), recording, wifi (owns the Wi-Fi modes and network names), usb, firmware-update (owns the update paths), faq
+- `docs/developers/` - index, python-sdk, python-lib, mobile-sdk, rtc-streaming, tutorials
+- `docs/protocol/index.md` - AT command protocol: overview, GATT service, command grammar
+- `docs/protocol/at-commands.md` - every AT command (Appendix A owns the command list)
+- `docs/protocol/ble-file-transfer.md`, `udp.md` - the binary frame formats
+- `docs/protocol/events.md`, `ble-ota.md`, `notes.md` - states/events/button, mcumgr over BLE, design notes
 - `docs/firmware/build.md` - Build and flash: toolchain, build, flash, console, image size budget
-- `docs/protocol/index.md` - BLE AT command protocol specification
-- `docs/protocol/udp.md` - UDP file transfer protocol
 - `docs/firmware/architecture.md` - System architecture design
-- `docs/firmware/requirements.md` - Product requirements
-- `docs/firmware/development-log.md` - Development log
-- `docs/firmware/audio-quality-standard.md` - Audio recording quality test standard (ASR/transcription target)
-- `docs/firmware/custom-app.md` - Custom app development guide (build, flash, BLE OTA, USB serial DFU recovery, signing key, MCUboot features)
-- `docs/guide/firmware-update.md` - Firmware upgrade guide (USB serial DFU via mcumgr/nrfutil, BLE OTA, programmer)
-- `docs/firmware/release.md` - Release versions, artifacts, tag+CI procedure, botched-release fix
+- `docs/firmware/extend-at.md`, `custom-app.md` - Add a custom AT command; custom apps (OTA, USB serial DFU recovery, signing)
 - `docs/firmware/power.md` - Idle power budget and regulator map (owns the power figures)
+- `docs/firmware/testing.md` - Host suites, hardware test images, samples
 - `docs/firmware/troubleshooting.md` - Symptom→cause→fix table (build, console, runtime, storage, recovery)
+- `docs/firmware/release.md` - Release versions, artifacts, tag+CI procedure, the documentation site
+- `docs/firmware/requirements.md`, `audio-quality-standard.md`, `development-log.md` - requirements, audio quality standard (ASR target), development log
+
+Rules that keep a page working on GitHub and on the site: the build fails on a dead link or on a bare `<placeholder>` outside code (escape it or put it in backticks); links inside `docs/` are relative; framework diagrams are generated by `docs/scripts/gen_diagrams.py` into `docs/assets/diagrams/` (edit the generator, not the SVG); pictures are in `docs/assets/`, fetched and compressed by `docs/scripts/fetch_assets.py`. Check without a build: `python3 docs/scripts/check_doc_links.py` (links, anchors, placeholders, stale `docs/<page>.md` references across the repository). Local preview: `cd docs && npm ci && npm run dev`.
+
+**Versioned documentation:** every release from 1.0.0 on gets a frozen copy of `docs/` under `/v<version>/` of the site. `docs/scripts/build-snapshots.sh` extracts each release tag and builds it with `DOCS_SNAPSHOT` set (the config then shows a banner and drops the edit link); `docs/scripts/build.sh` (`npm run build:all`) builds the whole site and is what the workflow deploys — on push to `main` and on a pushed release tag. Archiving needs no step at release time. An archived copy is never edited: fix on `main`, or move the tag.
 
 ## Application Architecture
 
@@ -345,15 +356,21 @@ PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 
 
 - `boards/seeed/clip/` - Board Support Package (device trees, Kconfig, CMake)
 - `applications/clip/` - Main application
-  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, fault_record.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, udp_push.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
+  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, fault_record.c, haptic.c, icons.c, libc_shims.c, rtc_stream.c, storage.c, transfer.c, udp_push.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
   - `include/` - Headers for each module
   - `sysbuild/` - MCUboot + network-core radio sysbuild config
+  - `snippets/production/` - The low-power production snippet
+  - `linker/` - `sn_reserve.ld`: bounds the image below the SN page at 0xFE000
   - `tests/clip/` - Python library (wifi.py, codec.py, transfer.py, etc.)
   - `tests/tools/` - Tools: ble_terminal.py, clip-cli.py, clip-web.py, decode_opus.py, record.py, serial_terminal.py, sync.py, test_cancel_handoff.py, udp_sync.py, udp_terminal.py, udp_sync_server.py (LAN sync server)
   - `tests/tests/` - Application pytest suite (test_basic, test_config, test_recording, test_storage, test_transfer, test_unit; `test_edge_cases.py` exists only as a local, git-ignored file)
   - `prj.conf` - Kconfig
-- `samples/` - Examples (hello_world, button_demo, lua_repl, opus_encode, t5838, http_server, wifi_ap_iperf, wifi_ble_coex, suspend_to_ram)
+- `samples/` - Examples (hello_world, button_demo, lua_repl, opus_encode, t5838, http_server, wifi_ap_iperf, wifi_sta_iperf, wifi_ble_coex, suspend_to_ram)
 - `drivers/` - Custom device drivers (input)
 - `lib/` - Libraries (opus, speexdsp, lua, clip_usb_dfu)
-- `tests/` - Firmware test/bench tools (all opt out of MCUboot — direct J-Link flash): `clip` (HW suite), `battery_cycle` (battery cycle-life), `dtm` (BLE DTM RF cert), `wifi_radio` (nRF70 WiFi RF cert), `re` (reference bring-up)
-- `docs/` - Protocol, architecture, requirements, development, audio quality, MCUboot/OTA/DFU docs, release notes (`release_notes/`)
+- `sdk/` - The Python SDK (`respeaker-clip-sdk`, package `clip`): typed async client over BLE or Wi-Fi and the `clip.*` command-line tools; independent of `applications/clip/tests`
+- `mobile/` - The SenseCraft Voice app (`app/`) and the Flutter, Android and iOS SDKs (`sdk/`); own `CONTRIBUTING.md`
+- `skills/` - Instructions for AI coding agents: `clip-dev` (firmware), `clip-sdk` (Python SDK)
+- `patches/mcuboot/` - The MCUboot patches applied to the NCS tree (see "MCUboot Patch Development")
+- `tests/` - Firmware test/bench tools (all but `re` opt out of MCUboot — direct J-Link flash): `clip` (HW suite), `battery_cycle` (battery cycle-life), `dtm` (BLE DTM RF cert), `wifi_radio` (nRF70 WiFi RF cert), `wifi_shell` (Wi-Fi shell + zperf, the adaptivity DUT), `re` (reference bring-up)
+- `docs/` - The documentation site: sections `product/ app/ guide/ developers/ protocol/ firmware/`, release notes (`release_notes/`), scripts (`docs/scripts/`)
