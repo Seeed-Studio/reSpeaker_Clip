@@ -12,6 +12,7 @@
 #include <zephyr/fs/littlefs.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/drivers/flash.h>
+#include <zephyr/dfu/mcuboot.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/sys/crc.h>
@@ -46,14 +47,18 @@ static char g_serial_number[CLIP_SN_MAX_LEN + 1];
  * The settings file is a high-churn area: BLE pair/unpair writes, power
  * cuts mid-save, and the corrupt-file watchdog wipe (fs_unlink) all
  * regularly destroy it — and the SN went down with it. The SN is
- * one-time factory data, so it now also lives in the .sn_backup linker
- * section at a FIXED address (0xFE000) in the app-slot tail — outside
- * the linked image (linker/sn_reserve.ld reserves it, NOLOAD, and the
- * linker refuses to grow the image past it):
+ * one-time factory data, so it now also lives in the internal-flash
+ * page at 0xFE000 (the app-slot tail), outside the linked image:
  *  - OTA / MCUboot copy only the image, never this far
  *  - the watchdog wipe, erase-settings and LittleFS live in external
  *    flash and cannot reach it
  *  - J-Link app flashing only writes the image area
+ *  - the page must stay above the signed image (budget: signed.bin
+ *    <= 0xE8000 bytes). linker/sn_reserve.ld bounds the link at build
+ *    time — the bound must include the .data load images and the MCUboot
+ *    TLV, because erasing this page while the image reaches into it
+ *    wipes the TLV and slot 0 no longer validates — and sn_write_both()
+ *    re-checks the running image's extent before every erase.
  * Two records with per-record CRC32 and a write sequence number share
  * the one reserved sector; a write erases the sector and programs both.
  * Boot picks the valid record with the highest seq and rewrites the
@@ -95,6 +100,25 @@ static int sn_read_slot(struct clip_sn_record *rec, uint32_t off)
     return 0;
 }
 
+/* No byte of the running signed image (MCUboot header + payload + TLV)
+ * may lie inside the SN sector. The linker bound in linker/sn_reserve.ld
+ * is the primary guard; this is its runtime twin. */
+static bool sn_sector_clear_of_image(void)
+{
+    struct mcuboot_img_header hdr;
+    const size_t slot = FIXED_PARTITION_ADDRESS(mcuboot_primary);
+    /* MCUboot image header: mcuboot_primary is 0x16000, the app is linked
+     * at 0x16200. image_size counts payload + TLV, not the header. */
+    const size_t hdr_size = 0x200;
+
+    if (slot == 0 ||
+        boot_read_bank_header(FIXED_PARTITION_ID(mcuboot_primary), &hdr,
+                              sizeof(hdr)) != 0) {
+        return false;
+    }
+    return slot + hdr_size + hdr.h.v1.image_size <= SN_SECTOR_ADDR;
+}
+
 /* Erase the sector and program both records. */
 static int sn_write_both(const struct clip_sn_record *rec)
 {
@@ -103,6 +127,14 @@ static int sn_write_both(const struct clip_sn_record *rec)
 
     if (dev == NULL) {
         return -ENODEV;
+    }
+    /* Erasing a page the image reaches into would wipe its MCUboot TLV;
+     * slot 0 then fails validation on the next boot (BOOT_VALIDATE_SLOT0)
+     * and the unit no longer starts. sn.bin and the settings copy keep
+     * the SN meanwhile. */
+    if (!sn_sector_clear_of_image()) {
+        LOG_ERR("SN sector overlaps the running image; internal copy not written");
+        return -EACCES;
     }
     rc = flash_erase(dev, SN_SECTOR_ADDR, 0x1000);
     if (rc != 0) {
@@ -127,7 +159,13 @@ static int sn_ab_write(const char *sn, size_t len)
                           offsetof(struct clip_sn_record, crc));
 
     int rc = sn_write_both(&rec);
-    if (rc != 0) {
+
+    if (rc == -EACCES) {
+        /* The running image reaches into the SN sector — impossible in a
+         * correctly linked image (sn_reserve.ld). The SN still gets its
+         * other two copies below, so do not fail the write. */
+        rc = 0;
+    } else if (rc != 0) {
         return rc;
     }
     g_sn_seq = rec.seq;

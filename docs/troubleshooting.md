@@ -11,6 +11,7 @@ Symptoms → cause → fix, grouped by area. Each entry is deliberately short.
 | `snippet not found` / snippet ignored | Under sysbuild the app dir is not on the snippet search path (or `SNIPPET_ROOT` was passed relative) | Use `-- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production` — `SNIPPET_ROOT` must be an absolute path |
 | MCUboot changes don't appear in the image | Incremental build | MCUboot changes require a **pristine** build (`--pristine`) |
 | Compiler warnings block commit | Repo rule | Fix all warnings before committing; zero-warning policy |
+| Link fails: `app image overruns the SN backup page at 0xFE000` | The signed app image must end below the factory SN page: `zephyr.signed.bin` ≤ **950272 B** (0xE8000). The bound is checked against the end of the `.data` load images plus the MCUboot TLV (`linker/sn_reserve.ld`) | Shrink the image — logging is the usual lever (each DBG call site ≈ 100–150 B). Never move the page or resize `mcuboot_primary`: the SN layout **and** MCUboot are frozen in the field |
 
 ## Console / serial
 
@@ -46,3 +47,4 @@ Symptoms → cause → fix, grouped by area. Each entry is deliberately short.
 |---------|-------|-----|
 | Boot hangs ~40s, loops (often after repeated BLE pair/unpair) | Corrupt `/lfs/settings/run` blocks `settings_load` | Normally auto-recovered by the watchdog on the system workqueue (wipes the file + reboots if load exceeds `CLIP_SETTINGS_LOAD_TIMEOUT_MS`=3s). Manual recovery: MCUboot custom mcumgr "erase settings" command (erase LFS 128KB). Reflashing the app does **not** clear it — settings live in external flash |
 | App-only update via raw J-Link of `zephyr.signed.hex` to slot 0 doesn't boot | Image must be installed through MCUboot | Use USB serial DFU or BLE OTA (see `docs/usb_dfu.md`) |
+| mcumgr `image list` returns `{"images":[]}`; the next reboot ends in the bootloader error screen | An image that overran the SN page (0xFE000) got its MCUboot TLV erased by the boot-time SN heal, so slot 0 has no TLV and fails validation (`BOOT_VALIDATE_SLOT0`) on the next boot | While the app still runs: upload an image ≤ 950272 B, mark it pending, reset. Already stuck: button + USB serial recovery (`docs/usb_dfu.md`). Builds can no longer produce this (link fails), and `sn_write_both()` refuses to erase a page the running image reaches into |

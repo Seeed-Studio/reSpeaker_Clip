@@ -70,6 +70,8 @@ Snippets are in `applications/clip/snippets/`. Each snippet has a conf file, opt
 
 The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`). Use the `production` snippet for battery/production builds where the console leak matters.
 
+**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (debug ≈ 944.7 KB, production ≈ 936.8 KB at 1.0.0). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
+
 Build with snippet: `west build ... -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production` (under sysbuild the app dir is not searched for snippets — SNIPPET_ROOT must point at it, absolute path).
 
 ### Output Firmware
@@ -258,6 +260,7 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/tr
 - **Transfer thread safety**: coordinate AT vs transfer thread via volatile flags (`transfer_cancel_requested`).
 - **Logs persist to SD** (`/SD:/LOG`, rotating 128KiB) — read post-mortem; `LOG_DEFAULT_LEVEL=0` compiles logs out.
 - **Corrupt settings boot loop**: corrupt `/lfs/settings/run` blocks `settings_load` ~40s; watchdog (3s) wipes + reboots; manual recovery via MCUboot erase-settings. Reflashing the app does NOT clear it (external flash).
+- **SN page vs image size**: the SN backup page (0xFE000) must stay above the signed image (≤ 950272 B). An image that overruns it gets its MCUboot TLV erased by the boot-time SN heal → empty mcumgr image list, brick on the next reboot. Bound: `linker/sn_reserve.ld` (data LMA end + TLV); runtime guard in `sn_write_both()`. + details: docs/troubleshooting.md
 - Build/console pitfalls (ZEPHYR_EXTRA_MODULES must be env var; v3.2.1 unsupported; ttyACM0/ACM1 with J-Link attached, Clip port = USB PID `2886:0069`): docs/troubleshooting.md.
 
 ## MCUboot Patch Development
