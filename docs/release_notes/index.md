@@ -4,8 +4,8 @@ One page per firmware version, newest first. Every version's images — debug
 and production, as merged hex files, OTA packages and signed app images — are
 on the
 [GitHub Releases page](https://github.com/Seeed-Studio/reSpeaker_Clip/releases);
-see [Firmware Upgrade](../usb_dfu.md) for which file to use. How a version is
-cut and published is in the [Release Process](../release_process.md).
+see [Firmware Upgrade](../guide/firmware-update.md) for which file to use. How a version is
+cut and published is in the [Release Process](../firmware/release.md).
 
 | Version | What it is |
 |---------|------------|

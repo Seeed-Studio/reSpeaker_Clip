@@ -1,4 +1,4 @@
-# CLIP UDP Transfer Protocol
+# UDP File Transfer Protocol
 
 ## Overview
 
@@ -18,6 +18,11 @@ station on the user's router instead: same socket, same port 8089, same frames �
 only the device address changes to the one leased by the router (returned in the
 `AT+WSTA` response and in `AT+WSTA?`). Tools take it with `--host <ip>` / an
 explicit address; `udp_sync.py` discovers sessions the same way.
+
+The BLE counterpart of this protocol — the frame types the two transports
+share, the RTC live-stream frames and the on-device file layout — is in
+[BLE File Transfer](ble-file-transfer.md); the commands that start a
+transfer are in the [AT Command Reference](at-commands.md).
 
 ## Frame Types
 
@@ -282,6 +287,21 @@ Both server (Zephyr) and client (Python) must use the **same algorithm**:
 - For accumulation across chunks, both support passing the running CRC:
   - Server: `crc = crc32_ieee_update(crc, chunk, chunk_len)` (starting from 0)
   - Client: `crc = binascii.crc32(chunk, crc)` (starting from 0)
+
+---
+
+## Compared with BLE
+
+| | BLE | Wi-Fi UDP |
+|---|---|---|
+| AT command | Written to the Command Receive characteristic | Plain text `AT+XXX\n` |
+| AT response | Notification on Response Send | `AT_RESP` frame (`0x20`) |
+| DATA header | 5 bytes (type, seq, len) | 9 bytes (+ per-frame CRC32) |
+| Per-frame CRC | None — the link layer guarantees delivery | IEEE CRC32 on every DATA frame |
+| Repair | Resume from a file (`AT+DOWNLOAD=<session>:<file>`) | `FILE_ACK` with a missing-sequence bitmap |
+| Keepalive | None | Client HEARTBEAT (`0x30`), 30 s inactivity timeout |
+| Throughput | ~8–28 KB/s (MTU 23–517) | ~500 KB/s |
+| Port / address | GATT service `6E400001-…` | UDP `8089`, device at `192.168.4.1` (AP) or the router-leased IP (STA) |
 
 ---
 

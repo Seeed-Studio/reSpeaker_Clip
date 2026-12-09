@@ -36,7 +36,7 @@ commands or response shapes.
    access. `DOWNLOAD` only accepts `session` or `session:NNNN.opus`.
 5. Build and test in proportion to the change. Flash only the image the user
    requested; `--recover` erases the device.
-6. Update `docs/protocol.md` and `sdk/` whenever an AT response, command, or
+6. Update `docs/protocol/at-commands.md` and `sdk/` whenever an AT response, command, or
    binary transfer frame changes.
 
 ## Current protocol rules

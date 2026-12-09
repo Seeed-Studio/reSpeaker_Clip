@@ -1,7 +1,7 @@
 # Current AT and BLE contract
 
 Read `applications/clip/src/at_commands.c` before making protocol claims. The
-registered command list is the source of truth; `docs/protocol.md` must follow
+registered command list is the source of truth; `docs/protocol/at-commands.md` must follow
 it.
 
 ## Syntax and response

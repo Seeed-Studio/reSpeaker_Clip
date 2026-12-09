@@ -3,7 +3,7 @@
 Generate reference audio corpus for audio quality testing.
 
 Uses edge-tts (Microsoft Edge TTS) to generate 16kHz mono WAV files
-from the standard test corpus defined in docs/audio_quality_standard.md Section 4.
+from the standard test corpus defined in docs/firmware/audio-quality-standard.md Section 4.
 
 Output structure:
     tests/corpus/

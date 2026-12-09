@@ -52,12 +52,13 @@ operation; values refresh then.
 The firmware runs under MCUboot with USB serial recovery: hold the
 button while plugging USB (or `AT+DFU`, or open the USB CDC port at
 1200 baud) and upload a release `*-signed.bin` / `*-ota.zip` — see the
-repository's [docs/usb_dfu.md](../../docs/usb_dfu.md). BLE OTA via
+repository's [docs/guide/firmware-update.md](../../docs/guide/firmware-update.md). BLE OTA via
 `nrfutil`/nRF Connect works without opening the case.
 
 ## Found a firmware-side question
 
 Protocol details live in the repository docs:
-[docs/protocol.md](../../docs/protocol.md) (AT + BLE frames),
-[docs/udp_protocol.md](../../docs/udp_protocol.md) (UDP frames),
-[docs/troubleshooting.md](../../docs/troubleshooting.md) (device side).
+[docs/protocol/at-commands.md](../../docs/protocol/at-commands.md) (AT commands),
+[docs/protocol/ble-file-transfer.md](../../docs/protocol/ble-file-transfer.md) (BLE frames),
+[docs/protocol/udp.md](../../docs/protocol/udp.md) (UDP frames),
+[docs/firmware/troubleshooting.md](../../docs/firmware/troubleshooting.md) (device side).

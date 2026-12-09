@@ -267,7 +267,7 @@ Two ways (USB connected):
   port at **1200 baud** and the app reboots into recovery automatically. The clip app
   needs `AT+USB=on` over BLE first (its USB is BLE-gated); samples and custom apps
   with the default CDC (`CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y`) auto-enable USB, so no
-  BLE step. See [usb_dfu.md](usb_dfu.md#1200-baud-auto-trigger-app-update).
+  BLE step. See [usb_dfu.md](../guide/firmware-update.md#1200-baud-auto-trigger-app-update).
 - **Button**: hold the **user button** while connecting USB. The OLED shows
   "Recovery Mode" and the device enumerates as a USB CDC serial port.
 
@@ -371,7 +371,7 @@ recovery mode, so keep a J-Link available.
 | Feature | Kconfig | Where |
 |---------|---------|-------|
 | GPIO button input driver (multi-press / long-press) | `CONFIG_GPIO_BUTTON=y` (+ `CONFIG_INPUT_GPIO_BUTTON_OWN_THREAD=y`, `..._THREAD_STACK_SIZE`, `..._THREAD_PRIORITY`) | `drivers/input/`; example: `samples/button_demo` |
-| 1200-baud USB CDC → mcuboot DFU trigger | `CONFIG_CLIP_USB_DFU=y` (+ `CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y` for a zero-code CDC) | `lib/clip_usb_dfu/`; details in [usb_dfu.md](usb_dfu.md#1200-baud-auto-trigger-app-update) |
+| 1200-baud USB CDC → mcuboot DFU trigger | `CONFIG_CLIP_USB_DFU=y` (+ `CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y` for a zero-code CDC) | `lib/clip_usb_dfu/`; details in [usb_dfu.md](../guide/firmware-update.md#1200-baud-auto-trigger-app-update) |
 | Opus codec | `CONFIG_OPUS_CODEC=y` | `lib/opus/`; example: `samples/opus_encode` |
 | SpeexDSP preprocessing (NS/AGC/dereverb) | `CONFIG_SPEEXDSP=y` | `lib/speexdsp/` |
 | Lua 5.5.0 scripting | `CONFIG_LUA=y` | `lib/lua/`; example: `samples/lua_repl` |

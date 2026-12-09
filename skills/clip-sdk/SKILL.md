@@ -13,7 +13,7 @@ tool collection retained for hardware and historical use.
 
 1. Read the current command registrations in
    `applications/clip/src/at_commands.c` before adding or changing an SDK API.
-2. Treat `docs/protocol.md` and firmware source as the protocol contract; update
+2. Treat `docs/protocol/` and firmware source as the protocol contract; update
    both SDK and protocol documentation when the firmware contract changes.
 3. Do not emulate removed legacy commands such as `BITRATE`, `COMPLEXITY`,
    `NOISE`, `AGC`, `DEREVERB`, or `PURGE`.

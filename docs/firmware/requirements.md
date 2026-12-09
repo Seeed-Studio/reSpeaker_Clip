@@ -179,7 +179,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-2.4.2**: The system shall identify fully synced sessions (synced_files == file_count) for cleanup
 
-**FR-2.4.3**: The system shall provide AT+DELETE=<session_id> command to delete a specific session
+**FR-2.4.3**: The system shall provide `AT+DELETE=<session_id>` command to delete a specific session
 
 ### 3.3 Transport Layer
 

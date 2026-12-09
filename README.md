@@ -118,7 +118,7 @@ trigger** built in (board-level, `lib/clip_usb_dfu`).
    is never touched.
 
 Full guide (BLE OTA, the button path, `mcumgr`/nRF Connect, troubleshooting):
-[docs/usb_dfu.md](docs/usb_dfu.md).
+[docs/guide/firmware-update.md](docs/guide/firmware-update.md).
 
 ### Flash (development — J-Link/SWD)
 
@@ -172,16 +172,16 @@ start with the [documentation map](docs/README.md).
 
 | Doc | Description |
 |-----|-------------|
-| [docs/getting-started.md](docs/getting-started.md) | **Getting started** — use the device, upgrade the firmware, build from source, Python SDK |
-| [architecture.md](docs/architecture.md) | System architecture & design |
-| [protocol.md](docs/protocol.md) | BLE AT command protocol specification |
-| [udp_protocol.md](docs/udp_protocol.md) | WiFi UDP file transfer protocol |
-| [requirements.md](docs/requirements.md) | Product requirements |
-| [custom_app_guide.md](docs/custom_app_guide.md) | **Custom app development guide** — build, flash, BLE OTA, USB serial DFU recovery |
-| [usb_dfu.md](docs/usb_dfu.md) | Firmware upgrade guide (USB / BLE / programmer) |
-| [release_process.md](docs/release_process.md) | Releasing — tagging, CI, artifacts |
-| [audio_quality_standard.md](docs/audio_quality_standard.md) | Audio recording quality standard |
-| [development.md](docs/development.md) | Development log |
+| [docs/firmware/build.md](docs/firmware/build.md) | **Getting started** — use the device, upgrade the firmware, build from source, Python SDK |
+| [architecture.md](docs/firmware/architecture.md) | System architecture & design |
+| [protocol.md](docs/protocol/index.md) | BLE AT command protocol specification |
+| [udp_protocol.md](docs/protocol/udp.md) | WiFi UDP file transfer protocol |
+| [requirements.md](docs/firmware/requirements.md) | Product requirements |
+| [custom_app_guide.md](docs/firmware/custom-app.md) | **Custom app development guide** — build, flash, BLE OTA, USB serial DFU recovery |
+| [usb_dfu.md](docs/guide/firmware-update.md) | Firmware upgrade guide (USB / BLE / programmer) |
+| [release_process.md](docs/firmware/release.md) | Releasing — tagging, CI, artifacts |
+| [audio_quality_standard.md](docs/firmware/audio-quality-standard.md) | Audio recording quality standard |
+| [development.md](docs/firmware/development-log.md) | Development log |
 
 Release artifacts (debug + production images, OTA zips) for every version are on
 the [GitHub Releases page](https://github.com/Seeed-Studio/reSpeaker_Clip/releases).

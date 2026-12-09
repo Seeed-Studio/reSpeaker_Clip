@@ -1,4 +1,4 @@
-# Troubleshooting
+# Firmware Troubleshooting
 
 Symptoms → cause → fix, grouped by area. Each entry is deliberately short.
 

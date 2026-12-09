@@ -41,5 +41,5 @@ Changes under `mobile/` follow [mobile/CONTRIBUTING.md](mobile/CONTRIBUTING.md).
 
 ## Releases
 
-Releasing is tag-driven — see [docs/release_process.md](docs/release_process.md).
+Releasing is tag-driven — see [docs/firmware/release.md](docs/firmware/release.md).
 The release notes file must exist before tagging.

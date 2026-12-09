@@ -36,7 +36,7 @@ Every app on this board builds as a Zephyr **sysbuild** (MCUboot + app core + ne
 - `boards/seeed/clip/sysbuild/` — the real shared files: `mcuboot.conf`, `mcuboot.overlay`, `ipc_radio/prj.conf`, `root-rsa-2048.pem`.
 - `boards/seeed/clip/pm_static_clip_nrf5340_cpuapp.yml` — auto-discovered by the NCS partition manager.
 
-So a sample is just `CMakeLists.txt` + `prj.conf` + `src/` and still boots under the custom signed MCUboot. See `docs/custom_app_guide.md`. Pattern copied from `xiao_esp32c6`.
+So a sample is just `CMakeLists.txt` + `prj.conf` + `src/` and still boots under the custom signed MCUboot. See `docs/firmware/custom-app.md`. Pattern copied from `xiao_esp32c6`.
 
 ## Building & Flashing
 
@@ -58,7 +58,7 @@ minicom -D /dev/ttyACM0 -b 921600  # Clip UART0 debug console @921600 (board def
 
 ### Power Management
 
-`CONFIG_PM_DEVICE_RUNTIME=y` enables automatic peripheral power management (UART/I2C/SPI suspend when idle). The debug UART console leaks ~570µA at idle; the `production` snippet disables it, reaching ~350µA at 3.7V (170µA steady baseline). Full idle power budget, regulator map, and measurement procedure: **docs/power.md** (that file owns the power figures).
+`CONFIG_PM_DEVICE_RUNTIME=y` enables automatic peripheral power management (UART/I2C/SPI suspend when idle). The debug UART console leaks ~570µA at idle; the `production` snippet disables it, reaching ~350µA at 3.7V (170µA steady baseline). Full idle power budget, regulator map, and measurement procedure: **docs/firmware/power.md** (that file owns the power figures).
 
 ### Build Snippets
 
@@ -76,9 +76,9 @@ Build with snippet: `west build ... -- -DSNIPPET_ROOT=$(pwd)/applications/clip -
 
 ### Output Firmware
 
-Two images per release: **debug** (`build-clip`, console + SD log) and **production** (`build-clip-prod`, `-- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production`, console off); 8 artifacts each (merged/CPUNET hex, ota.zip, signed.bin per variant). Version: `applications/clip/VERSION` → `APP_VERSION_STRING`; release.yml derives the release version from the tag itself. Full artifact table, tag+push procedure, manual export block, and botched-release fix: **docs/release_process.md**.
+Two images per release: **debug** (`build-clip`, console + SD log) and **production** (`build-clip-prod`, `-- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production`, console off); 8 artifacts each (merged/CPUNET hex, ota.zip, signed.bin per variant). Version: `applications/clip/VERSION` → `APP_VERSION_STRING`; release.yml derives the release version from the tag itself. Full artifact table, tag+push procedure, manual export block, and botched-release fix: **docs/firmware/release.md**.
 
-**CI** — `firmware.yml` (push/PR to `main`): west + Zephyr SDK 0.17.0 + NCS v3.3.0, compile check only; SDK/requirements-install gotchas documented in docs/release_process.md ("CI internals" appendix). `mobile-ci.yml` (PR) and `mobile-verify.yml` (push+manual) cover the `mobile/` SDKs. `release.yml` is **tag-triggered**: builds both variants, exports the 8 artifacts, publishes a GitHub Release whose body is `docs/release_notes/vX.Y.Z.md` (must exist before tagging or the job fails).
+**CI** — `firmware.yml` (push/PR to `main`): west + Zephyr SDK 0.17.0 + NCS v3.3.0, compile check only; SDK/requirements-install gotchas documented in docs/firmware/release.md ("CI internals" appendix). `mobile-ci.yml` (PR) and `mobile-verify.yml` (push+manual) cover the `mobile/` SDKs. `release.yml` is **tag-triggered**: builds both variants, exports the 8 artifacts, publishes a GitHub Release whose body is `docs/release_notes/vX.Y.Z.md` (must exist before tagging or the job fails).
 
 **To publish a release:** add `docs/release_notes/v$VERSION.md` + bump `applications/clip/VERSION`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z` — CI builds and creates the GitHub Release with all artifacts.
 
@@ -159,18 +159,18 @@ After finding optimal values, configure in device tree:
 
 Published as a website — <https://seeed-studio.github.io/reSpeaker_Clip/> — built from `docs/` with VitePress (`docs/.vitepress/config.mts`: nav, sidebar, GitHub-compatible heading anchors) by `.github/workflows/docs.yml` on push to `main`. Local preview: `cd docs && npm ci && npm run dev`; the build fails on a dead link or on a bare `<placeholder>` outside code (escape it or put it in backticks). `docs/README.md` is the GitHub-facing map plus the writing rules.
 
-- `docs/getting-started.md` - Getting started: use the device, upgrade firmware, build from source, Python SDK
-- `docs/protocol.md` - BLE AT command protocol specification
-- `docs/udp_protocol.md` - UDP file transfer protocol
-- `docs/architecture.md` - System architecture design
-- `docs/requirements.md` - Product requirements
-- `docs/development.md` - Development log
-- `docs/audio_quality_standard.md` - Audio recording quality test standard (ASR/transcription target)
-- `docs/custom_app_guide.md` - Custom app development guide (build, flash, BLE OTA, USB serial DFU recovery, signing key, MCUboot features)
-- `docs/usb_dfu.md` - Firmware upgrade guide (USB serial DFU via mcumgr/nrfutil, BLE OTA, programmer)
-- `docs/release_process.md` - Release versions, artifacts, tag+CI procedure, botched-release fix
-- `docs/power.md` - Idle power budget and regulator map (owns the power figures)
-- `docs/troubleshooting.md` - Symptom→cause→fix table (build, console, runtime, storage, recovery)
+- `docs/firmware/build.md` - Build and flash: toolchain, build, flash, console, image size budget
+- `docs/protocol/index.md` - BLE AT command protocol specification
+- `docs/protocol/udp.md` - UDP file transfer protocol
+- `docs/firmware/architecture.md` - System architecture design
+- `docs/firmware/requirements.md` - Product requirements
+- `docs/firmware/development-log.md` - Development log
+- `docs/firmware/audio-quality-standard.md` - Audio recording quality test standard (ASR/transcription target)
+- `docs/firmware/custom-app.md` - Custom app development guide (build, flash, BLE OTA, USB serial DFU recovery, signing key, MCUboot features)
+- `docs/guide/firmware-update.md` - Firmware upgrade guide (USB serial DFU via mcumgr/nrfutil, BLE OTA, programmer)
+- `docs/firmware/release.md` - Release versions, artifacts, tag+CI procedure, botched-release fix
+- `docs/firmware/power.md` - Idle power budget and regulator map (owns the power figures)
+- `docs/firmware/troubleshooting.md` - Symptom→cause→fix table (build, console, runtime, storage, recovery)
 
 ## Application Architecture
 
@@ -262,9 +262,9 @@ Binary frame protocol with per-file CRC32 verification:
 
 ## Known Pitfalls
 
-Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/troubleshooting.md**:
+Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/firmware/troubleshooting.md**:
 
-- **`%llu` not supported**: minimal printf prints `"lu"` — use `%u` + `(unsigned int)` cast. + details: docs/troubleshooting.md
+- **`%llu` not supported**: minimal printf prints `"lu"` — use `%u` + `(unsigned int)` cast. + details: docs/firmware/troubleshooting.md
 - **UDP `sendto()` silent drops**: returns success even when the WiFi TX queue drops packets; CRC only after confirmed send; file-level retry recovers.
 - **`except Exception` misses `KeyboardInterrupt`** (BaseException) — use bare `except:`.
 - **FAT directory order** is not chronological — sorted cached listing invalidated on mutations.
@@ -279,12 +279,12 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/tr
 - **net_mgmt callback masks**: a callback's `event_mask` must cover exactly ONE (layer, layer code) — the dispatcher compares both fields with `==`. Combining WiFi results with `NET_EVENT_IPV4_ADDR_ADD` in one callback means it is never called (that was the STA "association timeout").
 - **STA + BLE coexistence**: the PTA must be configured for the STA path too (`wifi_coex_configure`); an associated 2.4 GHz station with default tables starves BLE (AT responses take seconds, then the link dies).
 - **RPU power-down pins**: after `net_if_down()` the nRF70 bus driver leaves BUCKEN/IOVDD disconnected (high-Z); `wifi_rpu_park_pins()` drives them low again.
-- **SN page vs image size**: the SN backup page (0xFE000) must stay above the signed image (≤ 950272 B). An image that overruns it gets its MCUboot TLV erased by the boot-time SN heal → empty mcumgr image list, brick on the next reboot. Bound: `linker/sn_reserve.ld` (data LMA end + TLV); runtime guard in `sn_write_both()`. + details: docs/troubleshooting.md
-- Build/console pitfalls (ZEPHYR_EXTRA_MODULES must be env var; v3.2.1 unsupported; ttyACM0/ACM1 with J-Link attached, Clip port = USB PID `2886:0069`): docs/troubleshooting.md.
+- **SN page vs image size**: the SN backup page (0xFE000) must stay above the signed image (≤ 950272 B). An image that overruns it gets its MCUboot TLV erased by the boot-time SN heal → empty mcumgr image list, brick on the next reboot. Bound: `linker/sn_reserve.ld` (data LMA end + TLV); runtime guard in `sn_write_both()`. + details: docs/firmware/troubleshooting.md
+- Build/console pitfalls (ZEPHYR_EXTRA_MODULES must be env var; v3.2.1 unsupported; ttyACM0/ACM1 with J-Link attached, Clip port = USB PID `2886:0069`): docs/firmware/troubleshooting.md.
 
 ## MCUboot Patch Development
 
-MCUboot source is in the NCS tree (`~/ncs/v3.3.0/bootloader/mcuboot`). Patches are stored in `patches/mcuboot/` and the bootloader image is configured by the board sysbuild files in `boards/seeed/clip/sysbuild/` (`mcuboot.conf`, `mcuboot.overlay`, `ipc_radio/prj.conf`, signing key `root-rsa-2048.pem` — a copy of the mcuboot default key; generate your own for production). See `docs/custom_app_guide.md` for the full custom app / OTA / recovery guide.
+MCUboot source is in the NCS tree (`~/ncs/v3.3.0/bootloader/mcuboot`). Patches are stored in `patches/mcuboot/` and the bootloader image is configured by the board sysbuild files in `boards/seeed/clip/sysbuild/` (`mcuboot.conf`, `mcuboot.overlay`, `ipc_radio/prj.conf`, signing key `root-rsa-2048.pem` — a copy of the mcuboot default key; generate your own for production). See `docs/firmware/custom-app.md` for the full custom app / OTA / recovery guide.
 
 The full development workflow (modify NCS-tree source → pristine build → verify on hardware → export patch via `git diff` + the sed trick for new files → verify clean apply on a fresh tree → update the README) lives in **patches/mcuboot/README.md** ("Patch development workflow"). CI applies these patches idempotently (`git apply --check` loop) before building.
 
@@ -318,11 +318,11 @@ The DTS is split across includes: `clip-pinctrl.dtsi`, `clip-cpuapp_partitioning
 
 ### Power Management
 
-`CONFIG_PM_DEVICE_RUNTIME=y` (UART/I2C/SPI suspend when idle, resume on access). Debug UART console leaks ~570µA at idle (baud-independent); the `production` snippet disables it → ~350µA at 3.7V. Full idle-power budget (DCDC ~500–600µA saving, SD idle power-gating after 45s, NRF70 QSPI low power, BLE advertising adder), regulator map, and how to measure: **docs/power.md**.
+`CONFIG_PM_DEVICE_RUNTIME=y` (UART/I2C/SPI suspend when idle, resume on access). Debug UART console leaks ~570µA at idle (baud-independent); the `production` snippet disables it → ~350µA at 3.7V. Full idle-power budget (DCDC ~500–600µA saving, SD idle power-gating after 45s, NRF70 QSPI low power, BLE advertising adder), regulator map, and how to measure: **docs/firmware/power.md**.
 
 ### PMIC & Regulators
 
-PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 3.3V); GPIO-controlled mic_vdd (gpio1.14), oled_vdd (gpio1.8), rfsw_vdd (gpio0.29), flash_vdd (gpio0.27). Details: docs/power.md.
+PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 3.3V); GPIO-controlled mic_vdd (gpio1.14), oled_vdd (gpio1.8), rfsw_vdd (gpio0.29), flash_vdd (gpio0.27). Details: docs/firmware/power.md.
 
 ### External Flash Partitions
 

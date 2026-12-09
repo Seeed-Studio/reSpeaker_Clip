@@ -80,4 +80,4 @@ asyncio.run(main())
 
 - [EXAMPLES.md](EXAMPLES.md) - Detailed usage examples
 - [docs/testing.md](docs/testing.md) - Testing guide (pytest, markers, fixtures)
-- [docs/protocol.md](../../../docs/protocol.md) - AT command protocol
+- [docs/protocol/index.md](../../../docs/protocol/index.md) - AT command protocol

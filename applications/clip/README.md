@@ -60,27 +60,27 @@ WIFI_SYNC state machine, with modules for audio (`audio.c`), storage
 commands (`at_server.c`, `at_commands.c`), UI (`display.c`, `button.c`,
 `haptic.c`, `icons.c`), and connectivity/power (`ble.c`, `wifi.c`,
 `wifi_udp.c`, `battery.c`, `config.c`). See
-[docs/architecture.md](../../docs/architecture.md).
+[docs/firmware/architecture.md](../../docs/firmware/architecture.md).
 
 ## Connecting
 
 All three transports speak the same JSON AT commands
-([docs/protocol.md](../../docs/protocol.md)):
+([docs/protocol/index.md](../../docs/protocol/index.md)):
 
 - **BLE**: advertises as `Clip XXXX` (last 4 hex of chip id) — also the
   BLE OTA channel
 - **WiFi AP**: SSID `ClipAP_XXXX`, password generated per device at first
   boot (`AT+WIFI?`), IP `192.168.4.1`, UDP port `8089`
-  ([docs/udp_protocol.md](../../docs/udp_protocol.md))
+  ([docs/protocol/udp.md](../../docs/protocol/udp.md))
 - **USB**: CDC ACM serial AT channel + MSC mass storage (SD card)
 
 ## Documentation
 
-- [docs/protocol.md](../../docs/protocol.md) — BLE AT command protocol
-- [docs/udp_protocol.md](../../docs/udp_protocol.md) — UDP file transfer protocol
-- [docs/architecture.md](../../docs/architecture.md) — system architecture
-- [docs/custom_app_guide.md](../../docs/custom_app_guide.md) — custom app
+- [docs/protocol/index.md](../../docs/protocol/index.md) — BLE AT command protocol
+- [docs/protocol/udp.md](../../docs/protocol/udp.md) — UDP file transfer protocol
+- [docs/firmware/architecture.md](../../docs/firmware/architecture.md) — system architecture
+- [docs/firmware/custom-app.md](../../docs/firmware/custom-app.md) — custom app
   development (build, flash, OTA, DFU recovery)
-- [docs/usb_dfu.md](../../docs/usb_dfu.md) — firmware upgrade guide
+- [docs/guide/firmware-update.md](../../docs/guide/firmware-update.md) — firmware upgrade guide
 - [CLAUDE.md](../../CLAUDE.md) — detailed build/flash/power guidance and known pitfalls
 - [tests/](tests/README.md) — Python SDK and test tools

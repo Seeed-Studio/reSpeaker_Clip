@@ -20,29 +20,45 @@ const versions = readdirSync(fileURLToPath(new URL('../release_notes', import.me
   })
   .map<Item>((v) => ({ text: v, link: `/release_notes/${v}` }))
 
-const guide: Item[] = [
-  { text: 'Getting Started', link: '/getting-started' },
-  { text: 'Firmware Upgrade', link: '/usb_dfu' },
-  { text: 'Custom App Guide', link: '/custom_app_guide' },
-  { text: 'Power Management', link: '/power' },
-  { text: 'Troubleshooting', link: '/troubleshooting' },
-]
-
 const protocol: Item[] = [
-  { text: 'AT Command Protocol', link: '/protocol' },
-  { text: 'AT 协议规范（中文）', link: '/protocol.zh-CN' },
-  { text: 'UDP File Transfer Protocol', link: '/udp_protocol' },
+  { text: 'Overview', link: '/protocol/' },
+  { text: 'AT Command Reference', link: '/protocol/at-commands' },
+  { text: 'BLE File Transfer', link: '/protocol/ble-file-transfer' },
+  { text: 'States, Events and the Button', link: '/protocol/events' },
+  { text: 'UDP File Transfer', link: '/protocol/udp' },
+  { text: 'BLE OTA for Client Developers', link: '/protocol/ble-ota' },
+  { text: 'Protocol Notes', link: '/protocol/notes' },
 ]
 
-const reference: Item[] = [
-  { text: 'System Architecture', link: '/architecture' },
-  { text: 'Product Requirements', link: '/requirements' },
-  { text: 'Audio Quality Standard', link: '/audio_quality_standard' },
-  { text: 'Development Log', link: '/development' },
+const guide: Item[] = [
+  { text: 'Firmware Upgrade', link: '/guide/firmware-update' },
+]
+
+const firmware: Item[] = [
+  { text: 'Build and Flash', link: '/firmware/build' },
+  { text: 'Architecture', link: '/firmware/architecture' },
+  { text: 'Power Management', link: '/firmware/power' },
+  { text: 'Troubleshooting', link: '/firmware/troubleshooting' },
+  {
+    text: 'Extending',
+    items: [
+      { text: 'Add a Custom AT Command', link: '/firmware/extend-at' },
+      { text: 'Custom App Guide', link: '/firmware/custom-app' },
+    ],
+  },
+  {
+    text: 'Reference',
+    items: [
+      { text: 'Release Process', link: '/firmware/release' },
+      { text: 'Product Requirements', link: '/firmware/requirements' },
+      { text: 'Audio Quality Standard', link: '/firmware/audio-quality-standard' },
+      { text: 'Development Log', link: '/firmware/development-log' },
+    ],
+  },
 ]
 
 const releases = [
-  { text: 'Release Process', link: '/release_process' },
+  { text: 'Release Process', link: '/firmware/release' },
   { text: 'Versions', collapsed: false, items: versions },
 ]
 
@@ -50,8 +66,8 @@ export default defineConfig({
   lang: 'en-US',
   title: 'reSpeaker Clip',
   description:
-    'Documentation for the reSpeaker Clip firmware: AT command protocol, UDP file transfer, ' +
-    'build, flashing and firmware upgrade.',
+    'Documentation for the reSpeaker Clip, an open wearable AI recorder: the SenseCraft Voice ' +
+    'app, Python and mobile SDKs, the AT command protocol and the Zephyr firmware.',
 
   // GitHub project page: https://<owner>.github.io/<repo>/
   base: '/reSpeaker_Clip/',
@@ -86,26 +102,17 @@ export default defineConfig({
 
   themeConfig: {
     nav: [
-      { text: 'Guide', link: '/getting-started', activeMatch: '^/(getting-started|usb_dfu|custom_app_guide|power|troubleshooting)' },
-      { text: 'Protocol', link: '/protocol', activeMatch: '^/(protocol|udp_protocol)' },
-      { text: 'Reference', link: '/architecture', activeMatch: '^/(architecture|requirements|audio_quality_standard|development)' },
-      { text: 'Releases', link: '/release_notes/', activeMatch: '^/(release_notes|release_process)' },
+      { text: 'Protocol', items: protocol, activeMatch: '^/protocol/' },
+      { text: 'Guide', items: guide, activeMatch: '^/guide/' },
+      { text: 'Firmware', items: firmware, activeMatch: '^/firmware/' },
+      { text: 'Releases', link: '/release_notes/', activeMatch: '^/(release_notes|firmware/release)' },
     ],
 
     sidebar: {
-      '/getting-started': guide,
-      '/usb_dfu': guide,
-      '/custom_app_guide': guide,
-      '/power': guide,
-      '/troubleshooting': guide,
-      '/protocol': protocol,
-      '/udp_protocol': protocol,
-      '/architecture': reference,
-      '/requirements': reference,
-      '/audio_quality_standard': reference,
-      '/development': reference,
-      '/release_notes': releases,
-      '/release_process': releases,
+      '/protocol/': protocol,
+      '/guide/': guide,
+      '/firmware/': firmware,
+      '/release_notes/': releases,
     },
 
     search: { provider: 'local' },

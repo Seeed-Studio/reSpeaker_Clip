@@ -13,7 +13,7 @@ west flash --build-dir build-hello && nrfutil device reset
 ```
 
 Note: even this "hello world" boots through the custom signed MCUboot
-bootloader (see `docs/custom_app_guide.md`); the board sysbuild config
+bootloader (see `docs/firmware/custom-app.md`); the board sysbuild config
 provides MCUboot and the network-core radio image automatically.
 
 ## Usage
