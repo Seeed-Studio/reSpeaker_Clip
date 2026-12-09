@@ -1,5 +1,31 @@
 # reSpeaker Clip - Product Requirements Document
 
+> **Where this document and the firmware differ, the firmware wins.** These
+> are the requirements the project was built against; the implementation
+> moved on in places. The device as it is described in the
+> [AT Command Reference](../protocol/at-commands.md),
+> [BLE File Transfer](../protocol/ble-file-transfer.md),
+> [UDP File Transfer](../protocol/udp.md),
+> [States, Events and the Button](../protocol/events.md),
+> [Architecture](architecture.md) and
+> [Power Management](power.md). Known differences:
+>
+> - Errors are `{"ok":false,"msg":"..."}` — the key is `msg`, not `error`.
+> - Recordings are raw Opus packets with a two-byte length prefix, not Ogg.
+> - `session.json` holds `id`, `duration`, `files` and `synced`; its `mode` is
+>   the channel layout (`"mono"`).
+> - The heap is 70 912 bytes, not 128 KB, and the image has 440 KB of SRAM.
+> - Pairing requires an encrypted link (level 2) with Just Works; LE Secure
+>   Connections is not enforced.
+> - `AT+PAIR=reset` also erases the settings and the SD card.
+> - There is no SD-card insertion detection (the card sits inside the housing),
+>   no recording-time display and no device-side UDP heartbeat.
+> - A transfer cannot be paused; it can be cancelled and resumed from a file.
+> - `TRANSMITTING`, `ERROR` and `OTA` are never entered; a download does not
+>   change the device state.
+> - Noise suppression and dereverberation are set at build time; there is no
+>   AT command for them.
+
 ## 1. Product Overview
 
 ### 1.1 Product Vision
