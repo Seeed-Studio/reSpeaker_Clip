@@ -242,7 +242,7 @@ static int fast_anim_wave(int phase, int period, int min_val, int max_val)
 	float wave_width = GET_ANIM_WAVE_WIDTH();
 	float scaled_angle = (float)wave_peaks * angle * wave_width;
 
-	float factor = (1.0f - (float)cos(scaled_angle)) / 2.0f;
+	float factor = (1.0f - cosf(scaled_angle)) / 2.0f;
 
 	return min_val + (int)(factor * (max_val - min_val));
 }

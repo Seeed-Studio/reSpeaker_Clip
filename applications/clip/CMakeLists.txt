@@ -16,6 +16,7 @@ target_include_directories(app PRIVATE include)
 
 # Source files
 target_sources(app PRIVATE
+    src/libc_shims.c
     src/main.c
     src/clip_event.c
     src/config.c

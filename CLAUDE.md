@@ -68,7 +68,7 @@ Snippets are in `applications/clip/snippets/`. Each snippet has a conf file, opt
 |---------|---------|---------|
 | `production` | Low-power production firmware | Disables UART console + UART log backend (`CONFIG_CONSOLE=n`, `CONFIG_UART_CONSOLE=n`, `CONFIG_LOG_BACKEND_UART=n`); FS log default follows (off). Idle ~350µA at 3.7V vs ~higher for the debug build. |
 
-The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`). Use the `production` snippet for battery/production builds where the console leak matters.
+The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`); DBG (`AT+LOG=debug`) is compiled for the `audio` and `wifi` modules only. Use the `production` snippet for battery/production builds where the console leak matters.
 
 **Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (debug ≈ 944.7 KB, production ≈ 936.8 KB at 1.0.0). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. When the budget is hit, cut logging first.
 
@@ -326,7 +326,7 @@ PMIC (I2C1 @ 0x6b): BUCK1 (motor), BUCK2 (main 3.3V), LDO1 (mic 1.8V), LDO2 (SD 
 
 - `boards/seeed/clip/` - Board Support Package (device trees, Kconfig, CMake)
 - `applications/clip/` - Main application
-  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, haptic.c, icons.c, storage.c, transfer.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
+  - `src/` - main.c, at_commands.c, at_server.c, audio.c, battery.c (+ generated `battery_model.inc`), ble.c, button.c, clip_event.c, config.c, display.c, haptic.c, icons.c, libc_shims.c, storage.c, transfer.c, transport.c, transport_ble.c, transport_udp.c, usb_cdc.c, wifi.c, wifi_udp.c
   - `include/` - Headers for each module
   - `sysbuild/` - MCUboot + network-core radio sysbuild config
   - `tests/clip/` - Python library (wifi.py, codec.py, transfer.py, etc.)

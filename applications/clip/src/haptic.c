@@ -10,7 +10,7 @@
 #include <zephyr/logging/log.h>
 #include "haptic.h"
 
-LOG_MODULE_REGISTER(haptic, CONFIG_CLIP_LOG_LEVEL);
+LOG_MODULE_REGISTER(haptic, LOG_LEVEL_INF); /* flash budget (SN page, see linker/sn_reserve.ld): DBG is compiled for audio/wifi only */
 
 /* Motor control GPIO - P1.06 controls PMIC GPIO1 which controls BUCK1 (MOTOR_3V3)
  *

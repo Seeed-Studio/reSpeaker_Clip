@@ -16,7 +16,7 @@
 #include "display.h"
 #include "haptic.h"
 
-LOG_MODULE_REGISTER(button, CONFIG_CLIP_LOG_LEVEL);
+LOG_MODULE_REGISTER(button, LOG_LEVEL_INF); /* flash budget (SN page, see linker/sn_reserve.ld): DBG is compiled for audio/wifi only */
 
 /* Button device from device tree */
 static const struct device *button_dev = DEVICE_DT_GET(DT_NODELABEL(usr_btn));

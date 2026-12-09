@@ -29,7 +29,7 @@
 #include "wifi.h"
 #include "audio.h"
 
-LOG_MODULE_REGISTER(battery, CONFIG_CLIP_LOG_LEVEL);
+LOG_MODULE_REGISTER(battery, LOG_LEVEL_INF); /* flash budget (SN page, see linker/sn_reserve.ld): DBG is compiled for audio/wifi only */
 
 /* Charger status bitmasks (BCHGCHARGESTATUS register) */
 #define CHG_STATUS_COMPLETE_MASK BIT(1)

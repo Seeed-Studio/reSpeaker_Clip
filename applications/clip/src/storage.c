@@ -23,7 +23,7 @@
 #include "transfer.h"
 #include "audio.h"
 
-LOG_MODULE_REGISTER(storage, CONFIG_CLIP_LOG_LEVEL);
+LOG_MODULE_REGISTER(storage, LOG_LEVEL_INF); /* flash budget: DBG kept for audio/wifi only (SN page budget) */
 
 /* SD Card and File System */
 static FATFS fat_fs;

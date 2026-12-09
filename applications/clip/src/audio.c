@@ -1485,7 +1485,7 @@ static void calculate_energy_level(int16_t *pcm_data, int frame_size)
     }
 
     /* Calculate RMS */
-    int32_t rms = (int32_t)sqrt((float)sum_squares / frame_size);
+    int32_t rms = (int32_t)sqrtf((float)sum_squares / frame_size);
 
     /* Map RMS to 0-10 range using logarithmic scale
      * Adjusted for microphone noise floor (~300-400 RMS)
