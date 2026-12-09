@@ -29,8 +29,8 @@ Two images per release, both sysbuilds (MCUboot + app core + ipc-radio):
 # Debug
 west build --build-dir build-clip --pristine --board clip/nrf5340/cpuapp applications/clip
 
-# Production (app-dir snippets are auto-discovered under NCS v3.3.0;
-# CI additionally passes -DSNIPPET_ROOT="$(pwd)/applications/clip")
+# Production (SNIPPET_ROOT is required: under sysbuild the app's own
+# snippets/ directory is not searched)
 west build --build-dir build-clip-prod --pristine --board clip/nrf5340/cpuapp applications/clip \
   -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production
 ```

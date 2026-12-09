@@ -60,10 +60,10 @@ default follows (off). Use it for battery/production builds where the console
 leak matters.
 
 ```sh
-# app-dir snippets are auto-discovered under NCS v3.3.0:
+# SNIPPET_ROOT is required: under sysbuild the app's own snippets/ directory
+# is not searched (plain -DSNIPPET=production fails with "snippets not found")
 west build --build-dir build-clip-prod --board clip/nrf5340/cpuapp applications/clip \
   -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production
-# (CI additionally passes -DSNIPPET_ROOT="$(pwd)/applications/clip"; equivalent.)
 ```
 
 The default (no-snippet) build is the **debug** image: UART console on, FS log

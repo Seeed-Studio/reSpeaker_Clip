@@ -1,7 +1,12 @@
 # reSpeaker Clip — BLE AT 协议规范（中文版）
 
-> 本文件是 [`protocol.md`](protocol.md) 的中文译本，与固件 `applications/clip/src/at_commands.c` 同步审核更新。
+> 本文件是 [`protocol.md`](protocol.md) 的中文译本。
 > 两者如有出入，以英文原版为准；代码块、字段名、错误消息均为设备实际字节，不翻译。
+>
+> **翻译最后更新于固件 0.1.5**，此后的改动尚未翻译：1.0.0 新增的 `AT+WSTA`
+> （WiFi STA 模式）、`AT+UDP`（局域网同步服务器）、`AT+BATT` 的充电诊断字段、
+> `AT+DEVICE` 的 `dev` / `sn`，以及 `AT+WIFI?` 的 `mode` / `supp` / `last_error`。
+> 这些内容请直接看英文原版。
 
 ## 1. 协议概述
 

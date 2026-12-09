@@ -84,8 +84,11 @@ west build --build-dir build-clip --board clip/nrf5340/cpuapp applications/clip
 **Production (low-power, console off):**
 ```sh
 west build --build-dir build-clip-prod --board clip/nrf5340/cpuapp applications/clip \
-  -- -DSNIPPET=production
+  -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production
 ```
+(`SNIPPET_ROOT` is required: under sysbuild the app's own `snippets/` directory
+is not searched, so a plain `-DSNIPPET=production` fails with "snippets not
+found". It must be an absolute path.)
 
 > **Board identifier**: `clip/nrf5340/cpuapp` (NOT `respeaker/...`)
 
