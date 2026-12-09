@@ -87,8 +87,25 @@ static bool start_pending;
 static enum audio_mode current_mode = AUDIO_MODE_MERGE;
 static int opus_channels = 1;
 
-/* Semaphore for blocking audio thread when not recording */
-static K_SEM_DEFINE(audio_start_sem, 0, 1);
+/* Start requests travel with their own parameters and a generation
+ * number. A plain "flag + semaphore" protocol could not cancel a start that
+ * was already queued: a STOP in the start window only set stop_requested,
+ * the next START cleared it again, and the leftover token then started a
+ * recording nobody had asked for — the state machine said IDLE while the
+ * mic kept writing to the card ("zombie recording", CLIP-015-001). Now
+ * every START and every STOP bumps start_gen; the audio thread drops queued
+ * requests whose generation is not the current one, and initialises from
+ * the request's own parameters instead of globals a newer START may have
+ * overwritten. */
+struct audio_start_req {
+    uint32_t gen;
+    enum audio_mode mode;
+    bool persists;
+    char session_id[STORAGE_SESSION_ID_LEN];
+};
+
+K_MSGQ_DEFINE(audio_start_q, sizeof(struct audio_start_req), 4, 4);
+static volatile uint32_t start_gen;
 
 /* Mutex for protecting recording state */
 static K_MUTEX_DEFINE(audio_state_mutex);
@@ -319,8 +336,20 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     start_pending = true;
     k_sem_reset(&stop_done_sem);
 
-    /* Wake up audio thread by giving semaphore */
-    k_sem_give(&audio_start_sem);
+    /* Hand the request (with its parameters) to the audio thread */
+    struct audio_start_req req = {
+        .gen = ++start_gen,
+        .mode = mode,
+        .persists = persists,
+    };
+    strncpy(req.session_id, current_session_id, sizeof(req.session_id) - 1);
+    ret = k_msgq_put(&audio_start_q, &req, K_NO_WAIT);
+    if (ret != 0) {
+        start_pending = false;
+        k_mutex_unlock(&audio_state_mutex);
+        LOG_ERR("start queue full");
+        return -ENOMSG;
+    }
     k_mutex_unlock(&audio_state_mutex);
 
     LOG_INF("rec start (mode=%d, %s)", mode, current_session_id);
@@ -342,12 +371,18 @@ int audio_stop_recording(void)
 {
     k_mutex_lock(&audio_state_mutex, K_FOREVER);
 
+    /* Bumping the generation cancels any start still queued (the audio
+     * thread drops requests with a stale generation) and marks the one
+     * being initialised as stopped. */
+    start_gen++;
+
     if (!recording_active) {
-        /* Recording not yet active, but start may be pending (semaphore given
-         * but audio thread hasn't processed it yet). Set stop_requested so
-         * the audio thread skips the pending start.
-         */
+        /* Recording not yet active: a start is queued or the audio thread
+         * is still inside its multi-second init. Either way the request is
+         * cancelled by the generation bump above; there is nothing to wait
+         * for. */
         stop_requested = true;
+        start_pending = false;
         k_mutex_unlock(&audio_state_mutex);
         return 0;
     }
@@ -750,19 +785,28 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
     ARG_UNUSED(p3);
 
     while (true) {
-        /* Wait for start signal (blocks here) */
-        k_sem_take(&audio_start_sem, K_FOREVER);
+        struct audio_start_req req;
 
-        /* Check if stop was requested before we started */
-        if (stop_requested) {
+        /* Wait for a start request (blocks here) */
+        k_msgq_get(&audio_start_q, &req, K_FOREVER);
+        start_pending = false;
+
+        /* Stale: a STOP (or a newer START) came after this request was
+         * queued. Drop it — never start it. */
+        if (req.gen != start_gen || stop_requested) {
             stop_requested = false;
-            start_pending = false;   /* single-word store; we own it here */
             continue;
         }
 
+        /* Initialise from the request's own parameters. */
+        session_persists = req.persists;
+        current_mode = req.mode;
+        opus_channels = (req.mode == AUDIO_MODE_STEREO) ? 2 : 1;
+        strncpy(current_session_id, req.session_id, sizeof(current_session_id) - 1);
+        current_session_id[sizeof(current_session_id) - 1] = '\0';
+
         /* Perform initialization in audio thread context */
-        ret = audio_start_recording_internal(current_mode);
-        start_pending = false;
+        ret = audio_start_recording_internal(req.mode);
         if (ret < 0) {
             LOG_ERR("Failed to start recording: %d", ret);
             /* The dispatcher already committed RECORDING when it accepted
