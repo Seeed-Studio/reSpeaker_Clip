@@ -3,10 +3,17 @@ name: docs
 # Publishes docs/ as a VitePress site to GitHub Pages:
 #   https://seeed-studio.github.io/reSpeaker_Clip/
 #
-# Rebuilt when anything under docs/ changes on `main`; pull requests get the
-# build only (VitePress fails on a dead link, so a broken link never reaches
-# the site). workflow_dispatch builds and deploys from any branch, e.g. to
-# preview a release branch.
+# The site is the current documentation, and under /v<version>/ an archived
+# copy of every firmware release from 1.0.0 on (docs/scripts/build.sh builds
+# both).
+#
+# Rebuilt on every push to `main`. A pushed release tag (vX.Y.Z) rebuilds it as
+# well, so that the archived copy of the new release appears without waiting for
+# another change: the site is then built from `main`, where the release has to
+# be reachable for its copy to be made. Pull requests get the build only
+# (VitePress fails on a dead link, so a broken link never reaches the site);
+# workflow_dispatch builds and deploys from any branch, e.g. to preview a
+# release branch.
 #
 # `base` in docs/.vitepress/config.mts must match the repository name: it is
 # what makes page and asset URLs work under the /reSpeaker_Clip/ project path.
@@ -16,9 +23,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths:
-      - 'docs/**'
-      - '.github/workflows/docs.yml'
+    tags: ['v[0-9]*']
   pull_request:
     branches: [main]
     paths:
@@ -43,8 +48,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Full history: "Last updated" is the file's last commit time.
+          # All history and tags: "Last updated" is the file's last commit
+          # time, and the archived copies are made from the release tags.
           fetch-depth: 0
+          # A tag push builds the site from main, not from the tagged commit.
+          ref: ${{ github.ref_type == 'tag' && 'main' || '' }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -57,8 +65,8 @@ jobs:
         run: npm ci
         working-directory: docs
 
-      - name: Build
-        run: npm run build
+      - name: Build the site and the archived copies
+        run: npm run build:all
         working-directory: docs
 
       - name: Set up Pages

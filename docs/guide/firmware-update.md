@@ -61,6 +61,11 @@ tag, each containing the 8 artifacts listed below:
   `dfu_application.zip`, `merged.hex`, ...); Releases just package them with
   version-tagged names.
 
+Staying on an older firmware for a while? Each release keeps its own copy of
+this documentation: pick the version in the **Version** menu at the top of the
+site. The version a device runs is shown in the app's device page, or answers
+to `AT+VERSION`.
+
 ## Artifacts (the 8 files per release)
 
 Every GitHub Release (and every local build) produces these — on Releases they

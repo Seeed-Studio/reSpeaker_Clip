@@ -54,7 +54,9 @@ app, the Python tools and anything you write yourself.
   failure is `{"ok":false,"msg":"..."}`. Every client depends on it.
 - **Version matters.** Commands are added release by release — router mode
   (`AT+WSTA`) and the sync-server setting (`AT+UDP`) exist since firmware
-  1.0.0. Check `AT+VERSION` and read the notes of the version you target.
+  1.0.0. Check `AT+VERSION` and read the notes of the version you target — or
+  switch this documentation to that release with the **Version** menu; every
+  release from 1.0.0 on keeps its own copy of these pages.
 
 ## Tutorials and examples
 

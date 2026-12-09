@@ -45,6 +45,28 @@
 }
 
 /* ----------------------------------------------------------------------- */
+/* Archived copy of a release (theme/ArchiveBanner.vue)                    */
+/* ----------------------------------------------------------------------- */
+
+/* config.mts gives every page of an archived copy this class; the default
+   theme offsets the navigation, the sidebar and the page content by
+   --vp-layout-top-height, which is the banner's height. */
+.Layout.has-banner {
+  --vp-layout-top-height: 40px;
+}
+
+.Layout.has-banner .vp-doc [id] {
+  scroll-margin-top: 120px;
+}
+
+/* The default theme leaves this one at the navigation bar's height. */
+@media (min-width: 960px) {
+  .Layout .VPLocalNav {
+    top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px));
+  }
+}
+
+/* ----------------------------------------------------------------------- */
 /* Pictures                                                                */
 /* ----------------------------------------------------------------------- */
 

@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",
+    "build:snapshots": "bash scripts/build-snapshots.sh",
+    "build:all": "bash scripts/build.sh",
     "preview": "vitepress preview"
   },
   "devDependencies": {

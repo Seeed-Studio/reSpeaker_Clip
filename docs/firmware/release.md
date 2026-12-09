@@ -70,6 +70,9 @@ CI (`.github/workflows/release.yml`) then automatically:
   as the body — and flagged as a **pre-release** (the workflow always passes
   `--prerelease`; clear the flag by hand for a final release).
 
+The documentation site keeps an archived copy of the release's pages from the
+tag as well — see [One archived copy per release](#one-archived-copy-per-release).
+
 ### Fixing a botched release
 
 If a release comes out wrong (bad artifact, missing fix), do **not** stack a
@@ -116,6 +119,33 @@ appear on the site when they reach `main`.
 Local preview: `cd docs && npm ci && npm run dev` (Node 20 or newer). The
 writing rules that keep a page working on both GitHub and the site are in
 `docs/README.md`.
+
+### One archived copy per release
+
+The site at its root describes the firmware as it is on `main` today. Every
+release from **1.0.0** on additionally keeps a frozen copy of its documentation
+under `/v<version>/`, so a device that runs 1.0.0 can be read up on with the
+pages of 1.0.0 rather than with those of a later release. The **Version** menu
+in the navigation switches between them, and an archived copy says so in a
+banner across the top.
+
+- Nothing extra to do at release time: push the tag, and the next deployment
+  of the site makes the copy from it. `docs/scripts/build-snapshots.sh`
+  extracts `docs/` as it was at the tag and builds it with the tag's own copy
+  of the site configuration. A pushed release tag rebuilds the site by itself,
+  from `main` — the release has to be reachable from `main` for its copy to be
+  made.
+- An archived copy is never edited. To correct a released page, fix it on
+  `main`; the copy changes only if the tag moves
+  ([Fixing a botched release](#fixing-a-botched-release)).
+- A release whose pages do not build is skipped with a warning; the deployment
+  still goes out.
+- Releases before 1.0.0 predate the site and have no archived copy.
+
+To build everything the way the deployment does — `docs/.vitepress/dist/`
+with one `v<version>/` directory per archived release — run
+`cd docs && npm run build:all`. It needs the release tags, so work on a full
+checkout rather than a shallow clone.
 
 ## Appendix: CI internals
 
