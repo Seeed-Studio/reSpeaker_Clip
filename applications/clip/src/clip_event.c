@@ -938,7 +938,15 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * start). The transition table already confines STOP to
          * RECORDING/PAUSED states. */
         if (!audio_is_recording() && !audio_start_pending()) {
-            return CLIP_EVENT_INVALID;
+            /* The machine says RECORDING but nothing is recording and no
+             * start is pending: the audio thread failed to start (it posts
+             * this event itself) or already stopped. Refusing here wedged
+             * START and STOP until reboot; commit IDLE instead. */
+            LOG_WRN("STOP with nothing recording (state %d) - resync to IDLE",
+                    (int)(enum clip_state)atomic_get(&g_state));
+            display_set_recording(false, false);
+            ble_notify_state_change("IDLE", audio_get_session_id(), -1);
+            return CLIP_EVENT_OK;
         }
 
         /* Feedback FIRST: haptic (non-blocking, own thread) + UI flags post

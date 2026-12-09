@@ -28,6 +28,7 @@
 #include "haptic.h"
 #include "clip.h"
 #include "config.h"
+#include "clip_event.h"
 #include "storage.h"
 #include "transfer.h"
 #include "ble.h"
@@ -715,8 +716,21 @@ static int audio_stop_recording_internal(void)
     LOG_DBG("Recording stopped, releasing CPU boost");
     clip_cpu_boost_release();
 
-    /* Note: Keep encoder and DSP initialized for next recording
-     * They will be reinitialized only if parameters change */
+    /* Release the codec state. The Opus encoder and the SpeexDSP
+     * preprocessor live in the system heap (70 KB in total) and used to be
+     * kept cached here: ~50 KB stayed allocated between recordings, so
+     * after the FIRST recording of a boot WiFi could no longer get its
+     * ~20 KB — "AP on fails after a recording" (ap:req=-22, heap_free
+     * 19 KB instead of 69 KB) — and a recording started after such a failed
+     * bring-up then failed to allocate and wedged the state machine in
+     * RECORDING. Re-creating both at the next start costs a few ms. */
+    cleanup_opus_encoder();
+    encoder_params.initialized = false;
+#ifdef CONFIG_SPEEXDSP
+    cleanup_speex_preprocessor();
+    speex_enabled = false;
+    dsp_params.initialized = false;
+#endif
 
     return 0;
 }
@@ -751,6 +765,13 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
         start_pending = false;
         if (ret < 0) {
             LOG_ERR("Failed to start recording: %d", ret);
+            /* The dispatcher already committed RECORDING when it accepted
+             * the START. Tell it the start failed so it goes back to IDLE;
+             * staying in RECORDING with nothing recording refused every
+             * later START ("already recording") and STOP ("not recording")
+             * until reboot. */
+            display_post_error("Rec Fail");
+            clip_post_event(CLIP_EVENT_STOP);
             continue;
         }
 
