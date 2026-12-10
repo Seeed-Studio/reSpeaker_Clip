@@ -681,6 +681,18 @@ void clip_event_process(void)
             goto notify;
         }
 
+        /* Special case: no recording while a data reset is wiping the card
+         * and the settings. AT+PAIR=reset runs it in the background for
+         * ~10 s, and the button still started recordings in that window —
+         * the format then pulled the card from under the microphone. */
+        if (clip_data_reset_pending() && item.event == CLIP_EVENT_START) {
+            LOG_WRN("Recording blocked: data reset in progress");
+            if (item.result) {
+                item.result->result = CLIP_EVENT_INVALID;
+            }
+            goto notify;
+        }
+
         uint8_t next = transition_table[current][item.event];
 
         if (next == TRANS_INVALID && sta_up) {

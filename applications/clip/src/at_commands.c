@@ -24,6 +24,7 @@
 #include "clip.h"
 #include "clip_event.h"
 #include <zephyr/net/net_ip.h>
+#include <zephyr/sys/atomic.h>
 #include "config.h"
 #include "udp_push.h"
 #include "battery.h"
@@ -47,6 +48,16 @@ static struct k_work_delayable reboot_work;
  * take long enough for the BLE client request to time out. */
 static struct k_work_delayable pair_reset_work;
 static bool reboot_clear_bonds;
+
+/* Set from the moment a data reset is accepted until the reboot. The event
+ * dispatcher and the START/DOWNLOAD handlers refuse anything that would
+ * hold the card or the settings while the reset wipes them. */
+static atomic_t data_reset_pending;
+
+bool clip_data_reset_pending(void)
+{
+    return atomic_get(&data_reset_pending) != 0;
+}
 static bool log_fs_active; /* set true only once main/AT+LOG activates the backend */
 static bool log_fs_debug;  /* backend filter level is DBG (AT+LOG=debug) */
 
@@ -77,6 +88,30 @@ static void pair_reset_work_handler(struct k_work *work)
 
     ARG_UNUSED(work);
 
+    int64_t start = k_uptime_get();
+
+    /* Nothing can start a recording once the reset is pending. One that was
+     * already in its start window when the command arrived is stopped here,
+     * before the card goes away from under the microphone. */
+    if (audio_is_recording() || audio_start_pending()) {
+        audio_stop_recording();
+        for (int i = 0; i < 50 && (audio_is_recording() || audio_start_pending()); i++) {
+            k_sleep(K_MSEC(100));
+        }
+    }
+
+    /* The bonds go first, here and not in the command handler: bt_unpair()
+     * disconnects the peer, and the reply to AT+PAIR=reset has to go out
+     * before that. Cleared in the handler, the reply was sent into a link
+     * that was already gone, and no BLE client ever saw it. */
+    err = ble_clear_bonds();
+    if (err != 0) {
+        LOG_WRN("pair reset: clear bonds %d", err);
+    } else if (settings_save() != 0) {
+        LOG_WRN("pair reset: persist cleared bonds");
+    }
+    int64_t bonds_ms = k_uptime_get() - start;
+
     /* Rebuild the settings file system while the user already accepts a
      * full reset: unpair clears bonds and wipes the SD card here, so the
      * rebuild (which loses bonds) costs nothing visible, and the unsynced
@@ -88,14 +123,17 @@ static void pair_reset_work_handler(struct k_work *work)
         battery_save_fg_state();
     }
 
+    int64_t settings_ms = k_uptime_get() - start - bonds_ms;
     err = storage_format_card();
     if (err != 0 && err != -ENODEV) {
         LOG_WRN("SD erase (pair reset) %d", err);
     }
+    LOG_WRN("pair reset: bonds %d ms, settings rebuilt %d ms, card erased %d ms (%d)",
+            (int)bonds_ms, (int)settings_ms,
+            (int)(k_uptime_get() - start - bonds_ms - settings_ms), err);
 
-    /* The AT reply was sent before this worker started. Reboot only after
-     * card deletion/formatting is complete. Bonds were already persisted by
-     * the command handler, so do not clear them again here. */
+    /* The AT reply went out before this worker started. Reboot only after
+     * the bonds, the settings and the card are done. */
     schedule_reboot(500, false);
 }
 
@@ -834,14 +872,19 @@ static int cmd_factory_handler(struct at_cmd_ctx *ctx, char *response, size_t le
     /* Destructive guard: formatting under an active recording/transfer
      * fails (f_mkfs on a held volume) — and previously still replied
      * ok:true while the erase was silently skipped. */
-    if (audio_is_recording() || transfer_is_active()) {
+    if (audio_is_recording() || audio_start_pending() || transfer_is_active()) {
         return create_json_response(false, "Recording or transfer active, stop first",
                                     NULL, response, len);
     }
 
+    /* The format runs right here while the event thread keeps dispatching
+     * button presses: from now on no recording may start. */
+    atomic_set(&data_reset_pending, 1);
+
     /* Perform factory reset (clear LittleFS config) */
     int err = config_factory_reset();
     if (err) {
+        atomic_clear(&data_reset_pending);
         return create_json_response(false, "Factory reset failed", NULL, response, len);
     }
 
@@ -859,6 +902,8 @@ static int cmd_factory_handler(struct at_cmd_ctx *ctx, char *response, size_t le
          * half-reset state stays visible and the recordings are provably
          * intact (previously this replied ok:true and continued). */
         LOG_ERR("Factory reset: SD format %d", err);
+        /* No reboot follows this failure: the device stays usable. */
+        atomic_clear(&data_reset_pending);
         return create_json_response(false,
             "Factory reset failed (SD format) — recordings NOT erased",
             NULL, response, len);
@@ -1225,34 +1270,27 @@ static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         }
 
         /* Destructive guard: the reset wipes the SD card in the background
-         * — refuse while a recording or transfer holds the card. */
-        if (audio_is_recording() || transfer_is_active()) {
+         * — refuse while a recording or transfer holds the card. A start
+         * still initialising holds it too. */
+        if (audio_is_recording() || audio_start_pending() || transfer_is_active()) {
             return create_json_response(false, "Recording or transfer active, stop first",
                                         NULL, response, len);
         }
+        atomic_set(&data_reset_pending, 1);
 
-        /* Clear and persist pairing configuration before acknowledging the
-         * reset. The SD card erase is deliberately deferred: FATFS may take
-         * seconds to remove a card full of old recordings. */
-        int err = ble_clear_bonds();
-        if (err != 0) {
-            LOG_WRN("clear pairing bonds: %d", err);
-            return create_json_response(false, "Failed to clear pairing", NULL,
-                                        response, len);
-        }
-
-        err = settings_save();
-        if (err != 0) {
-            LOG_WRN("persist cleared pairing: %d", err);
-            return create_json_response(false, "Failed to save pairing reset", NULL,
-                                        response, len);
-        }
-
-        /* Reserve a delayed worker before returning. Its delay gives the AT
-         * transport the same response window previously used for reboot. */
-        err = k_work_schedule(&pair_reset_work, K_MSEC(500));
+        /* Acknowledge first. bt_unpair() drops the very link this reply
+         * travels on, so the bonds are cleared by the worker below — after
+         * the 500 ms that gives the reply the same window a reboot has.
+         * Cleared here, the reply went out after the link was gone: no BLE
+         * client ever saw it and every app sat out its whole command
+         * timeout, which is what "unpair takes forever" was. The card erase
+         * is deferred for the same reason as before: FATFS may take seconds
+         * to remove a card full of old recordings. A failed bond clear or
+         * settings write is logged by the worker. */
+        int err = k_work_schedule(&pair_reset_work, K_MSEC(500));
         if (err < 0) {
-            LOG_ERR("schedule SD erase: %d", err);
+            LOG_ERR("schedule pair reset: %d", err);
+            atomic_clear(&data_reset_pending);
             return create_json_response(false, "Failed to schedule SD erase", NULL,
                                         response, len);
         }
@@ -1261,16 +1299,22 @@ static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                                     "{\"rebooting\":true,\"sd_erase\":\"pending\"}",
                                     response, len);
     } else {
-        /* AT+PAIR? - Query pairing status */
+        /* AT+PAIR? - Query pairing status. `value` and `addr` at the top
+         * level: that is what every client reads (the app, the Flutter /
+         * Android / iOS SDKs and the Python library). The payload used to be
+         * passed where a message belongs, which produced
+         * {"ok":true,"msg":""paired","addr":"..""} — not JSON, so the reply
+         * failed to parse on every client. */
         char addr[18] = {0};
         bool bonded = (ble_get_bond_addr(addr, sizeof(addr)) == 0);
 
         if (bonded) {
             char data[64];
-            snprintf(data, sizeof(data), "\"paired\",\"addr\":\"%s\"", addr);
-            return create_json_response(true, data, NULL, response, len);
+            snprintf(data, sizeof(data), "{\"value\":\"paired\",\"addr\":\"%s\"}", addr);
+            return create_json_response(true, NULL, data, response, len);
         } else {
-            return create_json_response(true, "\"unpaired\"", NULL, response, len);
+            return create_json_response(true, NULL, "{\"value\":\"unpaired\"}",
+                                        response, len);
         }
     }
 }
@@ -1314,8 +1358,9 @@ static int cmd_format_handler(struct at_cmd_ctx *ctx, char *response, size_t len
 
     /* Refuse while anything still owns the card: formatting unmounts it and
      * f_mkfs on a volume the transfer thread is still reading corrupts FAT
-     * or leaves the card unmounted. FACTORY and PAIR already guard this. */
-    if (audio_is_recording() || transfer_is_active()) {
+     * or leaves the card unmounted. FACTORY and PAIR already guard this. A
+     * start still initialising owns it too (the pipeline is not up yet). */
+    if (audio_is_recording() || audio_start_pending() || transfer_is_active()) {
         return create_json_response(false, "Recording or transfer active, stop first",
                                     NULL, response, len);
     }
@@ -1338,6 +1383,11 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     struct clip_context *c = clip_get_context();
     enum recording_mode rec_mode;
     bool rtc_request = false;
+
+    if (clip_data_reset_pending()) {
+        return create_json_response(false, "Data reset in progress, wait for the reboot",
+                                    NULL, response, len);
+    }
 
     /* Critical-battery lockout (see battery.c): answer with a clear
      * message up-front; the event-layer guard covers the button path. */
@@ -2049,6 +2099,11 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
 
     if (!is_valid_session_id(session_id)) {
         return create_json_response(false, "Invalid session ID", NULL, response, len);
+    }
+
+    if (clip_data_reset_pending()) {
+        return create_json_response(false, "Data reset in progress, wait for the reboot",
+                                    NULL, response, len);
     }
 
     /* RTC live stream: the session lives in RAM, not on the SD card.

@@ -157,4 +157,15 @@ bool clip_get_current_time(uint16_t *out_year, uint8_t *out_month, uint8_t *out_
  */
 const char *clip_state_to_string(enum clip_state state);
 
+/**
+ * @brief Whether a data reset (AT+PAIR=reset, AT+FACTORY=confirm) is wiping
+ * the card and the settings.
+ *
+ * True from the moment the command is accepted until the reboot. No
+ * recording may start in that window.
+ *
+ * @return true while the reset is running
+ */
+bool clip_data_reset_pending(void);
+
 #endif /* CLIP_H */
