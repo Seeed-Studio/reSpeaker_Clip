@@ -181,7 +181,7 @@ App                              Device
 **Key points:**
 - All frames for a session are sent on the same File Data characteristic
 - AT command responses continue to arrive on the Response characteristic during transfer
-- The device can process AT commands (e.g., `AT+GSTAT`) concurrently with file transfer
+- The device answers AT commands (e.g., `AT+GSTAT`) while the transfer runs: the reply does not wait for the download to end
 
 ### 4.5 Flow Control
 

@@ -836,17 +836,16 @@ paused (use `AT+RESUME`). No busy path waits silently.
 
 **AT replies during a BLE download:**
 
-The reply to any command sent **into** a running BLE download is evaluated at
-once but delivered only when the download ends. The file stream takes every
-ATT TX buffer and the transfer thread outranks the AT server thread, so the
-reply waits behind the data (measured: `AT+GSTAT` sent 1 s into a 73 KB
-download was answered 6.5 s later, with the download finished). The sending
-thread blocks meanwhile, so further commands queue behind that first one.
-The state and mark events (`{"event":...}`) are sent by a thread that outranks
-the transfer and are not delayed. Clients should not poll AT commands while a
-BLE download runs; `AT+CANCEL` is evaluated at once and its reply arrives
-right after the transfer thread stops. Over UDP (Wi-Fi) the AT reply does not
-share a buffer with the file stream.
+A command sent **into** a running BLE download is answered while the download
+runs: the transfer thread steps aside for a reply that is waiting for an ATT
+buffer (measured: `AT+GSTAT` one second into a 120 KB download was answered
+0.3 s later, with the download still running). It used to hold every buffer
+and outrank the AT server thread, so the reply came when the download ended
+(6.5 s later on a 73 KB download). The state and mark events
+(`{"event":...}`) are not delayed either. Commands that would collide with
+the transfer are refused at once (`"Transfer already in progress"`,
+`"Transfer active"`). Over UDP (Wi-Fi) the AT reply does not share a buffer
+with the file stream.
 
 **Error Cases:**
 - `{"ok":false,"msg":"Transfer already in progress"}` (immediate — see above) / `"Session or file not found"`

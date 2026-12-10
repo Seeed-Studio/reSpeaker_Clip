@@ -287,7 +287,7 @@ The device has 33 commands in 1.0.0, each specified in the
 
 **FR-3.6.3**: The system shall support transfer cancel via AT+CANCEL. An interrupted or cancelled download is resumed by starting it again: the files already transferred (`synced` in `session.json`) are skipped. There is no paused transfer state
 
-**FR-3.6.4**: The system shall allow non-blocking commands during transfer
+**FR-3.6.4**: The system shall allow non-blocking commands during transfer. A reply is not delayed by a running download: the transfer thread yields its ATT buffers to a waiting reply (measured: 0.3 s one second into a BLE download)
 
 **FR-3.6.5**: The system shall update synced_files count in session.json on successful file transfer
 

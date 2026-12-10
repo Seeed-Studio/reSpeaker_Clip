@@ -82,7 +82,7 @@ a client sees them, and the order of magnitude is what matters:
 | `AT+LIST` / `AT+LIST?<page>&<per_page>` / `AT+LIST=<id>` | 0.1–1.3 s (the card) |
 | `AT+STOP` | up to about 3 s (the audio thread flushes the last buffers) |
 | `AT+WIFI=on`, `AT+WSTA=<ssid>,<psk>` | up to 40 s |
-| Anything sent into a running BLE download | answered when the download ends |
+| Anything sent into a running BLE download | as fast as otherwise (the transfer thread steps aside for the reply) |
 
 A client should therefore wait 10 s or more for a setter and several seconds
 for a card command, and must not take a slow answer for a lost one: there is

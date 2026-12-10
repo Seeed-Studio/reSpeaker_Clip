@@ -8,10 +8,10 @@ response must never be attributed to the next command. After a
 `CommandTimeoutError`, disconnect and reconnect (the context manager
 makes this a `async with` re-entry). This is by design, not a bug.
 
-A command issued while a recording is being downloaded over BLE is answered
-only when the download ends — the firmware's file stream holds the BLE
-buffers, and the reply waits behind the data. Do not send commands during a
-`download_session()`; `cancel_download()` is evaluated at once.
+On firmware older than 1.0.0 a command issued while a recording is being
+downloaded over BLE was answered only when the download ended — the file
+stream held the BLE buffers. On 1.0.0 the reply arrives while the download
+runs. `cancel_download()` is evaluated at once in both.
 
 ## Cannot connect over BLE
 

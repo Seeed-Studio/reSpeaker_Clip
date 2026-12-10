@@ -185,10 +185,10 @@ All derive from `ClipError`: `ConnectionError`, `DisconnectedError`,
   comes, further commands raise `ConnectionError` until
   `disconnect()` and `connect()`. An empty command is refused on the spot:
   nothing on the device answers a zero-length write.
-- **A command sent during a BLE download answers only when the download
-  ends.** The file stream holds the BLE buffers, so the reply waits behind
-  the data. Avoid commands while `download_session()` runs; `cancel()` is
-  acted on at once.
+- **A command sent during a BLE download is slow to arrive** (firmware
+  before 1.0.0: it waited for the download to end). The file stream held
+  the BLE buffers. On 1.0.0 the reply comes while the download runs; on an
+  older device avoid commands while `download_session()` runs.
 - **CRC mismatch or zero files.** Bluetooth stacks sometimes drop
   notifications under load. Reconnect and sync again — `SessionSync` resumes.
 - **Slow downloads.** Use Wi-Fi for large sessions.

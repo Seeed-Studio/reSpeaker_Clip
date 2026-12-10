@@ -133,12 +133,11 @@ async def access_point(device: ClipDevice, commands: ClipCommands):
 async def download_in_flight(device: ClipDevice, commands: ClipCommands, session_id):
     """A download that is still running when the body executes.
 
-    One command per download. The file stream takes every BLE TX buffer and
-    the transfer thread outranks the AT server thread, so the reply to a
-    command sent into a download is delivered when the download ends (AT+GSTAT
-    sent 1 s into a 73 KB download was answered 6.5 s later, with the download
-    finished -- measured 2026-12-10). The command is still evaluated at once,
-    so what it says is what the device saw during the download.
+    The reply arrives while the download runs: the transfer thread steps
+    aside for a reply that is waiting for a BLE buffer. It used to hold every
+    buffer and outrank the AT server thread, so a command sent into a
+    download was answered only when the download ended (AT+GSTAT, 6.5 s later
+    on a 73 KB download -- measured 2026-12-10, before the fix).
     """
     await commands.ensure_idle()
     device._clear_file_state()                  # the last transfer's done flag
@@ -370,19 +369,25 @@ class TestWhileWifiIsOn:
 @pytest.mark.slow
 class TestWhileTransferring:
     """A download is not a state (GSTAT says IDLE) and does not block a
-    recording; the commands that would collide with it are refused. One
-    command per download, see download_in_flight()."""
+    recording; the commands that would collide with it are refused. A
+    command sent into a download is answered while it runs, see
+    download_in_flight()."""
 
-    async def test_gstat_says_idle(self, device: ClipDevice, commands: ClipCommands,
-                                   long_session):
+    async def test_a_command_is_answered_while_the_download_runs(
+            self, device: ClipDevice, commands: ClipCommands, long_session):
         async with download_in_flight(device, commands, long_session):
             assert device._transfer_complete is False
             sent = time.monotonic()
             body = data(await device.send_command("AT+GSTAT", timeout=90))
-            print(f"\nAT+GSTAT answered {time.monotonic() - sent:.1f} s after it was sent, "
+            elapsed = time.monotonic() - sent
+            print(f"\nAT+GSTAT answered {elapsed:.1f} s after it was sent, "
                   f"download finished meanwhile: {device._transfer_complete}")
             assert body["state"] == "IDLE" and body["recording"] is False
             assert body["session"] is None
+            # Before the transfer thread stepped aside: 6.5 s, the rest of a
+            # 73 KB download. The download itself is still running.
+            assert elapsed < 5.0, f"answered {elapsed:.1f} s after it was sent"
+            assert device._transfer_complete is False, "the download had already ended"
 
     async def test_a_download_of_another_session_is_refused(self, device: ClipDevice,
                                                             commands: ClipCommands,

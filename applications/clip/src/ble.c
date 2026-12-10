@@ -817,6 +817,13 @@ int ble_register_cmd_callback(ble_cmd_callback_t callback)
     return -EINVAL;
 }
 
+/* Replies and events that are waiting for an ATT buffer. bt_gatt_notify()
+ * blocks until a buffer is free, and the transfer thread outranks the AT
+ * server thread, so it used to take every buffer as it freed: a command sent
+ * during a BLE download was answered only when the download ended.
+ * ble_send_file_data() steps aside while this is non-zero. */
+static atomic_t g_replies_waiting;
+
 int ble_send(const uint8_t *data, uint16_t len)
 {
     int err;
@@ -835,6 +842,7 @@ int ble_send(const uint8_t *data, uint16_t len)
     max_len = bt_gatt_get_mtu(ble_ctx.conn) - 3;
 
     /* Split into chunks if needed */
+    atomic_inc(&g_replies_waiting);
     while (offset < len)
     {
         size_t chunk_len = len - offset;
@@ -846,6 +854,7 @@ int ble_send(const uint8_t *data, uint16_t len)
         err = bt_gatt_notify(ble_ctx.conn, &clip_svc.attrs[4],
                              data + offset, chunk_len);
         if (err) {
+            atomic_dec(&g_replies_waiting);
             LOG_ERR("notify fail chunk %d off %u: %d",
                     chunk_count, (uint32_t)offset, err);
             return err;
@@ -860,6 +869,7 @@ int ble_send(const uint8_t *data, uint16_t len)
         }
     }
 
+    atomic_dec(&g_replies_waiting);
     LOG_DBG("Sent %d chunks, total %u bytes", chunk_count, (uint32_t)len);
 
     return 0;
@@ -942,6 +952,14 @@ int ble_send_file_data(const uint8_t *data, uint16_t len)
 
     /* Refresh inactivity timeout on outgoing file data */
     ble_activity_refresh();
+
+    /* Let a waiting reply take the next buffer that frees (see
+     * g_replies_waiting above). Sleeping, not yielding: this thread has the
+     * higher priority. Bounded, so a count that never drops cannot stall the
+     * download for good. */
+    for (int i = 0; atomic_get(&g_replies_waiting) > 0 && i < 1000; i++) {
+        k_sleep(K_MSEC(1));
+    }
 
     /* Log progress every 100KB */
     total_sent += len;
