@@ -19,12 +19,11 @@ import time
 from pathlib import Path
 
 import pytest
-from bleak import BleakScanner
 
 from clip import ClipCommands, ClipDevice
 from clip.utils import validate_session_id
 
-from .at_reply import ISO_RE, MAC_RE, data, ok, refused, refused_saying
+from .at_reply import ISO_RE, MAC_RE, back_advertising, data, ok, refused, refused_saying
 
 # Bench only: a script that pairs this computer with the device again after a
 # reset cleared the bonds (the verified bluetoothctl recipe).
@@ -287,6 +286,7 @@ class TestStorage:
         assert isinstance(body["mounted"], bool)
         for key in ("total_mb", "free_mb", "used_mb", "used_pct", "recorded_mb"):
             assert isinstance(body[key], int) and body[key] >= 0, key
+        assert isinstance(body["unsynced"], bool)
         if body["total_mb"]:
             assert body["used_mb"] + body["free_mb"] <= body["total_mb"] + 1
 
@@ -863,24 +863,6 @@ class TestFactoryNeedsConfirm:
 # ---------------------------------------------------------------------------
 # Destructive: only with CLIP_TEST_DESTRUCTIVE=1, on a disposable board
 # ---------------------------------------------------------------------------
-
-async def back_advertising(address, started, within=90.0):
-    """Seconds after `started` when the device advertised again after a gap of
-    more than two seconds: it advertises briefly after the unpair, is gone
-    while it wipes and reboots, and is back after that."""
-    last_seen = gap_start = time.monotonic()
-
-    while time.monotonic() - started < within:
-        seen = await BleakScanner.find_device_by_address(address, timeout=0.4)
-        now = time.monotonic()
-        if seen is not None:
-            if gap_start is not None and now - gap_start > 2.0:
-                return now - started
-            last_seen, gap_start = now, None
-        elif gap_start is None:
-            gap_start = last_seen
-    return None
-
 
 @pytest.mark.destructive
 class TestDestructive:

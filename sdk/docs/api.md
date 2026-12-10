@@ -29,7 +29,7 @@ as `CommandTimeoutError`; transfer failures as `TransferError` /
 |--------|---------|---------|
 | `await clip.status()` | `Status` — state, recording, session, duration, battery, charging, temp, voltage, mode, free_space, device | `AT+GSTAT` |
 | `await clip.battery()` | `Battery` — percent, charging, voltage_mv, temperature_c | `AT+BATT` |
-| `await clip.storage()` | `Storage` — total_mb, free_mb, used_mb, used_percent, recorded_mb | `AT+STORAGE?` |
+| `await clip.storage()` | `Storage` — total_mb, free_mb, used_mb, used_percent, recorded_mb, unsynced (recordings on the card that were not downloaded yet) | `AT+STORAGE?` |
 | `await clip.device_name()` | `str` (advertised name) | `AT+DEVICE` |
 | `await clip.firmware_version()` | `str` | `AT+VERSION` |
 | `await clip.get_time()` | `datetime` | `AT+TIME?` |

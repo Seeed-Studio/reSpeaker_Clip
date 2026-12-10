@@ -1194,10 +1194,6 @@ open_file:
         return ret;
     }
 
-    /* Skip empty files — do NOT unlink them: host-visible state must
-     * not be mutated from the transfer thread, and deleting a 0-byte
-     * .opus while session.json still claims files:N turns the session
-     * into a json-only phantom the scan trusts forever. */
     /* 0-byte file: DELETE it on encounter and advance. The old
      * -ENOENT told the caller "session complete" -> the app received
      * TRANSFER_DONE with zero files and re-issued DOWNLOAD forever.

@@ -1005,8 +1005,9 @@ class ClipCommands:
         """SD storage statistics (AT+STORAGE?).
 
         Returns dict with mounted, total_mb, free_mb, used_mb, used_pct,
-        recorded_mb. Values are live when mounted, last-known (cached) while
-        the idle power-gate has the card unmounted.
+        recorded_mb, unsynced (recordings on the card that were not
+        downloaded yet). Values are live when mounted, last-known (cached)
+        while the idle power-gate has the card unmounted.
         """
         response = await self._send_and_check("AT+STORAGE?")
         return response.get('data', {})

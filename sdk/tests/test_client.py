@@ -17,7 +17,8 @@ async def test_current_firmware_status_and_storage_commands() -> None:
                                   "battery": 78, "charging": False, "temp": 25, "voltage": 3890,
                                   "mode": "enhanced", "bitrate": 32000, "free_space": 1000, "device": "Clip 8673"}},
             {"ok": True, "data": {"mounted": True, "total_mb": 1000, "free_mb": 750,
-                                  "used_mb": 250, "used_pct": 25, "recorded_mb": 200}},
+                                  "used_mb": 250, "used_pct": 25, "recorded_mb": 200,
+                                  "unsynced": True}},
         ]
     )
     async with ClipClient(transport) as client:
@@ -25,6 +26,7 @@ async def test_current_firmware_status_and_storage_commands() -> None:
         storage = await client.storage()
     assert status.battery_percent == 78
     assert storage.used_percent == 25
+    assert storage.unsynced is True
     assert transport.commands == ["AT+GSTAT", "AT+STORAGE?"]
 
 

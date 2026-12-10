@@ -307,7 +307,8 @@ AT+STORAGE?
     "free_mb": 14000,
     "used_mb": 1193,
     "used_pct": 7,
-    "recorded_mb": 980
+    "recorded_mb": 980,
+    "unsynced": false
   }
 }
 ```
@@ -319,10 +320,19 @@ AT+STORAGE?
 - `used_mb`: Used space in MB (`total - free`)
 - `used_pct`: Used percentage (0-100)
 - `recorded_mb`: Total recorded audio in MB (all sessions)
+- `unsynced`: The card holds recordings that were not downloaded yet — the
+  state of the "not synced" symbol on the display. Read from a flag the
+  device keeps, not from a walk over the card on every query
 
 > When the SD card is idle power-gated (unmounted), the last-known
-> `total_mb`/`free_mb` values are reported with `"mounted": false`.
-> `total_mb`/`free_mb` of 0 means the card was never seen at boot.
+> `total_mb`/`free_mb` values and the last `unsynced` are reported with
+> `"mounted": false`. `total_mb`/`free_mb` of 0 means the card was never
+> seen at boot.
+
+> A recording that a reset or an empty battery cut is never stopped, so
+> nothing closes its file: the first `AT+LIST` or `AT+DOWNLOAD` that meets
+> the session counts the files that reached the card and closes the record.
+> It counts as `unsynced` until they are downloaded.
 
 **Error Cases:**
 - `{"ok":false,"msg":"SET not supported"}` (`AT+STORAGE=<anything>`)

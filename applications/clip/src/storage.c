@@ -1530,6 +1530,36 @@ int storage_list_sessions_paginated(struct storage_session_info *sessions,
 
 }
 
+/* The session the microphone is writing right now, or is still starting.
+ * Only its session.json may say "recording": true and mean it; any other
+ * one that does was cut by a reset, a power loss or an empty start. */
+static bool session_is_live(const char *session_id)
+{
+    const char *live = audio_get_session_id();
+
+    return (audio_is_recording() || audio_start_pending()) && live != NULL &&
+           strcmp(live, session_id) == 0;
+}
+
+/* Close the book on a recording the device never stopped: write what is
+ * really on the card into its session.json. Until then the file said
+ * recording:true and every reader took that at face value -- the session
+ * counted as "not synced" for good (the symbol on the display, an
+ * unattended sync window at every boot) and reported synced:0 after it had
+ * been synced. The duration is an estimate from the bytes and the nominal
+ * bitrate; the frames that would tell the real one are not read here. */
+static void settle_interrupted_session(const char *session_id,
+                                       const struct storage_session_info *info)
+{
+    uint32_t duration = info->total_bytes / (CONFIG_CLIP_ENHANCED_BITRATE / 8);
+    int rc = update_session_json(session_id, duration, info->file_count,
+                                 info->total_bytes);
+
+    if (rc != 0) {
+        LOG_WRN("settle %s: %d", session_id, rc);
+    }
+}
+
 int storage_get_session_info(const char *session_id, struct storage_session_info *info)
 {
     char filepath[STORAGE_PATH_MAX];
@@ -1537,6 +1567,8 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
     char json_buf[512];
     int rc;
     ssize_t bytes_read;
+    bool unsettled = false;
+    bool live;
 
     if (!info || validate_session_id(session_id) != 0) {
         return -EINVAL;
@@ -1637,22 +1669,31 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
                 }
             }
 
-            /* Parse recording flag - if still recording, reset synced */
+            /* session.json still says "recording": true. For the session
+             * being recorded that is the truth. For any other one it is a
+             * leftover: the device was reset or ran out of power while it
+             * recorded, and nothing ever closed the file. */
             p = strstr(json_buf, "\"recording\":");
-            if (p && strncmp(p + 12, "true", 4) == 0)
-            {
-                info->synced_files = 0; /* Still recording, nothing synced yet */
-            }
-            /* Note: do NOT override synced_files when recording is done.
-             * The synced field in session.json is the authoritative value. */
+            unsettled = p && strncmp(p + 12, "true", 4) == 0;
+            /* Note: synced_files is not overridden when the recording is
+             * done. The synced field in session.json is the authoritative
+             * value. */
         }
     }
 
+    live = session_is_live(session_id);
+    if (live) {
+        info->synced_files = 0;    /* still recording: nothing is synced for good */
+    }
+    unsettled = unsettled && !live;
+
     /* If session.json had valid file data, trust it and skip the scan.
      * Directory scan is only needed when session.json is missing or stale
-     * (e.g., power loss during recording).
+     * (e.g., power loss during recording) -- and for an unsettled session,
+     * whose count is the segments that were closed: the file that was open
+     * when the device died is not among them.
      */
-    if (info->file_count > 0) {
+    if (info->file_count > 0 && !unsettled) {
         return 0;
     }
 
@@ -1693,6 +1734,13 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
                            sub_entry.name[0] != '\0') {
                         size_t slen = strlen(sub_entry.name);
                         if (slen == 9 && strcmp(sub_entry.name + 4, ".opus") == 0) {
+                            /* A file with no bytes holds no recording. It
+                             * counts only for the session being recorded,
+                             * whose first file is empty until its first
+                             * flush. */
+                            if (sub_entry.size == 0 && !live) {
+                                continue;
+                            }
                             file_count++;
                             actual_bytes += (uint64_t)sub_entry.size;
                         }
@@ -1706,7 +1754,17 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
         if (file_count > 0) {
             info->file_count = file_count;
             info->total_bytes = actual_bytes;
+        } else if (unsettled) {
+            info->file_count = 0;
+            info->total_bytes = 0;
         }
+    }
+
+    if (unsettled) {
+        settle_interrupted_session(session_id, info);
+    }
+    if (info->synced_files > info->file_count) {
+        info->synced_files = info->file_count;
     }
 
     return 0;
@@ -1796,6 +1854,13 @@ bool storage_has_unsynced_sessions(void)
 		return true;
 	}
 
+	/* An unmounted card (the idle power-gate) answers nothing: the walk
+	 * would find no directory at all and report "nothing unsynced", and
+	 * that would be persisted. Keep the flag as it is. */
+	if (!storage_is_mounted()) {
+		return unsynced_loaded && unsynced_cached;
+	}
+
 	/* Fast path: persisted flag false -> no unsynced audio, no card
 	 * access at all. Flag true (or first boot, never stored) ->
 	 * bounded newest-first verification walk; the result is persisted
@@ -1858,7 +1923,16 @@ static bool session_json_unsynced(const char *session_dir)
     }
     p = strstr(buf, "\"recording\":");
     if (p && strncmp(p + 12, "true", 4) == 0) {
-        return true; /* active recording always counts */
+        /* Never closed by a STOP: the recording that is running (answered
+         * before this walk began, unless it is still in its start window),
+         * or one that a reset or an empty battery cut. The cut one holds
+         * audio that nobody has downloaded, so it counts here. What kept
+         * the "not synced" symbol on for good was not this answer but the
+         * file: nothing ever rewrote it, so it went on saying so after the
+         * audio had been downloaded. storage_get_session_info() settles it
+         * the first time the session is listed or downloaded; from then on
+         * the line below decides. */
+        return true;
     }
     return synced < files;
 }

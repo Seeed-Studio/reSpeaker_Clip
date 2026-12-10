@@ -108,3 +108,25 @@ def opus_frames(raw: bytes) -> list[bytes]:
         packets.append(raw[offset:offset + length])
         offset += length
     return packets
+
+
+async def back_advertising(address, started, within=90.0):
+    """Seconds after `started` when the device advertised again after a gap of
+    more than two seconds: it advertises briefly before a reset that reboots
+    it, is gone while it wipes and boots, and is back after that."""
+    import time
+
+    from bleak import BleakScanner
+
+    last_seen = gap_start = time.monotonic()
+
+    while time.monotonic() - started < within:
+        seen = await BleakScanner.find_device_by_address(address, timeout=0.4)
+        now = time.monotonic()
+        if seen is not None:
+            if gap_start is not None and now - gap_start > 2.0:
+                return now - started
+            last_seen, gap_start = now, None
+        elif gap_start is None:
+            gap_start = last_seen
+    return None

@@ -39,8 +39,8 @@ buffers, and the reply waits behind the data. Do not send commands during a
 
 The firmware idle power-gates the SD card. While unmounted,
 `AT+STORAGE?` returns the **last known cached** values (fresh enough
-for status displays). Mount happens lazily on the next storage
-operation; values refresh then.
+for status displays), and `unsynced` keeps its last value. Mount happens
+lazily on the next storage operation; values refresh then.
 
 ## Downloads stop part-way
 

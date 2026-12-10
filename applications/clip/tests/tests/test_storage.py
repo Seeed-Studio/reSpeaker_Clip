@@ -12,14 +12,16 @@ Paging note: the syntax is ``AT+LIST?<page>&<per_page>`` with bare numbers
 
 import asyncio
 import math
+import time
+from pathlib import Path
 
 import pytest
 
-from clip import ClipCommands, ClipDevice
+from clip import ClipCommands, ClipDevice, FileTransfer
 from clip.exceptions import CommandError
 from clip.utils import validate_session_id
 
-from .at_reply import data, ok, refused
+from .at_reply import back_advertising, data, ok, refused
 
 
 async def total(device: ClipDevice) -> int:
@@ -252,6 +254,7 @@ class TestStorageInfo:
         assert body["used_mb"] + body["free_mb"] <= body["total_mb"] + 1
         assert 0 <= body["used_pct"] <= 100
         assert body["recorded_mb"] >= 0
+        assert isinstance(body["unsynced"], bool)
 
     async def test_the_same_from_every_query_form(self, device: ClipDevice):
         bodies = [data(await device.send_command(f, timeout=20))
@@ -267,3 +270,77 @@ class TestStorageInfo:
         body = data(await device.send_command("AT+STORAGE?", timeout=20))
 
         assert await commands.get_storage_info() == body
+
+    async def test_unsynced_follows_the_card(self, device: ClipDevice,
+                                             commands: ClipCommands, tmp_path: Path):
+        """What the "not synced" symbol on the display goes by. It is compared
+        with what it was before: the card may hold other recordings."""
+        async def unsynced():
+            return data(await device.send_command("AT+STORAGE?", timeout=20))["unsynced"]
+
+        before = await unsynced()
+        assert isinstance(before, bool)
+
+        session_id = await commands.start_recording("normal")
+        try:
+            assert await commands.wait_for_recording_to_start(8)
+            await asyncio.sleep(1)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            assert await unsynced() is True
+
+            result = await FileTransfer(device, commands).download_session(session_id, tmp_path)
+            assert result["file_count"] == 1
+            # The transfer's own cleanup re-reads the card; it may still be
+            # doing so when the download has returned here.
+            for _ in range(20):
+                if await unsynced() is before:
+                    break
+                await asyncio.sleep(0.5)
+            assert await unsynced() is before
+        finally:
+            try:
+                await commands.delete_session(session_id)
+            except Exception:  # noqa: BLE001
+                pass
+        assert await unsynced() is before
+
+
+class TestInterruptedRecording:
+    async def test_a_recording_cut_by_a_reset_is_settled_when_it_is_listed(
+            self, device: ClipDevice, commands: ClipCommands, tmp_path: Path):
+        """The device was reset while it recorded: nothing closed the file,
+        and session.json went on saying recording:true. Taken at face value,
+        that kept the session "not synced" for good -- the symbol on the
+        display, an unattended sync window at every boot -- and reported
+        synced:0 after it had been synced."""
+        session_id = await commands.start_recording("normal")
+        assert await commands.wait_for_recording_to_start(8)
+        await asyncio.sleep(2.5)
+        started = time.monotonic()
+        try:
+            await device.send_command("AT+REBOOT", timeout=5)
+        except Exception:  # noqa: BLE001
+            pass                        # the link goes down while the reply is on its way
+        try:
+            back = await back_advertising(device.address, started)
+            assert back is not None, "the device did not advertise again"
+            await device.disconnect()
+            await device.connect()
+
+            info = data(await device.send_command(f"AT+LIST={session_id}", timeout=20))
+            assert (info["files"], info["synced"]) == (1, 0), info
+            size = info["size"]
+            assert size > 0, "nothing of the recording reached the card"
+
+            result = await FileTransfer(device, commands).download_session(session_id, tmp_path)
+            assert result["file_count"] == 1
+            info = data(await device.send_command(f"AT+LIST={session_id}", timeout=20))
+            assert (info["files"], info["size"], info["synced"]) == (1, size, 1), info
+        finally:
+            try:
+                if not device.is_connected:
+                    await device.connect()
+                await commands.delete_session(session_id)
+            except Exception:  # noqa: BLE001
+                pass

@@ -70,6 +70,7 @@ class Storage:
     used_mb: int
     used_percent: int
     recorded_mb: int
+    unsynced: bool = False    # the card holds recordings not downloaded yet
 
     @classmethod
     def from_response(cls, response: dict[str, Any]) -> "Storage":
@@ -80,6 +81,7 @@ class Storage:
             used_mb=int(data.get("used_mb", 0)),
             used_percent=int(data.get("used_pct", 0)),
             recorded_mb=int(data.get("recorded_mb", 0)),
+            unsynced=bool(data.get("unsynced", False)),
         )
 
 

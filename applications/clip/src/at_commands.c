@@ -378,13 +378,18 @@ static int cmd_storage_handler(struct at_cmd_ctx *ctx, char *response, size_t le
     uint32_t used = (total > free_mb) ? (total - free_mb) : 0;
     uint32_t used_pct = (total > 0) ? (used * 100U / total) : 0;
     uint32_t recorded_mb = (uint32_t)(stats.total_bytes / (1024U * 1024U));
+    /* What the "not synced" symbol on the display goes by: whether the card
+     * holds recordings that were not downloaded yet. */
+    bool unsynced = storage_has_unsynced_sessions();
 
-    char data[160];
+    char data[176];
     int n = snprintf(data, sizeof(data),
                      "{\"mounted\":%s,\"total_mb\":%u,\"free_mb\":%u,"
-                     "\"used_mb\":%u,\"used_pct\":%u,\"recorded_mb\":%u}",
+                     "\"used_mb\":%u,\"used_pct\":%u,\"recorded_mb\":%u,"
+                     "\"unsynced\":%s}",
                      stats.is_mounted ? "true" : "false",
-                     total, free_mb, used, used_pct, recorded_mb);
+                     total, free_mb, used, used_pct, recorded_mb,
+                     unsynced ? "true" : "false");
     if (n < 0 || n >= (int)sizeof(data)) {
         return AT_ERR_NOMEM;
     }
@@ -2354,6 +2359,11 @@ static int cmd_delete_handler(struct at_cmd_ctx *ctx, char *response, size_t len
         return create_json_response(false, "Failed to delete session", NULL, response, len);
     }
 
+    /* The "not synced" symbol follows the card, not only a transfer: after
+     * the app deleted what it had merged it used to stay on until the next
+     * reboot. */
+    display_check_untransferred();
+
     return create_json_response(true, NULL, "{\"deleted\":true}", response, len);
 }
 
@@ -2592,6 +2602,8 @@ static int cmd_gc_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     if (err) {
         return create_json_response(false, "Cleanup failed", NULL, response, len);
     }
+
+    display_check_untransferred();
 
     int removed_empty = 0;
     int removed_synced = 0;
