@@ -43,6 +43,11 @@ LOG_MODULE_REGISTER(display, LOG_LEVEL_WRN); /* flash budget: INF kept for batte
 #define DISPLAY_ANIMATION_PERIOD  K_MSEC(50)
 #define DISPLAY_STATUS_TIMEOUT_MS       CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS
 #define DISPLAY_REC_WAVE_TIMEOUT_MS 10000
+/* The USB icon on VBUS, then the status bar for its own DISPLAY_STATUS_TIMEOUT_MS. */
+#define DISPLAY_USB_TIMEOUT_MS       3000
+/* A paired phone or computer connecting wakes the screen for this long. What
+ * it does next -- reading the status, listing, syncing -- leaves it off. */
+#define DISPLAY_CONNECT_TIMEOUT_MS   3000
 #define DISPLAY_PAIRING_GUIDE_TIMEOUT_MS CONFIG_CLIP_DISPLAY_PAIRING_TIMEOUT_MS
 
 /* =============================================================================
@@ -122,6 +127,11 @@ static bool g_has_untransferred = false;
 static bool g_dot_animation_played = false;
 static int64_t g_rec_wave_start_ms = 0;
 static int64_t g_status_bar_start_ms = 0;
+
+/* True while the status bar is up only because a peer connected: it goes off
+ * after DISPLAY_CONNECT_TIMEOUT_MS, on the charger too, where a status bar
+ * started any other way stays. */
+static bool g_brief_show = false;
 
 /* OTA progress (0-100) */
 static uint8_t g_ota_percent = 0;
@@ -974,6 +984,12 @@ static void render_pairing_guide(uint8_t *buf)
 
 static void set_ui_state(enum ui_state new_state)
 {
+	/* Every entry to the status bar is a full one; the one a peer's
+	 * connection wakes sets g_brief_show again right after this. */
+	if (new_state == UI_STATE_STATUS_BAR) {
+		g_brief_show = false;
+	}
+
 	if (g_ui_state != new_state) {
 		LOG_DBG("UI state: %d -> %d", g_ui_state, new_state);
 
@@ -1073,9 +1089,15 @@ static void handle_event(enum ui_event event)
 
 	case UI_EVENT_BONDED:
 		g_status.ble_connected = ble_is_connected();
-		if (g_ui_state == UI_STATE_PAIRING_GUIDE || g_ui_state == UI_STATE_OFF) {
+		if (g_ui_state == UI_STATE_PAIRING_GUIDE) {
+			/* Just paired: the status bar for its full time. */
 			set_ui_state(UI_STATE_STATUS_BAR);
 			k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_STATUS_TIMEOUT_MS));
+		} else if (g_ui_state == UI_STATE_OFF) {
+			/* A paired phone or computer connected: briefly. */
+			set_ui_state(UI_STATE_STATUS_BAR);
+			g_brief_show = true;
+			k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_CONNECT_TIMEOUT_MS));
 		} else if (g_ui_state == UI_STATE_STATUS_BAR) {
 			render_status_bar(display_buffer);
 			flush_display();
@@ -1105,7 +1127,7 @@ static void handle_event(enum ui_event event)
 		g_status.battery_charging = true;
 		if (!g_recording) {
 			set_ui_state(UI_STATE_USB_CONNECTED);
-			k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_STATUS_TIMEOUT_MS));
+			k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_USB_TIMEOUT_MS));
 		}
 		break;
 
@@ -1129,6 +1151,10 @@ static void handle_event(enum ui_event event)
 		    g_ui_state == UI_STATE_USB_BLOCKED) {
 			if (g_ota_active) {
 				set_ui_state(UI_STATE_OTA_PROGRESS);
+			} else if (g_brief_show) {
+				g_brief_show = false;
+				g_error_active = false;
+				set_ui_state(UI_STATE_OFF);
 			} else if (g_error_active) {
 				g_error_active = false;
 				set_ui_state(UI_STATE_OFF);
@@ -1630,11 +1656,10 @@ void display_set_transferring(bool transferring)
 		g_has_untransferred = storage_has_unsynced_sessions();
 	}
 
+	/* A transfer does not wake the screen -- the phone that asked for it
+	 * shows the progress. A status bar that is already up picks up the icon. */
 	if (g_ui_state == UI_STATE_STATUS_BAR) {
 		display_post_event(UI_EVENT_STATUS_REFRESH);
-	} else if (transferring && g_ui_state == UI_STATE_OFF) {
-		set_ui_state(UI_STATE_STATUS_BAR);
-		k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_STATUS_TIMEOUT_MS));
 	}
 }
 
