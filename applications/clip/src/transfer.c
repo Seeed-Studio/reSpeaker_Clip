@@ -160,6 +160,20 @@ static void generate_filename(uint32_t file_num, char *filename)
     snprintf(filename, 16, "%04u.opus", file_num);
 }
 
+/* Continuous ("live sync") mode is for a session the microphone is recording
+ * into right now. audio_get_session_id() keeps the id of the last recording
+ * after its stop, and testing the id alone flagged every "stop, then
+ * download" transfer as live: AT+DOWNLOAD answered total 0 and the transfer
+ * waited 2.5 s for a next file that could never come. */
+static bool session_is_being_recorded(const char *session_id)
+{
+    const char *recording_session = audio_get_session_id();
+
+    return recording_session != NULL &&
+           (audio_is_recording() || audio_start_pending()) &&
+           strcmp(recording_session, session_id) == 0;
+}
+
 int transfer_init(void)
 {
     memset(&current_transfer, 0, sizeof(current_transfer));
@@ -339,9 +353,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         current_transfer.last_file_num = session_info.file_count;
 
         /* Check if this session is currently being recorded (continuous mode) */
-        const char *recording_session = audio_get_session_id();
-        current_transfer.continuous = (recording_session != NULL &&
-                                       strcmp(recording_session, session_id) == 0);
+        current_transfer.continuous = session_is_being_recorded(session_id);
 
         /* For continuous mode, total files unknown until recording stops */
         if (current_transfer.continuous) {
@@ -461,9 +473,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
     current_transfer.last_file_num = session_info.file_count;
 
     /* Check if this session is currently being recorded (continuous mode) */
-    const char *recording_session = audio_get_session_id();
-    current_transfer.continuous = (recording_session != NULL &&
-                                   strcmp(recording_session, session_id) == 0);
+    current_transfer.continuous = session_is_being_recorded(session_id);
 
     /* Extract number from filename (e.g., "0023.opus" -> 23) */
     int start_num = atoi(start_file);
