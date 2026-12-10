@@ -294,14 +294,131 @@ void audio_cleanup(void)
     audio_stop_recording();
 }
 
+/* The session id is the start time in whole seconds (the uptime while no
+ * time was ever set), and it has to be unique. Two recordings that begin in
+ * the same second -- a stop in the start window followed by a start -- used
+ * to share one session tree, and the second wrote over the first. So an id
+ * is never at or before the last one of this boot while the clock stands
+ * still, and never one that is already on the card: after a power cycle the
+ * clock restarts at its last saved second. */
+static char last_session_id[15];
+
+/* Seconds since the epoch of a date id (days_from_civil), to tell a clock
+ * that was set back a little from one that was set to another time: more
+ * than two minutes back is a new time, and it is followed again -- the
+ * phone corrected a wrong clock, and the recordings should carry it. */
+static int64_t session_id_seconds(const char *id)
+{
+    int64_t year = (id[0] - '0') * 1000 + (id[1] - '0') * 100 + (id[2] - '0') * 10 + id[3] - '0';
+    int64_t month = (id[4] - '0') * 10 + id[5] - '0';
+    int64_t day = (id[6] - '0') * 10 + id[7] - '0';
+    int64_t era, yoe, doy, doe;
+
+    year -= month <= 2;
+    era = (year >= 0 ? year : year - 399) / 400;
+    yoe = year - era * 400;
+    doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return (era * 146097 + doe - 719468) * 86400 +
+           ((id[8] - '0') * 10 + id[9] - '0') * 3600 +
+           ((id[10] - '0') * 10 + id[11] - '0') * 60 +
+           (id[12] - '0') * 10 + id[13] - '0';
+}
+
+/* One second later. An id that is not a date (no time was ever set) just
+ * counts on. */
+static void session_id_next_second(char *id)
+{
+    static const uint8_t days_in_month[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    uint32_t year = (id[0] - '0') * 1000 + (id[1] - '0') * 100 + (id[2] - '0') * 10 + id[3] - '0';
+    uint32_t month = (id[4] - '0') * 10 + id[5] - '0';
+    uint32_t day = (id[6] - '0') * 10 + id[7] - '0';
+    uint32_t hour = (id[8] - '0') * 10 + id[9] - '0';
+    uint32_t minute = (id[10] - '0') * 10 + id[11] - '0';
+    uint32_t second = (id[12] - '0') * 10 + id[13] - '0';
+    bool leap;
+    uint32_t last_day;
+
+    if (id[0] == '0') {
+        for (int i = 13; i >= 0; i--) {
+            if (id[i] < '9') {
+                id[i]++;
+                return;
+            }
+            id[i] = '0';
+        }
+        return;
+    }
+
+    second++;
+    if (second > 59) {
+        second = 0;
+        minute++;
+    }
+    if (minute > 59) {
+        minute = 0;
+        hour++;
+    }
+    if (hour > 23) {
+        hour = 0;
+        day++;
+    }
+    leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    if (month < 1 || month > 12) {
+        return;
+    }
+    last_day = days_in_month[month - 1] + (month == 2 && leap);
+    if (day > last_day) {
+        day = 1;
+        month++;
+    }
+    if (month > 12) {
+        month = 1;
+        year++;
+    }
+    snprintf(id, 15, "%04u%02u%02u%02u%02u%02u", year, month, day, hour, minute, second);
+}
+
+static void generate_session_id(char *id, size_t size)
+{
+    uint16_t year;
+    uint8_t month, day, hour, min, sec;
+
+    /* Always 14 digits */
+    if (clip_get_current_time(&year, &month, &day, &hour, &min, &sec)) {
+        /* Time synchronized: YYYYMMDDHHMMSS */
+        snprintf(id, size, "%04d%02d%02d%02d%02d%02d",
+            year, month, day, hour, min, sec);
+    } else {
+        /* Time not set: use 0 + uptime */
+        snprintf(id, size, "0%013u", (uint32_t)(k_uptime_get() / 1000));
+        LOG_DBG("time unset, using uptime session id");
+    }
+
+    /* Newer than the last id of this boot: the same kind of id (a date or
+     * the uptime), and the clock not set to another time. */
+    if (last_session_id[0] != '\0' && last_session_id[0] == id[0] &&
+        strcmp(id, last_session_id) <= 0 &&
+        (id[0] == '0' ||
+         session_id_seconds(last_session_id) - session_id_seconds(id) <= 120)) {
+        strcpy(id, last_session_id);
+        session_id_next_second(id);
+    }
+
+    /* Not one that is already on the card. */
+    for (int tries = 0; tries < 60 && storage_session_exists(id); tries++) {
+        session_id_next_second(id);
+    }
+
+    strcpy(last_session_id, id);
+}
+
 /* Common start path for recording and RTC sessions. Recording persists
  * segments to the SD card; RTC delivers encoded frames through the data
  * callback only and never touches storage. */
 static int audio_start_common(enum audio_mode mode, bool persists)
 {
     struct clip_context *c = clip_get_context();
-    uint16_t year;
-    uint8_t month, day, hour, min, sec;
     int ret;
 
     /* Lock to protect session_id and state variables */
@@ -323,19 +440,7 @@ static int audio_start_common(enum audio_mode mode, bool persists)
         opus_channels = 1;
     }
 
-    /* Generate session ID: always 14 digits */
-    if (clip_get_current_time(&year, &month, &day, &hour, &min, &sec)) {
-        /* Time synchronized: YYYYMMDDHHMMSS (14 digits) */
-        snprintf(current_session_id, sizeof(current_session_id),
-            "%04d%02d%02d%02d%02d%02d",
-            year, month, day, hour, min, sec);
-    } else {
-        /* Time not set: use 0 + uptime (14 digits total) */
-        uint32_t uptime_sec = (uint32_t)(k_uptime_get() / 1000);
-        snprintf(current_session_id, sizeof(current_session_id),
-            "0%013u", uptime_sec);
-        LOG_DBG("time unset, using uptime session id");
-    }
+    generate_session_id(current_session_id, sizeof(current_session_id));
 
     /* Reset counters */
     recording_frame_count = 0;

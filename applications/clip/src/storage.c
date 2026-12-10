@@ -757,6 +757,21 @@ static int validate_session_id(const char *session_id)
     return 0;
 }
 
+bool storage_session_exists(const char *session_id)
+{
+    char session_dir[STORAGE_PATH_MAX];
+    struct fs_dirent entry;
+
+    /* No mount is attempted: the caller only wants to know. */
+    if (!sd_mounted || validate_session_id(session_id) != 0) {
+        return false;
+    }
+    if (build_bucket_session_dir(session_id, session_dir, sizeof(session_dir)) != 0) {
+        return false;
+    }
+    return fs_stat(session_dir, &entry) == 0;
+}
+
 int storage_create_session(const char *session_id, uint8_t channels,
                            uint32_t sample_rate, const char *mode)
 {

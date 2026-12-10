@@ -335,3 +335,74 @@ class TestRecordingDuration:
 
         await commands.stop_recording()
         await commands.wait_for_recording_to_stop(timeout=5.0)
+
+
+class TestSessionIds:
+    async def test_two_starts_in_one_second_get_two_sessions(self, device: ClipDevice,
+                                                             commands: ClipCommands):
+        """The session id is the start second. Two recordings that begin in
+        the same second -- a stop in the start window, then a start -- shared
+        one session tree, and the second wrote over the first. An id is never
+        at or before the previous one of the same boot while the clock stands
+        still; a clock that was set to another time (more than two minutes
+        back, or ahead) is followed again."""
+        made = []
+        base = 1900000000                        # 2030-03-17T17:46:40Z
+
+        def stamp(offset):
+            """The id the clock minted `offset` seconds after `base`."""
+            return int(time.strftime("%Y%m%d%H%M%S", time.gmtime(base + offset)))
+
+        try:
+            await commands.set_time(base)
+            first = await commands.start_recording("normal")
+            made.append(first)
+            assert await commands.wait_for_recording_to_start(8)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            # The clock ran on while the time was being set and the start
+            # was prepared: under a second (a plain append) to a few seconds
+            # if that save compacted the settings file.
+            assert stamp(0) <= int(first) <= stamp(12), first
+
+            # Half a minute back (the phone set the time again): still newer
+            # than the previous recording.
+            await commands.set_time(base - 30)
+            second = await commands.start_recording("normal")
+            made.append(second)
+            assert await commands.wait_for_recording_to_start(8)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            assert int(second) == int(first) + 1, (first, second)
+
+            # Two separate recordings, each with its own audio.
+            for session_id in (first, second):
+                info = await commands.get_session_info(session_id)
+                assert info.files == 1 and info.size > 0, (session_id, info)
+
+            # A quarter of an hour back is another time (a wrong clock was
+            # corrected): it is followed again.
+            await commands.set_time(base - 900)
+            third = await commands.start_recording("normal")
+            made.append(third)
+            assert await commands.wait_for_recording_to_start(8)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            assert stamp(-900) <= int(third) <= stamp(-888), third
+
+            # An hour ahead: the clock is followed again.
+            await commands.set_time(base + 3600)
+            fourth = await commands.start_recording("normal")
+            made.append(fourth)
+            assert await commands.wait_for_recording_to_start(8)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            assert int(fourth) >= stamp(3600) and fourth > third, fourth
+        finally:
+            await commands.ensure_idle()
+            await commands.set_time(int(time.time()))
+            for session_id in made:
+                try:
+                    await commands.delete_session(session_id)
+                except Exception:
+                    pass

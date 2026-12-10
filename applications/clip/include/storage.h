@@ -160,6 +160,17 @@ void storage_set_busy_cb(storage_busy_cb_t cb);
 int storage_get_stats(struct storage_stats *stats);
 
 /**
+ * @brief Whether a session with this id is on the card
+ *
+ * Answers from the card as it is mounted right now: no mount is attempted,
+ * and an unmounted card counts as "not there".
+ *
+ * @param session_id Session ID (14 digits)
+ * @return true if the session directory exists
+ */
+bool storage_session_exists(const char *session_id);
+
+/**
  * @brief Create a new recording session
  *
  * Creates the timestamp-bucket layout:
