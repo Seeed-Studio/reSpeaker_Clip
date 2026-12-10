@@ -16,34 +16,29 @@ from .utils import error_message
 
 @dataclass
 class VersionInfo:
-    """Device version information."""
-    firmware: str
-    hardware: str
-    sdk: str
-    build: str
+    """Firmware version: AT+VERSION reports it at the top level of the reply
+    (``{"ok":true,"firmware":"1.0.0"}``) and sends nothing else."""
+    firmware: str = ''
 
     @classmethod
     def from_response(cls, response: dict) -> 'VersionInfo':
-        return cls(
-            firmware=response.get('firmware', ''),
-            hardware=response.get('hardware', ''),
-            sdk=response.get('sdk', ''),
-            build=response.get('build', ''),
-        )
+        return cls(firmware=response.get('firmware', ''))
 
 
 @dataclass
 class DeviceState:
-    """Device state information."""
-    state: str  # IDLE, RECORDING, TRANSMITTING, PAUSED, ERROR
+    """Device state information (AT+GSTAT)."""
+    state: str  # IDLE, RECORDING, PAUSED, WIFI_SYNC
     battery: int
     charging: bool
     mode: str
     bitrate: int
-    free_space: int = 0  # Free storage space in KB
+    free_space: int = 0  # Free space on the card in MB
     session_id: Optional[str] = None
-    session_files: int = 0
-    duration: Optional[float] = None
+    duration: Optional[float] = None  # Seconds of the running recording
+    # The audio thread's own flag. False while a start is still initialising
+    # although `state` already says RECORDING.
+    recording: bool = False
 
     @classmethod
     def from_response(cls, response: dict) -> 'DeviceState':
@@ -56,8 +51,8 @@ class DeviceState:
             bitrate=data.get('bitrate', 32000),
             free_space=data.get('free_space', 0),
             session_id=data.get('session'),
-            session_files=data.get('session_files', 0),
             duration=data.get('duration'),
+            recording=bool(data.get('recording', False)),
         )
 
 
@@ -71,7 +66,8 @@ class SessionInfo:
     bookmarks: int = 0     # Number of bookmarks in session
     channels: int = 1      # Audio channels (1=mono, 2=stereo)
     sample_rate: int = 16000  # Sample rate in Hz
-    mode: str = "normal"   # Recording mode: "normal" or "enhanced"
+    mode: str = "mono"     # Channel layout from session.json ("mono"/"stereo"),
+                            # not the preset (normal/enhanced both record mono)
 
     @classmethod
     def from_dict(cls, data: dict) -> 'SessionInfo':
@@ -129,6 +125,12 @@ class BatteryStatus:
         )
 
 
+# A setter that saves a setting answers in about a second, and in about five
+# once every few dozen saves while the settings file is compacted (measured on
+# the bench) -- longer than the 5 s default of send_command's callers.
+SETTINGS_TIMEOUT_S = 15.0
+
+
 class ClipCommands:
     """
     High-level AT command interface for reSpeaker Clip.
@@ -166,13 +168,15 @@ class ClipCommands:
         self,
         command: str,
         timeout: float = 5.0,
-        retries: int = 2,
+        retries: int = 0,
     ) -> dict:
         """Send command and check for OK response.
 
-        Retries on timeout: BLE response notifications can be dropped under
-        the real-time-sync FILE_DATA load. Most AT commands are idempotent
-        (RECORD->BUSY, STOP->INVALID, queries->re-read), so retry is safe.
+        A reply that arrives after the timeout is never handed to the next
+        command (ClipDevice.send_command keeps count of it), so commands are
+        not re-sent by default: a second AT+START or AT+FORMAT is not
+        harmless. Pass ``retries`` for a command that may be repeated, and a
+        ``timeout`` that covers the slow ones (card and settings writes).
         """
         last_err: Optional[Exception] = None
         for attempt in range(retries + 1):
@@ -212,16 +216,25 @@ class ClipCommands:
         response = await self._send_and_check("AT+GSTAT")
         return DeviceState.from_response(response)
 
-    async def get_time(self) -> int:
+    async def get_time(self) -> Dict[str, Any]:
         """
-        Get device Unix timestamp.
+        Get device time (AT+TIME?).
 
         Returns:
-            Unix timestamp
+            Dict with 'time' (ISO 8601, "2026-12-10T02:45:34Z"), 'restored'
+            (True when the clock came from the boot restore, no live sync
+            since) and 'uptime' (seconds since boot).
+
+        Raises:
+            CommandError: When the device clock was never set.
         """
         response = await self._send_and_check("AT+TIME?")
-        # Device may return 'time', 'value', or 'timestamp' field
-        return response.get('time', response.get('value', response.get('timestamp', 0)))
+        data = response.get('data', {})
+        return {
+            'time': data.get('time', ''),
+            'restored': bool(data.get('restored', False)),
+            'uptime': data.get('uptime', 0),
+        }
 
     async def set_time(self, unix_timestamp: int) -> bool:
         """
@@ -233,7 +246,7 @@ class ClipCommands:
         Returns:
             True if successful
         """
-        await self._send_and_check(f"AT+TIME={unix_timestamp}")
+        await self._send_and_check(f"AT+TIME={unix_timestamp}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     async def get_pairing_status(self) -> Dict[str, Any]:
@@ -244,9 +257,11 @@ class ClipCommands:
             Dict with pairing status and peer address
         """
         response = await self._send_and_check("AT+PAIR?")
+        data = response.get('data', {})
         return {
-            'status': response.get('value'),
-            'address': response.get('addr'),
+            'status': data.get('value'),
+            'paired': data.get('value') == 'paired',
+            'address': data.get('addr'),
         }
 
     async def reboot(self) -> None:
@@ -263,7 +278,7 @@ class ClipCommands:
             Mode string (normal, enhanced, stereo, merge)
         """
         response = await self._send_and_check("AT+MODE?")
-        return response.get('value', 'normal')
+        return response.get('data', {}).get('mode', 'normal')
 
     async def set_mode(self, mode: str) -> bool:
         """
@@ -280,7 +295,7 @@ class ClipCommands:
         """
         if mode not in [self.MODE_NORMAL, self.MODE_ENHANCED]:
             raise ValueError(f"Invalid mode: {mode}. AT+MODE only accepts 'normal' or 'enhanced'")
-        await self._send_and_check(f"AT+MODE={mode}")
+        await self._send_and_check(f"AT+MODE={mode}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     # ==================== Recording Commands    # ==================== Recording Commands ====================
@@ -319,14 +334,15 @@ class ClipCommands:
     async def stop_recording(self) -> Dict[str, Any]:
         """Stop the current recording.
 
-        _send_and_check retries on timeout (BLE notify can be dropped under
-        sync load). If the device already stopped, returns {"stopped": True}.
+        STOP may be repeated (a second one is answered "No active session"),
+        so a timeout is retried. If the device already stopped, returns
+        {"stopped": True}.
 
         Returns:
             Dict with session info, or {"stopped": True}.
         """
         try:
-            response = await self._send_and_check("AT+STOP", timeout=5.0)
+            response = await self._send_and_check("AT+STOP", timeout=5.0, retries=2)
             return response.get('data', {})
         except CommandError:
             # Device reports not-recording -> a prior STOP already succeeded
@@ -534,6 +550,7 @@ class ClipCommands:
             files=data.get('files', 0),
             size=data.get('size', 0),
             synced_files=data.get('synced', 0),
+            bookmarks=data.get('bookmarks', 0),
             channels=data.get('channels', 1),
             sample_rate=data.get('sample_rate', 16000),
             mode=data.get('mode', 'normal'),
@@ -591,7 +608,7 @@ class ClipCommands:
         Returns:
             True if successful
         """
-        await self._send_and_check(f"AT+DELETE={session_id}")
+        await self._send_and_check(f"AT+DELETE={session_id}", timeout=30.0)
         return True
 
     async def format_sd_card(self) -> bool:
@@ -603,7 +620,7 @@ class ClipCommands:
         Returns:
             True if successful
         """
-        await self._send_and_check("AT+FORMAT")
+        await self._send_and_check("AT+FORMAT", timeout=60.0)
         return True
 
     # ==================== Battery Commands ====================
@@ -680,8 +697,9 @@ class ClipCommands:
 
                 retry_count += 1
 
-            except CommandError as e:
-                # Device may be in error state, wait and retry
+            except (CommandError, TimeoutError) as e:
+                # Device may be in error state, or still busy with an earlier
+                # command: wait and retry
                 retry_count += 1
                 if retry_count >= max_retries:
                     raise StateError(f"Device error: {e}")
@@ -724,12 +742,41 @@ class ClipCommands:
             await asyncio.sleep(check_interval)
         return False
 
+    async def _wait_for_pipeline(
+        self,
+        state: str,
+        recording: bool,
+        timeout: float,
+        check_interval: float = 0.2,
+    ) -> bool:
+        """Wait until the state machine AND the microphone pipeline agree.
+
+        GSTAT's `state` is the state machine; `recording` is the audio
+        thread's own flag. They differ for up to ~1.5 s after AT+START (the
+        state says RECORDING while the pipeline is still initialising) and
+        briefly after a stop. A caller that only waits for the state sends
+        its next command into that window.
+        """
+        start = time.time()
+        while True:
+            try:
+                current = await self.get_state()
+                if current.state == state and bool(current.recording) == recording:
+                    return True
+            except CommandError:
+                pass
+            if time.time() - start >= timeout:
+                return False
+            await asyncio.sleep(check_interval)
+
     async def wait_for_recording_to_start(self, timeout: float = 5.0) -> bool:
         """
         Wait for recording to actually start.
 
-        After sending AT+START, the audio thread takes time to initialize.
-        This method waits until the device reports RECORDING state.
+        After sending AT+START, the audio thread takes time to initialize
+        (haptic quiet, microphone, encoder, DMIC). This method waits until
+        the microphone pipeline is really running, not only until the state
+        machine says RECORDING.
 
         Args:
             timeout: Maximum wait time in seconds
@@ -737,14 +784,14 @@ class ClipCommands:
         Returns:
             True if recording started, False if timeout
         """
-        return await self.wait_for_state("RECORDING", timeout=timeout)
+        return await self._wait_for_pipeline("RECORDING", True, timeout)
 
     async def wait_for_recording_to_stop(self, timeout: float = 5.0) -> bool:
         """
         Wait for recording to actually stop.
 
         After sending AT+STOP, the audio thread takes time to cleanup.
-        This method waits until the device reports IDLE state.
+        This method waits until the device is IDLE and the pipeline is off.
 
         Args:
             timeout: Maximum wait time in seconds
@@ -752,7 +799,7 @@ class ClipCommands:
         Returns:
             True if recording stopped, False if timeout
         """
-        return await self.wait_for_state("IDLE", timeout=timeout)
+        return await self._wait_for_pipeline("IDLE", False, timeout)
 
     async def get_config_dict(self) -> Dict[str, Any]:
         """
@@ -802,7 +849,10 @@ class ClipCommands:
 
     async def get_device_name(self) -> str:
         """
-        Get BLE device name.
+        Get the Bluetooth device name (AT+DEVICE?): "Clip" plus the chip id.
+
+        It does not follow set_device_name(), which sets the name the app
+        shows (AT+NAME?).
 
         Returns:
             Device name string
@@ -812,7 +862,8 @@ class ClipCommands:
 
     async def set_device_name(self, name: str) -> bool:
         """
-        Set BLE device name.
+        Set the device name the app shows (AT+NAME=<name>). The Bluetooth
+        device name does not change.
 
         Args:
             name: New device name (max 15 chars)
@@ -820,7 +871,7 @@ class ClipCommands:
         Returns:
             True if successful
         """
-        await self._send_and_check(f"AT+NAME={name}")
+        await self._send_and_check(f"AT+NAME={name}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     # ==================== Display Commands ====================
@@ -834,7 +885,7 @@ class ClipCommands:
         """
         response = await self._send_and_check("AT+BRIGHTNESS?")
         data = response.get('data', {})
-        return data.get('value', response.get('value', 128))
+        return data.get('brightness', 128)
 
     async def set_brightness(self, brightness: int) -> bool:
         """
@@ -848,7 +899,7 @@ class ClipCommands:
         """
         if not 0 <= brightness <= 255:
             raise ValueError("Brightness must be 0-255")
-        await self._send_and_check(f"AT+BRIGHTNESS={brightness}")
+        await self._send_and_check(f"AT+BRIGHTNESS={brightness}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     # ==================== WiFi Commands ====================
@@ -860,7 +911,7 @@ class ClipCommands:
         Returns:
             True if successful
         """
-        await self._send_and_check("AT+WIFI=on")
+        await self._send_and_check("AT+WIFI=on", timeout=30.0)
         return True
 
     async def wifi_off(self) -> bool:
@@ -881,12 +932,10 @@ class ClipCommands:
             Dict with WiFi status information
         """
         response = await self._send_and_check("AT+WIFI?")
-        data = response.get('data', {})
-        return {
-            'running': data.get('running', data.get('status') == 'on'),
-            'ssid': data.get('ssid', ''),
-            'clients': data.get('clients', 0),
-        }
+        data = dict(response.get('data', {}))
+        # Kept for callers written against the old shape.
+        data.setdefault('clients', 0)
+        return data
 
     async def get_wifi_config(self) -> Dict[str, Any]:
         """
@@ -921,7 +970,7 @@ class ClipCommands:
         reg_domain = reg_domain.upper()
         if len(reg_domain) != 2 or not reg_domain.isalpha():
             raise ValueError(f"invalid reg_domain {reg_domain!r}: 2-letter country code")
-        await self._send_and_check(f"AT+WIFICFG={channel}:{reg_domain}")
+        await self._send_and_check(f"AT+WIFICFG={channel}:{reg_domain}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     # ==================== System / Power / Maintenance ====================
@@ -944,12 +993,12 @@ class ClipCommands:
         bonds, then reboots. A failed SD format is reported by the firmware
         in the response message.
         """
-        response = await self._send_and_check("AT+FACTORY=confirm")
+        response = await self._send_and_check("AT+FACTORY=confirm", timeout=60.0)
         return bool(response.get('ok', False))
 
     async def pair_reset(self) -> bool:
         """Clear BLE bonds and the SD card (AT+PAIR=reset), then reboot."""
-        response = await self._send_and_check("AT+PAIR=reset")
+        response = await self._send_and_check("AT+PAIR=reset", timeout=30.0)
         return bool(response.get('ok', False))
 
     async def get_storage_info(self) -> Dict[str, Any]:
@@ -972,7 +1021,7 @@ class ClipCommands:
         mode = mode.lower()
         if mode not in ('off', 'info', 'debug'):
             raise ValueError(f"invalid log mode {mode!r}: off, info or debug")
-        await self._send_and_check(f"AT+LOG={mode}")
+        await self._send_and_check(f"AT+LOG={mode}", timeout=SETTINGS_TIMEOUT_S)
         return True
 
     async def get_user_name(self) -> str:

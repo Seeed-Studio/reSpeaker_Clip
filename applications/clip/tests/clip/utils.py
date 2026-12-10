@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Optional, List, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def error_message(response: dict, default: str = "Command failed") -> str:
@@ -26,44 +26,71 @@ def error_message(response: dict, default: str = "Command failed") -> str:
     return default
 
 
+# CONFIG_CLIP_AT_MAX_CMD_LEN. The AT queue drops a write of this length or
+# more (and an empty one) before the parser sees it, and nothing answers it.
+AT_MAX_COMMAND_BYTES = 256
+
+
+def encode_command(command: str) -> bytes:
+    """
+    Encode a command for the device -- or refuse one that could never be
+    answered: an empty write, or one of ``AT_MAX_COMMAND_BYTES`` bytes or more.
+    Such a command would leave the link with a reply owed for nothing.
+    """
+    encoded = command.encode("utf-8")
+    if not encoded:
+        raise ValueError("Empty command: nothing would answer it")
+    if len(encoded) >= AT_MAX_COMMAND_BYTES:
+        raise ValueError(
+            f"Command is {len(encoded)} bytes: the device drops "
+            f"{AT_MAX_COMMAND_BYTES} or more without answering")
+    return encoded
+
+
+# Session IDs as the firmware builds them: YYYYMMDDHHMMSS (14 digits, UTC —
+# the device clock has no time zone; AT+TIME=<unix ts> is what set it).
+SESSION_ID_RE = re.compile(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$')
+
+
 def parse_session_id(session_id: str) -> dict:
     """
-    Parse a session ID into components.
+    Parse a session ID into its components.
 
     Args:
-        session_id: Session ID string (e.g., "20240101_120000")
+        session_id: Session ID string (e.g., "20240101120000")
 
     Returns:
-        Dict with year, month, day, hour, minute, second
+        Dict with year, month, day, hour, minute, second; {} if malformed
     """
-    match = re.match(r'(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})', session_id)
+    match = SESSION_ID_RE.match(session_id)
     if not match:
         return {}
 
+    year, month, day, hour, minute, second = (int(g) for g in match.groups())
     return {
-        'year': int(match.group(1)),
-        'month': int(match.group(2)),
-        'day': int(match.group(3)),
-        'hour': int(match.group(4)),
-        'minute': int(match.group(5)),
-        'second': int(match.group(6)),
+        'year': year,
+        'month': month,
+        'day': day,
+        'hour': hour,
+        'minute': minute,
+        'second': second,
     }
 
 
 def format_session_id(timestamp: Optional[float] = None) -> str:
     """
-    Create a session ID from timestamp.
+    Create a session ID from a Unix timestamp, in the device's format.
 
     Args:
         timestamp: Unix timestamp (default: now)
 
     Returns:
-        Session ID string (YYYYMMDD_HHMMSS)
+        Session ID string (YYYYMMDDHHMMSS, UTC)
     """
     if timestamp is None:
-        timestamp = datetime.now().timestamp()
-    dt = datetime.fromtimestamp(timestamp)
-    return dt.strftime('%Y%m%d_%H%M%S')
+        timestamp = datetime.now(timezone.utc).timestamp()
+    dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    return dt.strftime('%Y%m%d%H%M%S')
 
 
 def format_bytes(size: int) -> str:
@@ -277,9 +304,9 @@ def validate_session_id(session_id: str) -> bool:
         session_id: Session ID to validate
 
     Returns:
-        True if valid format
+        True if it has the device's format (YYYYMMDDHHMMSS, 14 digits)
     """
-    return bool(re.match(r'^\d{8}_\d{6}$', session_id))
+    return bool(SESSION_ID_RE.match(session_id))
 
 
 def format_speed(bytes_per_sec: float) -> str:

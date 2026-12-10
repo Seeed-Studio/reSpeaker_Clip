@@ -6,6 +6,8 @@ Provides high-level file download and session sync functionality.
 
 import asyncio
 import json
+import logging
+import re
 import time
 from pathlib import Path
 from typing import Optional, Callable, Dict, List, Any
@@ -14,6 +16,10 @@ from .client import ClipDevice
 from .commands import ClipCommands
 from .exceptions import TransferError, TimeoutError, StateError
 from .utils import error_message
+
+# TRANSFER_DONE is sent once; after the last expected file, wait this long
+# for it before declaring the transfer complete without it.
+LOST_DONE_QUIET_S = 5.0
 
 
 class FileTransfer:
@@ -25,7 +31,7 @@ class FileTransfer:
     Example:
         >>> async with ClipDevice() as device:
         ...     transfer = FileTransfer(device)
-        ...     await transfer.download_session("20240101_120000", Path("./downloads"))
+        ...     await transfer.download_session("20240101120000", Path("./downloads"))
     """
 
     def __init__(self, device: ClipDevice, commands: Optional[ClipCommands] = None):
@@ -118,6 +124,15 @@ class FileTransfer:
             if state.state == "RECORDING":
                 await self.commands.stop_recording()
 
+        # How many files this download should deliver: the session total,
+        # minus the ones a start_file skips. Unknown (None) when the session
+        # could not be read from the card.
+        expected_files = None
+        if session_info and session_info.files:
+            expected_files = session_info.files
+            if start_file and start_file[:4].isdigit():
+                expected_files = max(0, session_info.files - (int(start_file[:4]) - 1))
+
         # Wait for files
         result = await self._wait_for_session_files(
             session_id,
@@ -125,10 +140,11 @@ class FileTransfer:
             progress_callback,
             continuous,
             timeout,
+            expected_files,
         )
 
-        # Merge files (use all local .opus files to handle resume correctly)
-        local_opus = list(output_dir.glob("*.opus"))
+        # Merge files (use all local chunk files to handle resume correctly)
+        local_opus = self._chunk_files(output_dir)
         if local_opus:
             merged_path = output_dir / f"{session_id}.opus"
             await self._merge_all_opus_files(output_dir, merged_path)
@@ -151,10 +167,17 @@ class FileTransfer:
         progress_callback: Optional[Callable[[str, int, int], None]],
         continuous: bool,
         timeout: float,
+        expected_files: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Wait for all session files to be received."""
+        """Wait for all session files to be received.
+
+        Ends on TRANSFER_DONE. That frame is sent once and never repeated,
+        so when every expected file is in and nothing new arrives for a few
+        seconds, the transfer is complete all the same.
+        """
         start_time = time.time()
         last_file_time = time.time()
+        complete_since = None
         # In continuous mode, use longer timeout to accommodate long segment durations
         # (segment duration can be up to 300 seconds when not syncing)
         no_file_timeout = 120.0 if continuous else 300.0
@@ -244,6 +267,15 @@ class FileTransfer:
 
             # Exit conditions
             if not continuous:
+                # Every expected file is in but TRANSFER_DONE was lost.
+                if expected_files is not None and len(files_received) >= expected_files:
+                    if complete_since is None:
+                        complete_since = time.time()
+                    elif time.time() - complete_since > LOST_DONE_QUIET_S:
+                        logging.getLogger(__name__).info(
+                            "TRANSFER_DONE not received; all %d expected files are in",
+                            expected_files)
+                        break
                 # Non-continuous mode: exit after timeout with no new files
                 if time.time() - last_file_time > no_file_timeout:
                     break
@@ -301,29 +333,19 @@ class FileTransfer:
             "bookmarks_path": str(bookmarks_path),
         }
 
-    async def _merge_opus_files(self, files: List[Dict], output_path: Path) -> None:
-        """
-        Merge Opus files into single file.
-
-        Args:
-            files: List of file dicts with 'path' key
-            output_path: Output file path
-        """
-        # Sort by filename (should be 0001.opus, 0002.opus, etc.)
-        sorted_files = sorted(files, key=lambda f: f["name"])
-
-        with open(output_path, "wb") as outfile:
-            for file_info in sorted_files:
-                file_path = Path(file_info["path"])
-                if file_path.exists():
-                    outfile.write(file_path.read_bytes())
+    @staticmethod
+    def _chunk_files(output_dir: Path) -> List[Path]:
+        """The device's NNNN.opus files in output_dir, in order: what a merge
+        concatenates (for a resume that includes files received earlier)."""
+        return sorted((p for p in output_dir.glob("*.opus") if re.fullmatch(r"\d{4}", p.stem)),
+                      key=lambda p: p.name)
 
     async def _merge_all_opus_files(self, output_dir: Path, output_path: Path) -> None:
-        """Merge all .opus files in output_dir (for resume: includes pre-existing files)."""
-        opus_files = sorted(output_dir.glob("*.opus"), key=lambda f: f.name)
+        """Concatenate the chunk files into output_path. A merged file from an
+        earlier download (<session>.opus) is not a chunk and is left out."""
         with open(output_path, "wb") as outfile:
-            for f in opus_files:
-                outfile.write(f.read_bytes())
+            for chunk in self._chunk_files(output_dir):
+                outfile.write(chunk.read_bytes())
 
     async def cancel(self) -> None:
         """Cancel the current transfer."""
@@ -347,7 +369,7 @@ class SessionSync(FileTransfer):
     Example:
         >>> async with ClipDevice() as device:
         ...     sync = SessionSync(device)
-        ...     await sync.sync("20240101_120000", Path("./downloads"))
+        ...     await sync.sync("20240101120000", Path("./downloads"))
     """
 
     def __init__(self, device: ClipDevice, commands: Optional[ClipCommands] = None):
@@ -383,8 +405,10 @@ class SessionSync(FileTransfer):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Check for existing files
-        existing_files = sorted(output_dir.glob("*.opus"))
+        # Check for existing files. Only the device's NNNN.opus chunks: the
+        # merged <session>.opus a previous download left beside them is not a
+        # chunk, and as one it padded the "already_synced" result.
+        existing_files = self._chunk_files(output_dir)
 
         # Get session info from device (includes synced_files count)
         # Use provided session_info if available to avoid redundant AT+LIST call
@@ -442,8 +466,6 @@ class SessionSync(FileTransfer):
             start_file = f"{next_num:04d}.opus"
         elif start_file is None and existing_files:
             # Fallback: check local files if device doesn't have synced info
-            # Only accept NNNN.opus format (4-digit sequential files)
-            import re
             for f in reversed(existing_files):
                 match = re.match(r'^(\d{4})$', f.stem)
                 if match:
@@ -457,7 +479,6 @@ class SessionSync(FileTransfer):
                     break
 
         # Log sync info (use logging to avoid interfering with progress bar)
-        import logging
         logger = logging.getLogger(__name__)
         if force:
             logger.info(f"Force re-sync from beginning ({total_files} files total)")
@@ -478,6 +499,7 @@ class SessionSync(FileTransfer):
             timeout=86400.0 if continuous else 300.0,  # 24 hours for continuous, 5 min otherwise
             session_info=session_info,
         )
+        result["status"] = "synced"
 
         # Delete from device if requested
         # Note: In continuous mode, recording is still active so we should not delete
@@ -503,10 +525,13 @@ class SessionSync(FileTransfer):
             delete_after: Delete sessions after successful sync
             progress_callback: Optional callback(filename, file_count, total_size)
 
+        Every session on the card, over every page. This used to list the
+        default page only, so "all" stopped at the newest ten recordings.
+
         Returns:
             List of sync results for each session
         """
-        sessions = await self.commands.list_sessions()
+        sessions = await self.commands.list_all_sessions()
         results = []
 
         for session in sessions:

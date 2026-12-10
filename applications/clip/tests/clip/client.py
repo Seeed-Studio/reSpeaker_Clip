@@ -27,6 +27,7 @@ from .exceptions import (
     TimeoutError,
     ResponseError,
 )
+from .utils import encode_command
 
 
 # BLE UUIDs
@@ -49,6 +50,9 @@ DEVICE_NAME_FILTER = "Clip"
 # Timeouts (seconds)
 CONNECT_TIMEOUT = 10.0
 COMMAND_TIMEOUT = 10.0
+# How long the next command waits for the reply of an earlier command that
+# already timed out (the device answers every command, in order).
+RESYNC_TIMEOUT = 30.0
 
 
 class ClipDevice:
@@ -76,6 +80,15 @@ class ClipDevice:
 
         # Event loop reference for thread-safe queue puts
         self._loop = None
+
+        # Replies the device still owes for commands this client gave up
+        # waiting for. The protocol has no request id, so the only way to
+        # keep replies paired with requests is to account for them.
+        self._outstanding = 0
+        self.resync_timeout = RESYNC_TIMEOUT
+        # Set when the device never answered: the stream can no longer be
+        # paired with requests; only connect() clears it.
+        self._unsynced = False
 
         # Optional callback for unsolicited events (e.g. state_change, wifi, usb, ble)
         # Signature: callback(event: dict) -> None
@@ -108,12 +121,22 @@ class ClipDevice:
             sync_time: If True, automatically sync device time after connection (default: True)
             lazy_device_name: If True, skip AT+DEVICE? query (useful when recording is active)
         """
-        if self._connected:
+        # Not just the flag: after a link that dropped by itself the flag is
+        # still set, and connect() used to return without connecting.
+        if self.is_connected:
             return
+
+        # A bleak client that is only forgotten keeps its D-Bus connection
+        # and with it the BlueZ notify session. On the next connection BlueZ
+        # then reports every notification twice, and each reply lands on the
+        # wrong command (seen after AT+REBOOT: AT+DEVICE?'s answer came back
+        # as the answer to AT+VERSION). Release it first.
+        await self._release_client()
 
         # Get event loop and create queue
         self._loop = asyncio.get_running_loop()
         self._response_queue = asyncio.Queue()
+        self._reset_link_state()
 
         if self.address is None:
             device = await BleakScanner.find_device_by_filter(
@@ -153,7 +176,11 @@ class ClipDevice:
                 try:
                     import time
                     current_time = int(time.time())
-                    await self.send_command(f"AT+TIME={current_time}", timeout=5.0)
+                    # The reply echoes the timestamp: anything the device
+                    # still sends before it belongs to an earlier command
+                    # (possibly one from before a reconnect).
+                    await self.send_command(f"AT+TIME={current_time}", timeout=5.0,
+                                            expect=("time", current_time))
                     if self._debug:
                         print(f"[connect] Time synchronized: {current_time}")
                     # Delay after TIME command to avoid interfering with audio encoding
@@ -178,18 +205,33 @@ class ClipDevice:
         except BleakError as e:
             raise ConnectionError(f"Connection failed: {e}")
 
+    def _reset_link_state(self) -> None:
+        """A new link starts with nothing in flight."""
+        self._outstanding = 0
+        self._unsynced = False
+        with self._buffer_lock:
+            self._response_buffer.clear()
+
+    async def _release_client(self) -> None:
+        """Let the bleak client go, whether or not the link is still up.
+
+        bleak closes the client's D-Bus connection in disconnect(), and that
+        is what makes BlueZ drop the notify session. Skip it when the link
+        already went down (a reboot, out of range) and the session survives
+        into the next connection.
+        """
+        self._connected = False
+        if self.client is None:
+            return
+        try:
+            await self.client.disconnect()
+        except Exception as e:
+            if self._debug:
+                print(f"[disconnect] client release failed (ignored): {e}")
+
     async def disconnect(self) -> None:
         """Disconnect from the device."""
-        if not self._connected:
-            return
-
-        if self.client and self.client.is_connected:
-            await self.client.stop_notify(RESP_SEND_UUID)
-            await self.client.stop_notify(FILE_DATA_UUID)
-            await self.client.stop_notify(AUDIO_VIS_UUID)
-            await self.client.disconnect()
-
-        self._connected = False
+        await self._release_client()
         self._loop = None
         self._response_queue = None
 
@@ -209,15 +251,32 @@ class ClipDevice:
         """Get the device name (if discovered)."""
         return self._device_name
 
-    async def send_command(self, command: str, timeout: float = COMMAND_TIMEOUT) -> dict:
+    async def send_command(
+        self,
+        command: str,
+        timeout: float = COMMAND_TIMEOUT,
+        expect: Optional[tuple] = None,
+    ) -> dict:
         """
-        Send an AT command and wait for response.
+        Send an AT command and wait for its response.
 
         Uses asyncio.Queue to receive responses from the background
         notification handler, properly decoupling send and receive.
 
-        Note: Automatically filters out state_change event notifications
-        and waits for the actual command response.
+        The protocol has no request id and the device answers every command
+        exactly once, in order. A command that timed out therefore leaves one
+        reply outstanding: the next command waits for that reply and discards
+        it, instead of mistaking it for its own. Unsolicited event
+        notifications are dispatched to ``event_callback`` and skipped.
+
+        Args:
+            command: AT command without line terminator
+            timeout: seconds to wait for this command's response
+            expect: optional ``(key, value)``: only a response whose data
+                contains ``key == value`` completes the call. Everything the
+                device sends before it is treated as a leftover of an earlier
+                command and discarded. Use it to re-synchronise after a
+                reconnect (see the time sync in ``connect``).
         """
         if self._debug:
             print(f"[send_command] _connected={self._connected}, client={self.client is not None}, client.is_connected={self.client.is_connected if self.client else 'N/A'}")
@@ -230,14 +289,19 @@ class ClipDevice:
         if self._response_queue is None:
             raise ConnectionError("Queue not initialized - not connected?")
 
-        # Clear any stale responses from the queue and buffer before sending new command
-        while True:
-            try:
-                stale = self._response_queue.get_nowait()
-                if self._debug:
-                    print(f"[send_command] Discarding stale response: {stale[:50] if len(stale) > 50 else stale}")
-            except asyncio.QueueEmpty:
-                break
+        if self._unsynced:
+            raise ConnectionError(
+                "The device never answered an earlier command; "
+                "disconnect and reconnect before sending another"
+            )
+
+        encoded = encode_command(command)
+
+        if expect is None:
+            # Let the device finish and answer whatever this client gave up
+            # on earlier, then drop what is left over from before this link.
+            await self._settle()
+            self._drain()
 
         with self._buffer_lock:
             self._response_buffer.clear()
@@ -245,46 +309,103 @@ class ClipDevice:
         # Send command
         if self._debug:
             print(f"[send_command] Sending: {command}")
-        await self.client.write_gatt_char(CMD_RECV_UUID, command.encode('utf-8'))
+        await self.client.write_gatt_char(CMD_RECV_UUID, encoded)
 
-        # Wait for response from queue (with timeout)
-        # Filter out state_change events - wait for actual command response
-        start_time = asyncio.get_event_loop().time()
+        deadline = asyncio.get_event_loop().time() + timeout
         while True:
             try:
-                elapsed = asyncio.get_event_loop().time() - start_time
-                if elapsed >= timeout:
-                    raise TimeoutError(f"No response to: {command}")
-
-                response_data = await asyncio.wait_for(
-                    self._response_queue.get(),
-                    timeout=timeout - elapsed
-                )
+                response = await self._next_reply(deadline, command)
+            except TimeoutError:
+                # The device will still answer this command: its reply is
+                # owed to nobody and must not be given to the next one.
+                self._outstanding += 1
+                raise
+            if response is None:        # a leftover of an earlier command
+                continue
+            if expect is not None and not self._matches(response, expect):
                 if self._debug:
-                    print(f"[send_command] Received response: {response_data[:100]}")
+                    print(f"[send_command] Not the expected reply, discarding: {str(response)[:100]}")
+                continue
+            if expect is not None:
+                # Everything older than this reply has been consumed.
+                self._outstanding = 0
+            if self._debug:
+                print(f"[send_command] Received response: {str(response)[:100]}")
+            return response
 
-                # Parse JSON to check if it's an event notification
-                try:
-                    response = json.loads(response_data)
+    async def settle(self) -> None:
+        """Wait until the device has answered every command sent so far."""
+        if self._response_queue is None:
+            return
+        await self._settle()
+        if not self._unsynced:
+            self._drain()
 
-                    # Check if this is an unsolicited event notification
-                    # Events have an "event" key at top level
-                    if isinstance(response, dict) and 'event' in response:
-                        if self.event_callback:
-                            self.event_callback(response)
-                        elif self._debug:
-                            print(f"[send_command] Event: {response}, waiting for command response")
-                        continue  # Skip events, wait for actual command response
+    async def _settle(self) -> None:
+        """Wait for (and discard) the replies of commands that timed out."""
+        if self._outstanding <= 0:
+            return
+        if self._debug:
+            print(f"[send_command] Waiting for {self._outstanding} late reply(ies)")
+        deadline = asyncio.get_event_loop().time() + self.resync_timeout
+        while self._outstanding > 0:
+            try:
+                await self._next_reply(deadline, "an earlier command")
+            except TimeoutError as e:
+                self._unsynced = True
+                raise TimeoutError(
+                    "The device did not answer an earlier command "
+                    f"({self._outstanding} reply(ies) pending); reconnect. {e}"
+                ) from e
 
-                    # Not a state_change event, this is the actual response
-                    return response
+    def _drain(self) -> None:
+        """Discard replies that are left over although nothing is outstanding."""
+        while True:
+            try:
+                stale = self._response_queue.get_nowait()
+                if self._debug:
+                    print(f"[send_command] Discarding stale response: {stale[:50] if len(stale) > 50 else stale}")
+            except asyncio.QueueEmpty:
+                return
 
-                except json.JSONDecodeError as e:
-                    # Invalid JSON, return as-is
-                    raise ResponseError(f"Invalid JSON: {response_data}")
-
+    async def _next_reply(self, deadline: float, command: str) -> Optional[dict]:
+        """Read one response; None if it was owed to an earlier command."""
+        while True:
+            remaining = deadline - asyncio.get_event_loop().time()
+            if remaining <= 0:
+                raise TimeoutError(f"No response to: {command}")
+            try:
+                response_data = await asyncio.wait_for(self._response_queue.get(), timeout=remaining)
             except asyncio.TimeoutError:
                 raise TimeoutError(f"No response to: {command}")
+
+            try:
+                response = json.loads(response_data)
+            except json.JSONDecodeError as e:
+                raise ResponseError(f"Invalid JSON: {response_data}")
+
+            # Unsolicited event notification: hand it over, keep waiting
+            if isinstance(response, dict) and 'event' in response:
+                if self.event_callback:
+                    self.event_callback(response)
+                elif self._debug:
+                    print(f"[send_command] Event: {response}, waiting for command response")
+                continue
+
+            if self._outstanding > 0:
+                self._outstanding -= 1
+                if self._debug:
+                    print(f"[send_command] Discarding late reply: {str(response)[:100]}")
+                return None
+            return response
+
+    @staticmethod
+    def _matches(response: dict, expect: tuple) -> bool:
+        key, value = expect
+        for scope in (response.get('data'), response):
+            if isinstance(scope, dict) and key in scope:
+                return scope[key] == value or str(scope[key]) == str(value)
+        return False
 
     def _notification_handler(self, sender, data: bytearray):
         """

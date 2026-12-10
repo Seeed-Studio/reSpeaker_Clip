@@ -37,7 +37,7 @@ from typing import Optional, List, Dict, Callable, Any
 
 from .exceptions import ConnectionError, TimeoutError, ResponseError
 from .codec import convert_to_ogg_opus
-from .utils import error_message, format_bytes
+from .utils import encode_command, error_message, format_bytes
 
 
 # Frame types
@@ -159,9 +159,10 @@ class WiFiDevice:
 
         if not command.upper().startswith("AT"):
             command = f"AT+{command}"
+        wire = encode_command(command + "\n")
 
         with self._lock:
-            self._sock.sendto((command + "\n").encode(), (self.host, self.port))
+            self._sock.sendto(wire, (self.host, self.port))
 
         # Wait for AT_RESP from the receive thread
         timeout_s = timeout or self.timeout

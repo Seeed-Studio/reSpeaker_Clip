@@ -66,8 +66,6 @@ async def cmd_status(device, args):
         print(f"Storage:  {format_bytes(state.free_space * 1024 * 1024)} free")
     if state.session_id:
         print(f"Session:  {state.session_id}")
-        if state.session_files:
-            print(f"Files:    {state.session_files}")
         if state.duration:
             print(f"Duration: {format_duration(state.duration)}")
     return 0
@@ -80,19 +78,12 @@ async def cmd_version(device, args):
         if not resp.get("ok"):
             print(f"Error: {error_message(resp)}")
             return 1
-        data = resp.get("data", {})
-        print(f"Firmware:  {data.get('firmware', '?')}")
-        print(f"Hardware:  {data.get('hardware', '?')}")
-        print(f"SDK:       {data.get('sdk', '?')}")
-        print(f"Build:     {data.get('build', '?')}")
+        print(f"Firmware:  {resp.get('firmware', '?')}")
         return 0
 
     commands = ClipCommands(device)
     ver = await commands.get_version()
     print(f"Firmware:  {ver.firmware}")
-    print(f"Hardware:  {ver.hardware}")
-    print(f"SDK:       {ver.sdk}")
-    print(f"Build:     {ver.build}")
     return 0
 
 

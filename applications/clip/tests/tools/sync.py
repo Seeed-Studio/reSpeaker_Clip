@@ -40,10 +40,10 @@ Examples:
   python tools/sync.py
 
   # Sync specific session
-  python tools/sync.py --session 20240101_120000
+  python tools/sync.py --session 20240101120000
 
   # Force re-sync from beginning (ignore synced status)
-  python tools/sync.py --session 20240101_120000 --resync
+  python tools/sync.py --session 20240101120000 --resync
 
   # Sync all sessions
   python tools/sync.py --all-sessions
