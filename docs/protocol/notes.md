@@ -77,12 +77,17 @@ a client sees them, and the order of magnitude is what matters:
 | Command | Round trip |
 |---------|-----------|
 | Query that reads memory only (`AT+GSTAT`, `AT+BATT?`, `AT+TIME?`, `AT+MODE?`) | 0.1–0.2 s |
-| Setter that saves an unchanged value | 0.4 s |
-| Setter that saves a changed value (`AT+TIME=`, `AT+NAME=`, `AT+BRIGHTNESS=`, …) | about 1 s; about 5 s once in some forty saves, while the settings file is compacted |
+| A setter (`AT+TIME=`, `AT+NAME=`, `AT+BRIGHTNESS=`, `AT+UDP=…`) | 0.1–0.2 s |
 | `AT+LIST` / `AT+LIST?<page>&<per_page>` / `AT+LIST=<id>` | 0.1–1.3 s (the card) |
 | `AT+STOP` | up to about 3 s (the audio thread flushes the last buffers) |
 | `AT+WIFI=on`, `AT+WSTA=<ssid>,<psk>` | up to 40 s |
 | Anything sent into a running BLE download | as fast as otherwise (the transfer thread steps aside for the reply) |
+
+A setter answers as soon as the value is in memory. Its write to the settings
+file on the external flash follows in the background: about 1 s, and about 5 s
+about once in forty saves, while the file is compacted. A reboot, and a
+power-off the device performs itself, wait for a write that is still pending;
+power removed within that second loses that one value.
 
 A client should therefore wait 10 s or more for a setter and several seconds
 for a card command, and must not take a slow answer for a lost one: there is

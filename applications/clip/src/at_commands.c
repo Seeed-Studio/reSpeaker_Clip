@@ -72,7 +72,9 @@ static void reboot_work_handler(struct k_work *work)
     if (reboot_clear_bonds) {
         ble_clear_bonds();
     }
-    /* Persist fuel gauge state so the SoC is continuous across this reboot. */
+    /* A setter answers before its write; do not lose it to this reboot.
+     * Then persist fuel gauge state so the SoC is continuous across it. */
+    config_flush();
     battery_save_fg_state();
     sys_reboot(SYS_REBOOT_COLD);
 }

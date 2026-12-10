@@ -413,7 +413,7 @@ The device has 33 commands in 1.0.0, each specified in the
 
 **FR-7.3**: The system shall support factory reset via AT+FACTORY=confirm (clears config, formats SD card, clears BLE bonds, reboots; the serial number is preserved)
 
-**FR-7.4**: Configuration shall persist across reboots
+**FR-7.4**: Configuration shall persist across reboots. A setter answers as soon as the value is in memory (0.1–0.2 s); its write to the external flash follows in the background, and a reboot or a power-off the device performs itself waits for a write that is still pending
 
 **FR-7.5**: The system shall store Unix timestamp in settings for time persistence across reboots
 

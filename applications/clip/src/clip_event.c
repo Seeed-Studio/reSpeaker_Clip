@@ -791,9 +791,11 @@ static void shutdown_thread_fn(void)
             battery_save_fg_state();
         }
 
-        /* Persist the current clock so a same-day reboot restores from
-         * power-off time, not from the last recording stop (the
-         * overnight gap itself is still unknowable — no RTC). */
+        /* A setter answers before its write: do not lose it. Then persist
+         * the current clock so a same-day reboot restores from power-off
+         * time, not from the last recording stop (the overnight gap itself
+         * is still unknowable — no RTC). */
+        config_flush();
         config_sync_time();
 
         int64_t left = power_cut_earliest - k_uptime_get();

@@ -109,6 +109,10 @@ int config_set_time_ymd(uint16_t year, uint8_t month, uint8_t day,
  */
 void config_sync_time(void);
 
+/* Write the settings a setter has asked for but not written yet (they are
+ * written shortly after the reply). Call before a reboot or a power-off. */
+void config_flush(void);
+
 /**
  * @brief Product serial number (factory-written, write-once)
  *

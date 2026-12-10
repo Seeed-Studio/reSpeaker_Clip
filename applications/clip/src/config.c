@@ -16,6 +16,7 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/sys/crc.h>
+#include <zephyr/sys/atomic.h>
 #include <time.h>
 
 #include "clip.h"
@@ -338,6 +339,101 @@ static const struct config_entry config_table[] = {
 
 #define CONFIG_TABLE_SIZE (sizeof(config_table) / sizeof(config_table[0]))
 
+/* ---- Writing a setting that a client has just set ----
+ *
+ * settings_save_one() holds its caller for about 1 s (the external flash),
+ * and for about 5 s whenever the settings file is compacted -- about one
+ * save in forty. The setters used to hold their reply for all of that:
+ * AT+TIME=, AT+NAME=, AT+BRIGHTNESS=, ... took 1 s to answer, and 5 s on a
+ * compaction (3.5-4.8 s before CONFIG_SETTINGS_FILE_MAX_LINES was raised).
+ *
+ * A setter now returns as soon as the value is in RAM. The write follows on
+ * the system workqueue, CONFIG_SAVE_DELAY later -- behind the reply, which
+ * is handed to the BLE controller at once. What is written does not change:
+ * same key, same bytes. A write that fails is logged instead of answered;
+ * until the next reboot the device runs with the value in RAM.
+ * config_flush() writes what is still pending before a reboot or a power-off
+ * the device decides on itself. */
+#define CONFIG_SAVE_DELAY      K_MSEC(100)
+#define CONFIG_DIRTY_TIME_BIT  31   /* config_dirty: the clock, not a table entry */
+#define CONFIG_DIRTY_WHOLE     0    /* config_dirty_len: write the whole field */
+
+static atomic_t config_dirty;
+static uint16_t config_dirty_len[CONFIG_TABLE_SIZE];
+static void config_save_work_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(config_save_work, config_save_work_handler);
+
+static void config_save_work_handler(struct k_work *work)
+{
+    struct clip_context *ctx = clip_get_context();
+
+    ARG_UNUSED(work);
+
+    for (size_t i = 0; i < CONFIG_TABLE_SIZE; i++) {
+        const struct config_entry *entry = &config_table[i];
+        size_t len;
+        int err;
+
+        /* Clear first, then read the length: a setter that arrives in
+         * between sets the bit again and is written by the next run. */
+        if (!atomic_test_and_clear_bit(&config_dirty, i)) {
+            continue;
+        }
+        len = config_dirty_len[i] ? config_dirty_len[i] : entry->size;
+        err = settings_save_one(entry->name,
+                                (const uint8_t *)&ctx->config + entry->offset, len);
+        if (err) {
+            LOG_ERR("save %s: %d", entry->name, err);
+        }
+    }
+
+    if (atomic_test_and_clear_bit(&config_dirty, CONFIG_DIRTY_TIME_BIT)) {
+        int64_t now;
+
+        if (config_get_time(&now) == 0) {
+            int err = settings_save_one(SETTING_TIME_UNIX, &now, sizeof(now));
+
+            if (err) {
+                LOG_ERR("save time: %d", err);
+            }
+        }
+    }
+}
+
+static int setting_index(const char *name)
+{
+    for (size_t i = 0; i < CONFIG_TABLE_SIZE; i++) {
+        if (strcmp(config_table[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* Write table entry `index` (or the clock, CONFIG_DIRTY_TIME_BIT) shortly.
+ * `len` is what a synchronous save would have written: CONFIG_DIRTY_WHOLE
+ * writes the whole field. */
+static int config_save_later(int index, size_t len)
+{
+    int err;
+
+    if (index >= 0 && index < (int)CONFIG_TABLE_SIZE) {
+        config_dirty_len[index] = (uint16_t)len;
+    }
+    atomic_set_bit(&config_dirty, index);
+    err = k_work_schedule(&config_save_work, CONFIG_SAVE_DELAY);
+
+    return (err < 0 && err != -EALREADY) ? err : 0;
+}
+
+void config_flush(void)
+{
+    /* Also safe on the system workqueue itself, where the pending work
+     * could not run: the handler is called directly. */
+    (void)k_work_cancel_delayable(&config_save_work);
+    config_save_work_handler(NULL);
+}
+
 /* Settings handler for config */
 static int config_settings_set(const char *name, size_t len,
                                settings_read_cb read_cb, void *cb_arg)
@@ -504,10 +600,10 @@ int config_set_wifi_sta_creds(const char *ssid, const char *psk)
     strncpy(ctx->config.wifi_sta_psk, psk, sizeof(ctx->config.wifi_sta_psk) - 1);
     ctx->config.wifi_sta_psk[sizeof(ctx->config.wifi_sta_psk) - 1] = '\0';
 
-    rc = settings_save_one(SETTING_WIFI_STA_SSID, ctx->config.wifi_sta_ssid,
+    rc = config_save_later(setting_index(SETTING_WIFI_STA_SSID),
                            strlen(ctx->config.wifi_sta_ssid));
     if (rc == 0) {
-        rc = settings_save_one(SETTING_WIFI_STA_PSK, ctx->config.wifi_sta_psk,
+        rc = config_save_later(setting_index(SETTING_WIFI_STA_PSK),
                                strlen(ctx->config.wifi_sta_psk));
     }
     return rc;
@@ -539,10 +635,10 @@ int config_set_udp_target(const char *host, uint16_t port)
     strncpy(ctx->config.udp_host, host, sizeof(ctx->config.udp_host) - 1);
     ctx->config.udp_host[sizeof(ctx->config.udp_host) - 1] = '\0';
     ctx->config.udp_port = port;
-    rc = settings_save_one(SETTING_UDP_HOST, ctx->config.udp_host,
+    rc = config_save_later(setting_index(SETTING_UDP_HOST),
                            strlen(ctx->config.udp_host));
     if (rc == 0) {
-        rc = settings_save_one(SETTING_UDP_PORT, &ctx->config.udp_port,
+        rc = config_save_later(setting_index(SETTING_UDP_PORT),
                                sizeof(ctx->config.udp_port));
     }
     return rc;
@@ -554,7 +650,7 @@ int config_set_wifi_auto(bool on)
     uint8_t val = on ? 1 : 0;
 
     ctx->config.wifi_auto = val;
-    return settings_save_one(SETTING_WIFI_AUTO, &val, sizeof(val));
+    return config_save_later(setting_index(SETTING_WIFI_AUTO), sizeof(val));
 }
 
 int8_t config_get_auto_delete_days(void)
@@ -567,7 +663,7 @@ int config_set_auto_delete_days(int8_t days)
     struct clip_context *ctx = clip_get_context();
 
     ctx->config.auto_delete_days = days;
-    return settings_save_one(SETTING_AUTODEL, &days, sizeof(days));
+    return config_save_later(setting_index(SETTING_AUTODEL), sizeof(days));
 }
 
 /* settings_load watchdog. `done` is published by the thread that called
@@ -722,6 +818,10 @@ int config_save(void)
     struct clip_context *ctx = clip_get_context();
     int err;
 
+    /* Every key is written here; a save still queued would only repeat it. */
+    (void)k_work_cancel_delayable(&config_save_work);
+    atomic_set(&config_dirty, 0);
+
     for (size_t i = 0; i < CONFIG_TABLE_SIZE; i++) {
         const struct config_entry *entry = &config_table[i];
         err = settings_save_one(entry->name,
@@ -832,10 +932,10 @@ int config_set(uint16_t key, const void *value, size_t len)
         return ret;
     }
 
-    /* Save to storage */
+    /* Write it after the reply */
     const char *setting = key_to_setting(key);
     if (setting) {
-        return settings_save_one(setting, value, len);
+        return config_save_later(setting_index(setting), len);
     }
 
     return 0;
@@ -922,8 +1022,8 @@ int config_set_time(int64_t unix_time)
     ctx->time.valid = true;
     ctx->time.restored = false;   /* live sync */
 
-    /* Save to storage */
-    return settings_save_one(SETTING_TIME_UNIX, &unix_time, sizeof(unix_time));
+    /* Written after the reply: the clock as it stands then */
+    return config_save_later(CONFIG_DIRTY_TIME_BIT, CONFIG_DIRTY_WHOLE);
 }
 
 int config_get_time(int64_t *unix_time)
@@ -986,7 +1086,7 @@ int config_set_time_ymd(uint16_t year, uint8_t month, uint8_t day,
     ctx->time.valid = true;
     ctx->time.restored = false;   /* live sync */
 
-    return settings_save_one(SETTING_TIME_UNIX, &unix_time, sizeof(unix_time));
+    return config_save_later(CONFIG_DIRTY_TIME_BIT, CONFIG_DIRTY_WHOLE);
 }
 
 /* Rebuild the settings file system from the values already in RAM.

@@ -15,7 +15,7 @@ import pytest
 from clip import ClipCommands, ClipDevice
 from clip.exceptions import CommandError
 
-from .at_reply import data, refused
+from .at_reply import back_advertising, data, refused
 
 
 class TestMode:
@@ -240,14 +240,14 @@ class TestConfigDict:
 
 
 class TestSaveLatency:
-    async def test_a_changed_setting_does_not_rewrite_the_whole_file(self, device: ClipDevice):
-        """A setter answers in about a second.
+    async def test_a_setter_answers_before_its_write(self, device: ClipDevice):
+        """A setter answers in a fraction of a second.
 
-        The settings file used to be compacted on every save of a changed value
-        (its line limit was below the number of keys stored), which made every
-        setter take 3.5-4.8 s. The compaction, about 5 s, now comes about once
-        in forty saves, so a run of twelve stays near one second for most of
-        them whatever single save lands on the compaction."""
+        Its write goes to the external flash after the reply, on the system
+        workqueue. The reply used to wait for it: about a second, and the 5 s
+        of a compaction about once in forty saves (3.5-4.8 s for every changed
+        value while the settings file was compacted on each save). Twelve in a
+        row, so that one of them may land on a compaction."""
         base = int(time.time())
         samples = []
         try:
@@ -259,4 +259,45 @@ class TestSaveLatency:
             # Leave the clock right: the next session id is built from it.
             await device.send_command(f"AT+TIME={int(time.time())}", timeout=20)
 
-        assert statistics.median(samples) < 2.5, samples
+        slow = [s for s in samples if s >= 1.0]
+        print(f"\nsetter round trips: median {statistics.median(samples):.2f} s, "
+              f"max {max(samples):.2f} s, {len(slow)} of 1.0 s or more")
+        # Measured: 0.11-0.22 s, with one in twelve at 1.3 s (bench). Before
+        # the reply went first every one took about a second.
+        assert statistics.median(samples) < 0.8, samples
+        assert len(slow) <= 2, samples
+
+
+class TestPersisted:
+    async def test_a_setting_set_right_before_a_reboot_survives(
+            self, device: ClipDevice, commands: ClipCommands):
+        """A setter answers before its write. A reboot that follows at once
+        waits for that write; it must not take the value with it."""
+        original = await commands.get_user_name()
+        try:
+            name = "Clip Flush"
+            assert await commands.set_device_name(name) is True
+
+            started = time.monotonic()
+            try:
+                await device.send_command("AT+REBOOT", timeout=5)
+            except Exception:  # noqa: BLE001
+                pass            # the link goes down while the reply is on its way
+            assert await back_advertising(device.address, started) is not None, \
+                "the device did not advertise again"
+            await device.disconnect()
+            await device.connect()
+            assert await commands.get_user_name() == name
+        finally:
+            try:
+                if not device.is_connected:
+                    await device.connect()
+                if original:
+                    await commands.set_device_name(original)
+                else:
+                    await device.send_command("AT+NAME=CLEAR", timeout=20)
+                await commands.ensure_idle()
+            except Exception:  # noqa: BLE001
+                pass
+
+        assert await commands.get_user_name() == original

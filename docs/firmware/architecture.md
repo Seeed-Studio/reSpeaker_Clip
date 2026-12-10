@@ -619,6 +619,8 @@ initialising SpeexDSP). `AT+MODE` only changes `config/mode`.
 
 **Time Persistence**: Unix timestamp saved to `time/unix_timestamp`. On boot, time is restored from storage and advanced by elapsed uptime. This allows session IDs to remain meaningful across reboots.
 
+**Writes**: a setter puts the value in memory and answers; the write to `/lfs/settings/run` follows 100 ms later (`CONFIG_SAVE_DELAY`) on the system workqueue, one dirty bit per key in `config_dirty` and one for the clock — so the reply never waits for the external flash (about 1 s per append, about 5 s when the file is compacted). `config_flush()` writes what is still pending and runs before a reboot and before ship mode; `config_save()` writes every key and drops what is pending.
+
 **Factory Reset**: Resets the 8 `config/*` keys to Kconfig defaults. `time/unix_timestamp` and `sn/value` are **not** touched.
 
 ### 3.11 BLE Module (ble.c, transport_ble.c)
