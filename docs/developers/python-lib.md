@@ -127,7 +127,7 @@ API and a WebSocket for scripts.
 | `ClipDevice(address=None, name_filter="Clip", debug=False)` | `ClipDevice` | Discovers devices when `address` is `None` |
 | `await connect(timeout=10.0, sync_time=True, lazy_device_name=False)` | `None` | Three attempts; `sync_time` sets the device clock |
 | `await disconnect()` | `None` | Stops the notifications |
-| `await send_command(command, timeout=10.0)` | `dict` | An AT command and its JSON answer |
+| `await send_command(command, timeout=10.0)` | `dict` | An AT command and its JSON answer. The device answers each command exactly once, in order; a reply that is late is never given to the next command |
 | `is_connected`, `device_name` | property | |
 | `set_audio_vis_callback(fn)` | — | Live audio-energy notifications while recording |
 | `get_transfer_progress()` | `dict` | Bytes and files of a running download |
@@ -179,6 +179,16 @@ All derive from `ClipError`: `ConnectionError`, `DisconnectedError`,
 - **Commands hang after connecting.** The command characteristic needs an
   encrypted link; confirm the pairing dialog of the operating system, or
   remove an old bond and reconnect.
+- **A command timed out.** The device will still answer it, and that reply
+  must not be taken as the answer to the next command. The library waits for
+  it first (`device.resync_timeout`, 30 s) and discards it; if it never
+  comes, further commands raise `ConnectionError` until
+  `disconnect()` and `connect()`. An empty command is refused on the spot:
+  nothing on the device answers a zero-length write.
+- **A command sent during a BLE download answers only when the download
+  ends.** The file stream holds the BLE buffers, so the reply waits behind
+  the data. Avoid commands while `download_session()` runs; `cancel()` is
+  acted on at once.
 - **CRC mismatch or zero files.** Bluetooth stacks sometimes drop
   notifications under load. Reconnect and sync again — `SessionSync` resumes.
 - **Slow downloads.** Use Wi-Fi for large sessions.

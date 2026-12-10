@@ -75,7 +75,9 @@ Notes:
   network. `AT+FACTORY` clears them.
 - **Recording is refused** while the Clip is connected to a router.
 - `AT+WIFI` keeps meaning the access point: it ends a router session first.
-- **Diagnostics.** `AT+WSTA=scan` lists the networks around, on both bands.
+- **Diagnostics.** `AT+WSTA=scan` scans both bands and says whether the
+  configured network is visible and how strong it is; it does not list the
+  other networks.
   `AT+WSTA=diag` reports the connection state, counters, free memory and the
   reason of the last reset.
 - The SenseCraft Voice app uses the access-point mode for its fast sync; it

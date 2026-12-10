@@ -732,8 +732,8 @@ enum ui_state {
     UI_STATE_OFF,              // Display off
     UI_STATE_PAIRING_GUIDE,    // BLE not bonded
     UI_STATE_STATUS_BAR,       // Battery, connection, mode
-    UI_STATE_REC_WAVE,         // Recording with wave animation (enhanced)
-    UI_STATE_REC_DOT,          // Recording with dot animation (normal)
+    UI_STATE_REC_WAVE,         // Recording: bars following the voice (first 10 s)
+    UI_STATE_REC_DOT,          // Recording: blinking record indicator
     UI_STATE_MARKING,          // Bookmark flash
     UI_STATE_PAUSED,           // Paused recording
     UI_STATE_POWER_OFF,        // Power-off confirmation
@@ -748,10 +748,17 @@ enum ui_state {
 ```
 
 **Animations:**
-- Normal mode: dot animation (slower, simpler)
-- Enhanced mode: wave animation using real-time audio energy levels (13-bar histogram from BLE audio vis data)
+- Recording: for the first 10 seconds a row of fourteen rounded bars in fixed
+  positions that stretch and shrink with the log-scaled microphone level
+  (`audio_get_energy_fine()`), each at its own phase — 2 px dashes in
+  silence, up to 45 px tall at the loudest; then the blinking record
+  indicator alone. The same screen in `normal` and `enhanced` (the modes
+  differ in the audio pipeline, not on the display)
 - Bookmark: flash animation
-- Status: auto-timeout after 10 seconds (`CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS`, default 10000)
+- Status: auto-timeout after 10 seconds (`CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS`, default 10000);
+  3 seconds when a paired phone or computer connected while the screen was off
+  (`g_brief_show`). A transfer never wakes the screen — only a status bar that
+  is already up picks up its icon
 - Low battery: fullscreen warning when battery falls to 15% or below (one-shot until recharged)
 
 **Status Bar Icons** (24x24 XBM):

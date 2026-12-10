@@ -30,7 +30,8 @@ These message strings appear across commands (exact text from the handlers):
 | `cannot delete active session` | `AT+DELETE` on the active session |
 | `Invalid session ID` | Malformed id |
 | `Already recording or invalid state` | `AT+START` while recording |
-| `No active session` / `Not recording` | `AT+STOP`/`AT+MARK`/`AT+PAUSE` with nothing running |
+| `No active session` | `AT+STOP`/`AT+MARK` with nothing recorded since the boot |
+| `Not recording` | `AT+STOP`/`AT+MARK`/`AT+PAUSE` while the last recording is stopped, and `AT+PAUSE` while already paused |
 | `Not paused` | `AT+RESUME` while not paused |
 | `Transfer already in progress` | `AT+DOWNLOAD` for a different session/transport while one is active — answered immediately; re-issuing the SAME session+transport answers ok and continues |
 | `No active transfer` | `AT+CANCEL` with nothing transferring |
@@ -67,6 +68,26 @@ These message strings appear across commands (exact text from the handlers):
 
 These are the limits a client should time around; everything else is bounded
 by the link. A recording stop waits up to 5 s for the audio thread to flush.
+
+### 9.2 How Long a Reply Takes
+
+Measured over BLE on one device (2026-12-10); the figures are round trips as
+a client sees them, and the order of magnitude is what matters:
+
+| Command | Round trip |
+|---------|-----------|
+| Query that reads memory only (`AT+GSTAT`, `AT+BATT?`, `AT+TIME?`, `AT+MODE?`) | 0.1–0.2 s |
+| Setter that saves an unchanged value | 0.4 s |
+| Setter that saves a changed value (`AT+TIME=`, `AT+NAME=`, `AT+BRIGHTNESS=`, …) | about 1 s; about 5 s once in some forty saves, while the settings file is compacted |
+| `AT+LIST` / `AT+LIST?<page>&<per_page>` / `AT+LIST=<id>` | 0.1–1.3 s (the card) |
+| `AT+STOP` | up to about 3 s (the audio thread flushes the last buffers) |
+| `AT+WIFI=on`, `AT+WSTA=<ssid>,<psk>` | up to 40 s |
+| Anything sent into a running BLE download | answered when the download ends |
+
+A client should therefore wait 10 s or more for a setter and several seconds
+for a card command, and must not take a slow answer for a lost one: there is
+no request id, so a reply that arrives after its command was abandoned is
+taken for the answer to the next command unless the client keeps count.
 
 ### 9.3 Command queue
 

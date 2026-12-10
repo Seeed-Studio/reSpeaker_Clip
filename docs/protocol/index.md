@@ -135,7 +135,7 @@ This custom UUID defines the reSpeaker Clip communication service.
 **UUID**: `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
 **Properties**: Write Without Response — a Write *Request* is not supported
 **Permissions**: encrypted link (`WRITE_ENCRYPT`)
-**Max Length**: 255 bytes — longer writes are dropped (`CONFIG_CLIP_AT_MAX_CMD_LEN` is 256)
+**Max Length**: 255 bytes — longer writes are dropped (`CONFIG_CLIP_AT_MAX_CMD_LEN` is 256), and nothing answers them or an empty write: keep every command between 1 and 255 bytes
 **Purpose**: Receive AT commands from mobile app
 
 The app writes AT command strings to this characteristic. Each write is processed as a complete command.

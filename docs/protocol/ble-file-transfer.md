@@ -337,7 +337,10 @@ recording stops (duration, `recording` closed) and when a transfer ends (`synced
 ```
 
 **Fields:**
-- `id`: Session ID (timestamp format: YYYYMMDDHHMMSS, 14 digits)
+- `id`: Session ID (timestamp format: YYYYMMDDHHMMSS, 14 digits) — the second the
+  recording started. No two recordings share one: a new id is later than the
+  previous one of the same boot while the clock stands still, and never one
+  that is already on the card
 - `duration`: Recording length in seconds (0 until the recording stops)
 - `files`: Number of audio files in the session (updated at every segment rollover)
 - `size`: Total bytes of audio written so far

@@ -55,6 +55,7 @@ Set configuration or execute with parameters:
 - `AT+UDP=<ip>,<port>` - Sync server for phone-less LAN sync; `auto,<0|1>` / `off` variants
 - `AT+USB=<on|off>` - Enable/disable USB CDC+MSC
 - `AT+LOG=<off|info|debug>` - Set SD log backend level
+- `AT+AUTODEL=<days|off>` - Auto-delete policy (stored and reported; nothing is deleted — see 3.3.6)
 
 #### GET Commands (Query)
 Format: `AT+XX?`
@@ -72,6 +73,7 @@ Query current configuration:
 - `AT+UDP?` - Get the sync server configuration
 - `AT+USB?` - Get USB status
 - `AT+LOG?` - Get SD log backend status
+- `AT+AUTODEL?` - Get the auto-delete policy
 - `AT+STORAGE?` - SD card storage statistics
 - `AT+LIST?<page>&<per_page>` - List sessions, paginated
 - `AT+MARKS=<session>?<page>&<per_page>` - Bookmarks of a session, paginated
@@ -287,7 +289,8 @@ AT+BATT
 
 ##### AT+STORAGE - SD Card Storage Info
 
-Get SD card storage statistics. Use `AT+STORAGE?` (or bare `AT+STORAGE`).
+Get SD card storage statistics: `AT+STORAGE?`, bare `AT+STORAGE` and
+`AT+STORAGE=?` all answer the same.
 
 **Request:**
 ```
@@ -322,7 +325,7 @@ AT+STORAGE?
 > `total_mb`/`free_mb` of 0 means the card was never seen at boot.
 
 **Error Cases:**
-- `{"ok":false,"msg":"Use AT+STORAGE?"}` (any SET argument)
+- `{"ok":false,"msg":"SET not supported"}` (`AT+STORAGE=<anything>`)
 - `{"ok":false,"msg":"Storage unavailable"}`
 
 ---
@@ -376,6 +379,13 @@ RTC sessions additionally report the mode:
 - `"RTC requires BLE connected and file data notify enabled"` (RTC preconditions not met)
 - `"Transfer active, stop it first"` (RTC mode only: a file transfer is running.
   The stream and file transfer share the BLE File Data characteristic)
+- `"Data reset in progress, wait for the reboot"` — between `AT+PAIR=reset`
+  (or `AT+FACTORY=confirm`) and the reboot that follows it; the button is
+  refused the same way
+
+> A refused `AT+START=<mode>` leaves the configured mode as it was. The mode
+> used to stay switched after a refusal, so the next plain `AT+START` and the
+> button recorded with it until a reboot.
 
 **State Change:** IDLE → RECORDING (state broadcast: `"RECORDING"`, or
 `"STREAMING"` for RTC sessions)
@@ -419,7 +429,9 @@ AT+STOP
 - `total_size`: Total bytes of all files
 
 **Error Cases:**
-- `{"ok":false,"msg":"No active session"}` / `"Not recording"`
+- `{"ok":false,"msg":"No active session"}` — nothing has been recorded since the boot
+- `{"ok":false,"msg":"Not recording"}` — a recording ran earlier in this boot and is
+  stopped (a second `AT+STOP`, or `AT+STOP` in IDLE)
 
 **State Change:** RECORDING → IDLE
 
@@ -457,9 +469,11 @@ AT+MARK
 > Bookmarks are stored per-session in `marks.bin`.
 
 **Error Cases:**
-- `{"ok":false,"msg":"No active session"}` / `"Not recording"` (can only bookmark while
-  recording; `"Still starting, retry"` in the first moments after `AT+START`, while the
-  audio thread is still initialising) / `"Failed to get recording stats"`
+- `{"ok":false,"msg":"No active session"}` — nothing has been recorded since the boot
+- `{"ok":false,"msg":"Not recording"}` — a recording ran earlier in this boot and is
+  stopped (bookmarks are only taken while recording or paused)
+- `"Still starting, retry"` — in the first moments after `AT+START`, while the audio
+  thread is still initialising / `"Failed to get recording stats"`
 - `{"ok":false,"msg":"MARK not supported in RTC mode"}` (RTC sessions store nothing
   on-card; checked first, so this is also the answer right after `AT+START=RTC`)
 
@@ -714,6 +728,13 @@ AT+DOWNLOAD=20250225143000
 AT+DOWNLOAD=20250225143000:0016.opus
 ```
 
+**Error Cases (before anything starts):**
+- `{"ok":false,"msg":"Missing session_id"}` (also bare `AT+DOWNLOAD`) /
+  `"Invalid session ID"` / `"Session or file not found"`
+- `"Invalid download filename"` unless the file is exactly `NNNN.opus`
+- `{"ok":false,"msg":"Data reset in progress, wait for the reboot"}` — between
+  `AT+PAIR=reset` / `AT+FACTORY=confirm` and the reboot
+
 > Only the `:` separator is parsed. A `/` separator (`session/file`) is **not**
 > supported — use `:` for single-file / resume mode.
 
@@ -758,9 +779,18 @@ command arrives over BLE (`"RTC streaming requires BLE"` otherwise).
 ```json
 {
   "ok": true,
-  "data": { "state": "transmitting", "session": "20250225143000", "file": "0016.opus", "total": 30, "bytes": 0 }
+  "data": { "state": "transmitting", "session": "20250225143000", "file": "0016.opus", "total": 30, "bytes": 2400 }
 }
 ```
+
+- `total`: files in the session. `0` only for a session that is **being
+  recorded right now** (live sync — the count is unknown until the recording
+  stops; nothing is sent while a file is still open). A finished session
+  reports its real count, however recently it stopped
+- `bytes`: size of the file the transfer starts with
+- `file`: only in the resume form; the file the transfer starts with. A start
+  file the session does not have falls back to its last file instead of
+  failing
 
 **Binary Frames During Transfer:**
 
@@ -790,9 +820,23 @@ answers `{"ok":true}` with the current progress and changes nothing — hosts
 legitimately re-send after a response timeout or UI retry, and interrupting a
 running transfer for an identical request would be wrong. A re-issue for a
 **different session or different transport** (e.g. the stale-BLE-leg race
-during a WiFi handoff) is rejected **immediately** with
+during a WiFi handoff) is decided at once with
 `"Transfer already in progress"`; so is a re-issue while the transfer is
 paused (use `AT+RESUME`). No busy path waits silently.
+
+**AT replies during a BLE download:**
+
+The reply to any command sent **into** a running BLE download is evaluated at
+once but delivered only when the download ends. The file stream takes every
+ATT TX buffer and the transfer thread outranks the AT server thread, so the
+reply waits behind the data (measured: `AT+GSTAT` sent 1 s into a 73 KB
+download was answered 6.5 s later, with the download finished). The sending
+thread blocks meanwhile, so further commands queue behind that first one.
+The state and mark events (`{"event":...}`) are sent by a thread that outranks
+the transfer and are not delayed. Clients should not poll AT commands while a
+BLE download runs; `AT+CANCEL` is evaluated at once and its reply arrives
+right after the transfer thread stops. Over UDP (Wi-Fi) the AT reply does not
+share a buffer with the file stream.
 
 **Error Cases:**
 - `{"ok":false,"msg":"Transfer already in progress"}` (immediate — see above) / `"Session or file not found"`
@@ -938,8 +982,42 @@ AT+FORMAT
 
 ---
 
-> Removed: `AT+AUTODEL` never had a device-side implementation (the
-> policy was stored, never enforced) and has been deleted entirely.
+##### AT+AUTODEL - Auto-Delete Policy
+
+Reads and stores the auto-delete policy. Every firmware up to v0.1.4 accepted
+the command and the Python SDK still sends it, so it is kept — and as it
+always was, **the value is stored and reported and nothing is deleted**:
+enforcing the policy was never implemented. Sessions are deleted by the host
+after a verified sync (`AT+DELETE`), or reclaimed by `AT+GC`.
+
+**Request (Set):**
+```
+AT+AUTODEL=7
+AT+AUTODEL=off
+```
+
+**Request (Query):**
+```
+AT+AUTODEL?
+```
+
+**Response (Set, days):**
+```json
+{ "ok": true, "data": { "autodel": 7 } }
+```
+
+**Response (off, and to every query while off):**
+```json
+{ "ok": true, "data": { "autodel": "off" } }
+```
+
+**Parameters:**
+- `0`–`30`: days (an integer; `off` and `-1` both turn it off)
+- Case-insensitive (`OFF`); bare `AT+AUTODEL` is a query
+
+**Error Cases:**
+- `{"ok":false,"msg":"Missing autodel value"}` / `"Invalid autodel value"`
+- `"Auto-delete must be 0-30 days or off"` / `"Failed to save setting"`
 
 ---
 
@@ -1096,14 +1174,14 @@ AT+NAME?
 ```
 
 **Validation Rules:**
-- Length: 1–256 bytes
+- Length: 1–247 bytes — the name shares the limit of the command that carries it (`AT+NAME=` takes 8 of its 255 bytes)
 - Allowed: printable UTF-8 characters (letters, digits, CJK, spaces, `-`, `_`, etc.)
 - Not allowed: control characters (0x00–0x1F), empty string
 - Surrounding quotes (`"..."`) are stripped from the argument, so `AT+NAME="My Clip"` is equivalent to `AT+NAME=My Clip`
 - `AT+NAME=CLEAR` removes the name (sets to empty) and answers `{"ok":true,"msg":"Name cleared"}`
 
 **Error Cases:**
-- `{"ok":false,"msg":"Missing name"}` / `"Name too long (max 256 bytes)"` / `"Invalid characters"` / `"Name cannot be empty"` / `"Save failed"`
+- `{"ok":false,"msg":"Missing name"}` / `"Invalid characters"` / `"Name cannot be empty"` / `"Save failed"`
 
 ---
 
@@ -1576,42 +1654,36 @@ AT+POWEROFF
 
 ##### AT+PAIR - Bluetooth Pairing
 
-Manage BLE pairing.
-
 **Request (Query):**
 ```
 AT+PAIR?
 ```
 
+**Response (paired):**
+```json
+{
+  "ok": true,
+  "data": { "value": "paired", "addr": "AA:BB:CC:DD:EE:FF" }
+}
+```
+
+**Response (unpaired):**
+```json
+{
+  "ok": true,
+  "data": { "value": "unpaired" }
+}
+```
+
+`addr` is the bonded peer's identity address: the host the device will let
+connect. (The payload used to be passed where a message belongs, which
+produced `{"ok":true,"msg":""paired","addr":".."."}` — not JSON, so the reply
+failed to parse on every client.)
+
 **Request (Reset):**
 ```
 AT+PAIR=reset
 ```
-
-**Error Cases:**
-- `{"ok":false,"msg":"Use AT+PAIR=reset"}` — any other argument
-- `"Recording or transfer active, stop first"` — the guard
-- `"Failed to clear pairing"` / `"Failed to save pairing reset"` / `"Failed to schedule SD erase"` — the reset stopped half-way; check `AT+PAIR?`
-
-**Response (Query, paired):**
-```json
-{
-  "ok": true,
-  "msg": "\"paired\",\"addr\":\"AA:BB:CC:DD:EE:FF\""
-}
-```
-
-**Response (Query, unpaired):**
-```json
-{
-  "ok": true,
-  "msg": "\"unpaired\""
-}
-```
-
-> Note: unlike other query commands, `AT+PAIR?` returns its payload via the
-> `"msg"` field (the status word and, when bonded, the peer address are embedded
-> as a JSON-like string fragment inside `msg`), not under `"data"`.
 
 **Response (Reset):**
 ```json
@@ -1622,24 +1694,33 @@ AT+PAIR=reset
 ```
 
 **Values:**
-- "paired": Bonded to device
+- "paired": Bonded to a host
 - "unpaired": Not bonded
 
-**Side Effects of Reset:**
-- Clears BLE bond information (`ble_clear_bonds`) and saves settings
-  **synchronously** so the deletion survives the reboot
-- Replies **immediately** after the bond clear + settings save; the SD card
-  erase is deliberately deferred to background work (~500 ms delay) so the
-  client does not time out on cards containing many recordings
-- **Formats the SD card** in the background — destroys all recordings (privacy
-  wipe on unpair)
-- Reboots the device after the SD erasure completes
-- Requires re-pairing
+**Side Effects of Reset** (unpair with a privacy wipe — the timings were
+measured on hardware with the time set):
 
-> The reply (`"sd_erase":"pending"`) is sent before the erase; the reboot
-> happens only after the background erase finishes, so the device is
-> guaranteed to come back unbonded with a clean SD card.
+| After the command | What happens |
+|---|---|
+| 0.2 s | The reply. It goes out first: clearing the bonds drops the very link it travels on, and done before the reply no client ever saw it — every app sat out its whole command timeout, which is what "unpair takes forever" was |
+| 0.5 s | The reset starts: bonds cleared, settings saved |
+| 1.4 s | The BLE link drops (the host is no longer paired) |
+| 1.4 – 10.8 s | The settings area is rebuilt (~7 s), then the card is formatted (~1 s): all recordings are erased |
+| 14.1 s | Back after the reboot and advertising, unbonded, with an empty card |
 
+From the command until the reboot nothing can write to the card: `AT+START`
+and the button answer `"Data reset in progress, wait for the reboot"`, and so
+does `AT+DOWNLOAD`. The card erase is deferred to background work because
+removing a card full of recordings can take FATFS minutes.
+
+> Pairing is still accepted while the card is being erased. A bond made in
+> that window sits in the settings area that is rebuilt right after it, so it
+> may not survive: pair once the device is back after its reboot.
+
+**Error Cases:**
+- `{"ok":false,"msg":"Use AT+PAIR=reset"}` — any other argument
+- `"Recording or transfer active, stop first"` / `"USB MSC active, disable USB first"` — the guards
+- `"Failed to schedule SD erase"` — the reset did not start
 
 ---
 
@@ -1742,7 +1823,7 @@ AT+FACTORY=confirm
 ```
 
 **Error Cases (guards):**
-- `{"ok":false,"msg":"Recording or transfer active, stop first"}` — refused while the card is held
+- `{"ok":false,"msg":"Recording or transfer active, stop first"}` — refused while the card is held (a start that is still initialising counts)
 - `{"ok":false,"msg":"Factory reset failed (SD format) — recordings NOT erased"}` — settings were reset but the SD format failed; bonds are NOT cleared and the device does NOT reboot (previously this replied ok:true and continued)
 
 **Response:**
@@ -1758,6 +1839,11 @@ AT+FACTORY=confirm
 - Clears BLE pairing
 - Deletes ALL recordings from SD card
 - Reboots device
+
+> The card is formatted in the command's own thread, before the reply. From
+> the start of the format until the reboot nothing can write to the card:
+> `AT+START` and the button answer `"Data reset in progress, wait for the
+> reboot"`.
 
 **Error Cases:**
 - `{"ok":false,"msg":"Add 'confirm' or 'yes' to proceed"}` / `"Factory reset failed"`
@@ -1867,8 +1953,6 @@ AT+WIFICFG?
 
 | Command | Type | Purpose | Section |
 |---------|------|---------|---------|
-| Command | Type | Purpose | Section |
-|---------|------|---------|---------|
 | AT+GSTAT | EXEC | Device status | 3.3.1 |
 | AT+TIME | SET/QUERY/EXEC | System time | 3.3.1 |
 | AT+VERSION | EXEC | Version information | 3.3.1 |
@@ -1887,6 +1971,7 @@ AT+WIFICFG?
 | AT+RESUME | EXEC | Resume the recording | 3.3.5 |
 | AT+CANCEL | EXEC | Cancel the transfer | 3.3.5 |
 | AT+FORMAT | EXEC | Format the SD card | 3.3.6 |
+| AT+AUTODEL | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) | 3.3.6 |
 | AT+MODE | SET/QUERY/EXEC | Recording mode | 3.3.7 |
 | AT+BRIGHTNESS | SET/QUERY/EXEC | OLED brightness | 3.3.7 |
 | AT+NAME | SET/QUERY | User-defined device name | 3.3.7 |
@@ -1939,7 +2024,7 @@ App: AT+LIST
 Device: {"ok":true,"data":{"total":1,"sessions":[...]}}
 
 App: AT+DOWNLOAD=20240203100000
-Device: {"ok":true,"data":{"state":"transmitting","session":"20240203100000","total":30,"bytes":72000}}
+Device: {"ok":true,"data":{"state":"transmitting","session":"20240203100000","total":30,"bytes":2400}}
 Device: <FILE_START "0001.opus" size=2400>
 Device: <DATA seq=0 len=239 payload=...>
 Device: <DATA seq=1 len=239 payload=...>

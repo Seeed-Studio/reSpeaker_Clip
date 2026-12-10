@@ -126,7 +126,8 @@ The complete reference, with every model and exception, lives with the SDK:
   power-off and unpairing refuse to run otherwise.
 - **The HTTP panel is local.** `clip.web` binds to `127.0.0.1` on purpose; it
   can record and delete sessions.
-- **Gaps on firmware 1.0.0.** `auto_delete_days()` sends `AT+AUTODEL`, a
-  command the firmware no longer has. Router mode (`AT+WSTA`) and the
+- **No helpers for the newest commands.** Router mode (`AT+WSTA`) and the
   sync-server setting (`AT+UDP`) have no helper yet — use
-  `await clip.request("AT+WSTA?")` for those.
+  `await clip.request("AT+WSTA?")` for those. `auto_delete_days()` works
+  (`AT+AUTODEL` is accepted again), but the firmware only stores that policy;
+  nothing is deleted automatically.

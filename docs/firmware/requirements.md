@@ -161,7 +161,12 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 
 **FR-2.2.1**: The system shall store a `YYYYMMDDHHMMSS` session in the fixed
 timestamp bucket `/SD:/REC/YYYYMMDD/HH/MM/SS/`. The complete 14-digit session ID
-remains the external identifier used by AT commands.
+remains the external identifier used by AT commands. Two recordings never share
+an ID: a new one is later than the previous ID of the same boot while the clock
+stands still (two starts in one second — a stop in the start window, then a
+start — used to write the second over the first; a clock set to another time is
+followed again) and is never an ID that is already on the card (the clock
+restarts at its last saved second after a power cycle).
 
 **FR-2.2.2**: The system shall create `session.json` with the session metadata (`id`, `duration` in seconds, `files`, `size` in bytes, `synced`, `channels`, `sample_rate`, `mode`, `recording` — see §7.3). `mode` is the channel layout of the file (`"mono"`), not the recording preset
 
@@ -188,7 +193,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.2.4 Auto-Purge Policies
 
-**FR-2.4.1**: Auto-delete is **not implemented**. `AT+AUTODEL` was removed because the policy was stored but never enforced; sessions are deleted explicitly with `AT+DELETE=<session_id>`.
+**FR-2.4.1**: Auto-delete is **not implemented**. `AT+AUTODEL` is accepted again for backward compatibility with the clients that send it, and as it always was the policy is only stored and reported — nothing is deleted automatically. Sessions are deleted explicitly with `AT+DELETE=<session_id>` after a verified sync, or reclaimed by `AT+GC`.
 
 **FR-2.4.2**: The system shall identify fully synced sessions (synced_files == file_count) for cleanup
 
@@ -741,11 +746,11 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 **UI-3.3**: Paused screen: static paused indicator
 
-**UI-3.4**: Status bar: battery level (24x24 icons with 0/25/50/75/100% + charging), connection status (BLE/WiFi/client), mode, OTA
+**UI-3.4**: Status bar: battery level (24x24 icons with 0/25/50/75/100% + charging), connection status (BLE/WiFi/client), mode, OTA. Shown for 3 s when a paired phone or computer connects while the screen is off (it was the full 10 s); a transfer does not wake the screen
 
 **UI-3.5**: Power-off confirmation screen
 
-**UI-3.6**: USB connected screen
+**UI-3.6**: USB connected screen: the cable icon for 3 s when VBUS arrives (it was the status bar's 10 s), then the status bar with the charging symbol
 
 **UI-3.7**: OTA update progress screen
 
@@ -753,11 +758,11 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 ### 9.3 Audio Visualization
 
-**UI-4.1**: Recording display shows real-time audio energy level (0-10 scale)
+**UI-4.1**: Recording display follows the real-time microphone level (a log-scaled 0–100 value from the audio thread; the 0–10 energy of the audio-vis characteristic is the BLE feed and is unchanged)
 
 **UI-4.2**: Energy history (13 samples) is packed into 7 bytes and sent via BLE every ~200ms
 
-**UI-4.3**: Display animation uses fast bars (Enhanced mode) or slow dot (Normal mode)
+**UI-4.3**: Display animation is a row of fourteen rounded bars that stretch and shrink with the microphone level for the first 10 seconds of a recording (2 px dashes in silence, up to 45 px at the loudest), then the blinking record indicator — the same in both modes (1.0.0 replaced the mode-specific fast bars / slow dot, which did not follow the voice)
 
 ## 10. Glossary
 

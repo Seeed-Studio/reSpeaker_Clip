@@ -41,15 +41,20 @@ base and try again.
 
 | Screen | Meaning |
 |--------|---------|
-| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds. |
-| **Recording** | A waveform animation when the recording starts, then a recording indicator for as long as the recording runs. |
+| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds — after three when the paired phone or computer connected while the screen was off. |
+| **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a blinking recording indicator for as long as the recording runs. |
+| **USB connected** | A cable icon for three seconds when the charger or a computer is plugged in, then the status bar with the charging symbol. |
 | **Pairing guide** | Shown when the device is on but not paired with a phone, so you can find it in the app. |
 | **Power-off screen** | Shown while you hold the button; release here to switch off. |
 | **Error text** | Short messages such as *Battery Low*. |
 | **Update progress** | A progress bar while a firmware update is being installed. |
 
-The display is off most of the time to save power. Its brightness can be set
-from 0 to 255 with `AT+BRIGHTNESS` (the default is 32).
+The display is off most of the time to save power. It lights up for what
+happens to the device — a button press, a recording starting or stopping, the
+charger being plugged in — and briefly when the paired phone or computer
+connects. What the app does after that (reading the status, listing or
+syncing recordings) does not wake it. Its brightness can be set from 0 to 255
+with `AT+BRIGHTNESS` (the default is 32).
 
 ## Vibrations
 
