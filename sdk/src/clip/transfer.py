@@ -20,6 +20,11 @@ if TYPE_CHECKING:
 
 ProgressCallback = Callable[[str, int, int], None]
 
+# TRANSFER_DONE is one datagram that the firmware never repeats.  Over UDP a
+# transfer in which every expected file arrived and passed its CRC32 is
+# complete without it: wait this long for it, then finish.
+TRANSFER_DONE_GRACE_S = 3.0
+
 
 class FileReceiver:
     """Consumes binary frames and writes one file at a time to disk.
@@ -38,12 +43,19 @@ class FileReceiver:
         *,
         udp: bool,
         progress: ProgressCallback | None = None,
+        expected_files: int | None = None,
     ) -> None:
         self.transport = transport
         self.session_id = session_id(session)
         self.output_dir = output_dir
         self.udp = udp
         self.progress = progress
+        # How many files this run is sent (a resume starts later in the
+        # session).  Over UDP that is all it takes to know the transfer is
+        # complete; over BLE a session that is still being recorded grows
+        # while it is read, so there TRANSFER_DONE is the only end.
+        self.expected_files = expected_files
+        self._all_files_in = asyncio.Event()
         self.done = asyncio.Event()
         self.error: Exception | None = None
         self._handle = None
@@ -56,6 +68,7 @@ class FileReceiver:
         self._expected_sequence = 0
         self._file_invalid = False
         self._files: list[DownloadedFile] = []
+        self._verified_names: set[str] = set()
         self.transferred_file_count = 0
 
     @property
@@ -88,12 +101,33 @@ class FileReceiver:
 
     async def wait(self, timeout: float) -> None:
         try:
-            await asyncio.wait_for(self.done.wait(), timeout=timeout)
+            await asyncio.wait_for(self._wait_for_end(), timeout=timeout)
         except asyncio.TimeoutError as exc:
             self._close_current(remove_part=True)
             raise TransferTimeoutError(f"transfer of session {self.session_id} timed out") from exc
         if self.error is not None:
             raise self.error
+
+    async def _wait_for_end(self) -> None:
+        done = asyncio.ensure_future(self.done.wait())
+        if not self.udp or not self.expected_files:
+            await done
+            return
+        all_in = asyncio.ensure_future(self._all_files_in.wait())
+        try:
+            await asyncio.wait({done, all_in}, return_when=asyncio.FIRST_COMPLETED)
+            if self.done.is_set():
+                return
+            # Every expected file is in.  Give TRANSFER_DONE its moment; a
+            # lost one must not turn a complete download into a timeout.
+            try:
+                await asyncio.wait_for(self.done.wait(), TRANSFER_DONE_GRACE_S)
+            except asyncio.TimeoutError:
+                self.transferred_file_count = len(self._files)
+                self.done.set()
+        finally:
+            all_in.cancel()
+            done.cancel()
 
     def close(self) -> None:
         self._close_current(remove_part=True)
@@ -169,6 +203,10 @@ class FileReceiver:
         self._filename = None
         if self.udp:
             self.transport.send_file_ack(True)
+            # Names, not arrivals: a file whose ACK was lost is sent again.
+            self._verified_names.add(downloaded.name)
+            if self.expected_files and len(self._verified_names) >= self.expected_files:
+                self._all_files_in.set()
 
     def _on_transfer_done(self, frame: TransferDoneFrame) -> None:
         if self._handle is not None:
@@ -225,12 +263,16 @@ async def download_session(
     }
     (output_dir / "session.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
+    expected_files = details.files
+    if start_file is not None:
+        expected_files -= int(start_file[:4]) - 1
     receiver = FileReceiver(
         client.transport,
         details.session_id,
         output_dir,
         udp=client.transport.uses_udp_file_frames,
         progress=progress,
+        expected_files=expected_files if expected_files > 0 else None,
     )
     client.transport.set_file_frame_handler(receiver.feed)
     try:

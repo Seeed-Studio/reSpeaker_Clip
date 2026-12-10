@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+import clip.transfer
+from clip import ClipClient
+from clip.exceptions import TransferTimeoutError
 from clip.transfer import FileReceiver
 
 from conftest import FakeTransport
@@ -97,3 +100,177 @@ async def test_corrupt_udp_data_waits_for_file_end_then_nacks(tmp_path: Path) ->
     assert receiver.error is None
     receiver.feed(_end(payload))
     assert transport.acks == [False]
+
+
+# --- Completion without TRANSFER_DONE (UDP) ---------------------------------
+#
+# TRANSFER_DONE is one datagram the firmware never repeats.  Over UDP every
+# file is CRC-checked and acknowledged, so once the expected number of files
+# is in the transfer is complete whether or not that datagram arrives.
+
+
+class _AckTransport(FakeTransport):
+    def __init__(self, responses: list[dict] | None = None) -> None:
+        super().__init__(responses)
+        self.acks: list[bool] = []
+
+    @property
+    def uses_udp_file_frames(self) -> bool:
+        return True
+
+    def send_file_ack(self, success: bool) -> None:
+        self.acks.append(success)
+
+
+def _file(transport: _AckTransport, receiver: FileReceiver, name: str, payload: bytes) -> None:
+    receiver.feed(_start(name, len(payload)))
+    receiver.feed(_data(0, payload, udp=True))
+    receiver.feed(_end(payload))
+
+
+@pytest.mark.asyncio
+async def test_udp_completes_when_the_last_transfer_done_is_lost(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    _file(transport, receiver, "0001.opus", b"first")
+    assert not receiver.done.is_set()
+    _file(transport, receiver, "0002.opus", b"second")
+    await receiver.wait(1.0)
+    assert transport.acks == [True, True]
+    assert receiver.error is None
+    assert [f.name for f in receiver.files] == ["0001.opus", "0002.opus"]
+    assert receiver.transferred_file_count == 2
+
+
+@pytest.mark.asyncio
+async def test_udp_transfer_done_still_ends_the_transfer_at_once(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 30.0)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    _file(transport, receiver, "0001.opus", b"first")
+    _file(transport, receiver, "0002.opus", b"second")
+    receiver.feed(_done(2))
+    await receiver.wait(1.0)
+    assert receiver.transferred_file_count == 2
+
+
+@pytest.mark.asyncio
+async def test_udp_still_waits_for_a_file_that_never_arrives(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    _file(transport, receiver, "0001.opus", b"first")
+    with pytest.raises(TransferTimeoutError):
+        await receiver.wait(0.3)
+    assert [f.name for f in receiver.files] == ["0001.opus"]
+
+
+@pytest.mark.asyncio
+async def test_udp_completes_after_a_retransmitted_file(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=1)
+    payload = b"retry me"
+    receiver.feed(_start("0001.opus", len(payload)))
+    receiver.feed(_data(1, payload, udp=True))  # sequence 0 was lost
+    receiver.feed(_end(payload))
+    assert transport.acks == [False]
+    assert not receiver.done.is_set()
+    _file(transport, receiver, "0001.opus", payload)
+    await receiver.wait(1.0)
+    assert transport.acks == [False, True]
+    assert receiver.transferred_file_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_file_does_not_count_twice(tmp_path: Path, monkeypatch) -> None:
+    # The ACK of the first file was lost, so the firmware sent it again.
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    _file(transport, receiver, "0001.opus", b"first")
+    _file(transport, receiver, "0001.opus", b"first")
+    with pytest.raises(TransferTimeoutError):
+        await receiver.wait(0.3)
+    assert len(receiver.files) == 2
+
+
+@pytest.mark.asyncio
+async def test_ble_never_completes_without_transfer_done(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    receiver = FileReceiver(FakeTransport(), SID, tmp_path, udp=False, expected_files=1)
+    payload = b"still recording"
+    receiver.feed(_start("0001.opus", len(payload)))
+    receiver.feed(_data(0, payload))
+    receiver.feed(_end(payload))
+    with pytest.raises(TransferTimeoutError):
+        await receiver.wait(0.3)
+
+
+def _details(files: int, *, synced: int = 0) -> dict:
+    return {"ok": True, "data": {"files": files, "size": 24, "synced": synced, "bookmarks": 0,
+                                 "channels": 1, "sample_rate": 16000, "mode": "normal"}}
+
+
+class _UdpDevice(_AckTransport):
+    """Answers AT+LIST and AT+DOWNLOAD, then streams the session's files.
+
+    Like the firmware, it starts at the file the command names and skips the
+    numbers in ``missing`` (files that never reached the card).  The final
+    TRANSFER_DONE is left out: it is one datagram the firmware does not repeat.
+    """
+
+    def __init__(self, files: int, *, missing: set[int] | None = None) -> None:
+        super().__init__([_details(files), {"ok": True, "data": {"state": "transmitting", "total": files}}])
+        self._files = files
+        self._missing = missing or set()
+
+    async def send_command(self, command: str, *, timeout: float) -> dict:
+        response = await super().send_command(command, timeout=timeout)
+        if command.startswith("AT+DOWNLOAD="):
+            _, _, start_file = command.partition(":")
+            first = int(start_file[:4]) if start_file else 1
+            for number in range(first, self._files + 1):
+                if number in self._missing:
+                    continue
+                self._emit_file_frame(_start(f"{number:04d}.opus", 6))
+                self._emit_file_frame(_data(0, b"opus!!", udp=True))
+                self._emit_file_frame(_end(b"opus!!"))
+        return response
+
+
+@pytest.mark.asyncio
+async def test_download_session_over_udp_ends_without_the_last_frame(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _UdpDevice(files=2)
+    async with ClipClient(transport) as client:
+        result = await client.download_session(SID, tmp_path, timeout=5.0)
+    assert transport.commands == [f"AT+LIST={SID}", f"AT+DOWNLOAD={SID}"]
+    assert [f.name for f in result.files] == ["0001.opus", "0002.opus"]
+    assert result.expected_files == 2
+    assert transport.acks == [True, True]
+
+
+@pytest.mark.asyncio
+async def test_resumed_download_waits_for_the_files_from_the_start_file_on(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _UdpDevice(files=3)
+    async with ClipClient(transport) as client:
+        result = await client.download_session(SID, tmp_path, start_file="0003.opus", timeout=5.0)
+    assert transport.commands == [f"AT+LIST={SID}", f"AT+DOWNLOAD={SID}:0003.opus"]
+    assert [f.name for f in result.files] == ["0003.opus"]
+    assert result.expected_files == 1
+
+
+@pytest.mark.asyncio
+async def test_download_with_a_file_missing_from_the_card_still_times_out(tmp_path: Path, monkeypatch) -> None:
+    # Fewer files arrive than the session lists: only TRANSFER_DONE can say
+    # that the device has reached the end, so this is the old behaviour.
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _UdpDevice(files=2, missing={2})
+    async with ClipClient(transport) as client:
+        with pytest.raises(TransferTimeoutError):
+            await client.download_session(SID, tmp_path, timeout=0.5)
+    assert transport.acks == [True]
+    assert transport.commands[-1] == "AT+CANCEL"

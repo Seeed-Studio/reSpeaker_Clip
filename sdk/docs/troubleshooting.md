@@ -50,6 +50,11 @@ lazily on the next storage operation; values refresh then.
   kept.
 - On UDP, a lost file is NACKed and retransmitted automatically; only
   exhausting the firmware retry budget ends the transfer.
+- Over UDP the last frame of a download is `TRANSFER_DONE`, a single
+  datagram that is not repeated. It is not needed: the SDK ends the
+  transfer by itself once every file it expects has passed its CRC32
+  (see [How a transfer ends](transfers.md#how-a-transfer-ends)). A timeout
+  there means a file is really missing from the card.
 - Wi-Fi interference: prefer 5 GHz channels when close, 2.4 GHz at
   range; change with `set_wifi_config()` and restart the AP.
 

@@ -151,8 +151,11 @@ Field: type  sid_len  session_id   file_count (4)
 Sent **once**, after the last file's `FILE_ACK` (the session is marked synced
 before it goes out). Unlike `FILE_END` it is not repeated, so on a lossy link
 that one datagram can go missing. A client that has received and acknowledged
-every expected file already has the complete transfer; the Python library in
-`applications/clip/tests` waits 3 s for `TRANSFER_DONE` and then finishes.
+every expected file already has the complete transfer: the Python library in
+`applications/clip/tests` and the Python SDK in `sdk/` wait 3 s for
+`TRANSFER_DONE` and then finish. Over BLE the frame is the only end: a
+session that is still being recorded grows while it is read, so a file count
+proves nothing there.
 
 ### AT_RESP (0x20) — Server→Client
 

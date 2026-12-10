@@ -61,6 +61,19 @@ await clip.cancel_download()      # AT+CANCEL; current file's .part is discarded
 exhausts the firmware's retry budget raises `TransferTimeoutError`;
 individual firmware command failures raise `CommandError`.
 
+## How a transfer ends
+
+- **BLE**: with the device's `TRANSFER_DONE` frame. A session that is still
+  being recorded grows while it is read, so a file count proves nothing here.
+- **UDP**: with `TRANSFER_DONE` too — but that frame is one datagram the
+  firmware never repeats. When it is lost, the transfer still ends: as soon
+  as every file the session lists (from `start_file` on) has arrived and
+  passed its CRC32, the SDK waits 3 s for the frame
+  (`clip.transfer.TRANSFER_DONE_GRACE_S`) and then finishes normally, with
+  `expected_files` set to the number of files it received. A file that never
+  reached the card is not sent, so such a session has no complete count: it
+  ends with `TransferTimeoutError` after `timeout`, as before.
+
 ## Record-while-transferring
 
 Recording and transfer can run concurrently — the device slices
