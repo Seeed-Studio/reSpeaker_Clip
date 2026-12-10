@@ -40,6 +40,11 @@ struct at_cmd_ctx {
     uint8_t type;               /* Command type (SET/QUERY/EXEC) */
     const char *args;           /* Arguments string */
     uint8_t transport_type;     /* Transport type for response */
+
+    /* Set by a handler whose work would cut the path its own reply takes
+     * (WiFi turned off over UDP). The server sends the response first and
+     * calls this on the AT server thread right after. */
+    void (*after_reply)(void);
 };
 
 /* AT Command Handler */

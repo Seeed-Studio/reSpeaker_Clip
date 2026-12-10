@@ -92,6 +92,7 @@ applications/clip/tests/
 │   ├── test_transfer.py     # Downloads frame by frame, cancel, sync
 │   ├── test_config.py       # Settings through the library
 │   ├── test_basic.py        # Identity, status, time, battery, pairing
+│   ├── test_udp.py          # The UDP transport: AT and a download over Wi-Fi (opt-in)
 │   ├── test_reply_pairing.py # The client against a fake device (no device)
 │   └── test_unit.py         # Unit tests (no device required)
 ├── tools/                   # Utility scripts
@@ -116,6 +117,17 @@ applications/clip/tests/
 - **Device tests** (`device`, most also `slow`): real commands over BLE. They
   record what they need and delete it afterwards, so nothing depends on what
   is on the card
+- **UDP transport tests** (`test_udp.py`, opt-in): AT commands and a
+  download over UDP, the replies to `AT+WSTA=off` and `AT+WIFI=off` sent over
+  UDP, and who is obeyed when a sync server is configured. They need the
+  computer that runs pytest to be on the LAN the device is on, so they run
+  only with `CLIP_TEST_UDP=1` and STA credentials on the device
+  (`AT+WSTA=<ssid>,<psk>`): the device joins the saved router, the tests talk
+  to the address it reports and take it off the router again. The router's
+  credentials never appear in the tests. AP mode is left to a bench
+  procedure: `AT+WIFI=on` over BLE, join `ClipAP_…` on the computer by hand,
+  then send AT commands to `192.168.4.1:8089` — among them `AT+WIFI=off`,
+  which has to be answered before the access point goes down.
 - **Stress tests** (`stress`): long-running
 - **Destructive tests** (`destructive`): erase the card, the bonds or the
   settings; skipped unless `CLIP_TEST_DESTRUCTIVE=1`. `TestDestructive` in

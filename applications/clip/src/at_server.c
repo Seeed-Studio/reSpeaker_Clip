@@ -284,6 +284,9 @@ static void process_command(struct at_queue_item *item)
             /* Ensure null-termination and send response */
             LOG_INF("AT Response [%s]: %s", cmd_name, at_ctx.response_buffer);
             SEND_RESPONSE();
+            if (ctx.after_reply) {
+                ctx.after_reply();
+            }
             return;
         }
     }

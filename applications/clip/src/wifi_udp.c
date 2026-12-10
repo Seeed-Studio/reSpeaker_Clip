@@ -162,10 +162,14 @@ static void udp_server_thread(void *p1, void *p2, void *p3)
             continue;
         }
         if (ret > 0) {
-            /* With a sync server configured (AT+UDP) only that host may
-             * talk to us: the AT port has no authentication and any other
-             * sender would also re-point the file stream at itself. */
-            if (!udp_push_source_ok((struct sockaddr *)&client_addr)) {
+            /* Over the router (STA) a sync server configured with AT+UDP is
+             * the only host that may talk to us: the AT port has no
+             * authentication and any other sender would also re-point the
+             * file stream at itself. On the device's own access point every
+             * station has the per-device password, so the phone's fast sync
+             * is served there whoever the server is. */
+            if (wifi_is_sta_mode() &&
+                !udp_push_source_ok((struct sockaddr *)&client_addr)) {
                 continue;
             }
             /* Track client address for responses */

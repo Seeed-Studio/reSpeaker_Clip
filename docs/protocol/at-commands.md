@@ -1235,6 +1235,10 @@ AT+WIFI?
 }
 ```
 
+> Sent over UDP, the reply would travel over the WiFi it turns off. It goes
+> out first and the teardown follows it 300 ms later, so over UDP the reply
+> means *accepted*: a client that has to know asks `AT+WIFI?` over BLE.
+
 **Response (Query):**
 ```json
 {
@@ -1390,6 +1394,9 @@ AT+WSTA?
   to IDLE).
 - Compatibility: `AT+WIFI` keeps its pre-STA meaning (AP). While a STA
   session is up, `AT+WIFI=on` tears it down and brings up the AP.
+- `AT+WSTA=off` over UDP (the phone's fast sync on the router) is answered
+  before the link goes down: `{"ok":true,"data":{"mode":"ap"}}` means
+  *accepted*, the teardown follows the reply.
 - Same battery floor as `AT+WIFI=on` (15 % / 3500 mV unless charging).
 - **Recording is refused while a STA session is up**, exactly like the AP:
   `AT+START` answers `{"ok":false,"msg":"WiFi active, cannot record"}` (and
@@ -1502,10 +1509,12 @@ does) is answered to the socket that sent it.
 The server learns the device's address from the datagram's source and the
 `ip`/`port` fields, then pulls (see [UDP File Transfer](udp.md)).
 
-**Security:** once a server is configured the device accepts UDP commands
-from that host only (the AT port has no authentication; STA mode is reachable
-from the whole LAN). Without a server the port stays open to whoever knows
-the AP password — as before.
+**Security:** in STA mode the device accepts UDP commands from the
+configured server only — the AT port has no authentication and the router
+LAN can reach it. On the device's own access point every station has the
+per-device password, so there a server is no restriction: the phone's fast
+sync is served whoever the server is. Without a server the port stays open
+to whoever knows the AP password — as before.
 
 **Error Cases:**
 - `"Usage: AT+UDP=<ip>,<port> | auto,<0|1> | off"`, `"Usage: AT+UDP=<ip>,<port> (IPv4 dotted quad)"`, `"Invalid port (1-65535)"`

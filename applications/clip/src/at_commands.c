@@ -23,6 +23,7 @@
 #include "at_server.h"
 #include "clip.h"
 #include "clip_event.h"
+#include "transport.h"
 #include <zephyr/net/net_ip.h>
 #include <zephyr/sys/atomic.h>
 #include "config.h"
@@ -928,6 +929,29 @@ static int cmd_factory_handler(struct at_cmd_ctx *ctx, char *response, size_t le
     return ret;
 }
 
+/* AT+WIFI=off and AT+WSTA=off sent over UDP: the reply travels over the
+ * WiFi the command turns off, so after the teardown it never arrives. The
+ * handler answers first and the teardown runs here, on the AT server thread,
+ * as soon as the response is out. */
+static bool wifi_off_back_to_ap;   /* AT+WSTA=off: the next AT+WIFI=on is AP again */
+
+static void wifi_off_after_reply(void)
+{
+    struct clip_event_result_info info;
+
+    k_sleep(K_MSEC(300));   /* the datagram leaves the radio first */
+    if (clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info) == 0) {
+        wifi_wait_ops_done(K_SECONDS(10));
+    }
+    if (wifi_ap_is_running()) {
+        LOG_WRN("wifi off after reply: still running");
+    }
+    if (wifi_off_back_to_ap) {
+        wifi_off_back_to_ap = false;
+        wifi_set_mode_sta(false);
+    }
+}
+
 /* WSTA Command Handler - STA mode (device joins the user's router).
  *
  * AT+WSTA=<ssid>,<psk>   Store router credentials, switch to STA, connect
@@ -1012,6 +1036,12 @@ static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 
         if (strcmp(arg, "off") == 0 || strcmp(arg, "0") == 0) {
             if (wifi_ap_is_running()) {
+                if (ctx->transport_type == TRANSPORT_TYPE_UDP) {
+                    wifi_off_back_to_ap = true;
+                    ctx->after_reply = wifi_off_after_reply;
+                    return create_json_response(true, NULL, "{\"mode\":\"ap\"}",
+                                                response, len);
+                }
                 struct clip_event_result_info info;
                 int ret = clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info);
                 if (ret == 0) {
@@ -2723,6 +2753,11 @@ static int cmd_wifi_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             return create_json_response(true, NULL, data, response, len);
 
         } else if (strcmp(arg, "off") == 0 || strcmp(arg, "0") == 0) {
+            if (wifi_ap_is_running() && ctx->transport_type == TRANSPORT_TYPE_UDP) {
+                wifi_off_back_to_ap = false;
+                ctx->after_reply = wifi_off_after_reply;
+                return create_json_response(true, NULL, "{\"wifi\":\"off\"}", response, len);
+            }
             struct clip_event_result_info info;
             int ret = clip_post_event_sync(CLIP_EVENT_WIFI_OFF, &info);
 

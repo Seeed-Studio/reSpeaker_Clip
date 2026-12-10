@@ -23,6 +23,7 @@ against a paired device over BLE (`CLIP_DEVICE_ADDRESS=<address>`,
 | `test_combinations.py` | The same commands met by RECORDING, PAUSED, an RTC stream, a running download and the Wi-Fi sync state |
 | `test_recording.py`, `test_storage.py`, `test_transfer.py`, `test_config.py`, `test_basic.py` | Through the library: recording and bookmarks, listing and paging, a download frame by frame, settings, identity and status |
 | `test_reply_pairing.py`, `test_unit.py` | The library against a fake device: which reply belongs to which command, what the getters read |
+| `test_udp.py` | The UDP transport: AT commands and a download over Wi-Fi, the replies to the Wi-Fi off commands sent over UDP, and who is obeyed when a sync server is configured. Needs the computer on the device's LAN (`CLIP_TEST_UDP=1`; skipped otherwise) |
 
 Each test records what it needs and deletes it afterwards, so the suite never
 depends on what is on the card. The tests that erase the card, the bonds or
@@ -30,8 +31,8 @@ the settings (`AT+FORMAT`, `AT+GC`, `AT+PAIR=reset`, `AT+FACTORY=confirm`) are
 marked `destructive` and run only with `CLIP_TEST_DESTRUCTIVE=1`, on a board
 whose card may be wiped; they end with the device unbonded. The shared
 fixtures, `CLIP_BENCH_REPAIR` (pairs the computer again in between) and the
-conventions for a new
-test are described in
+conventions for a new test, and the opt-in UDP transport tests (the computer
+on the router the device joins, `CLIP_TEST_UDP=1`), are described in
 [`testing.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/applications/clip/tests/docs/testing.md)
 in that directory.
 

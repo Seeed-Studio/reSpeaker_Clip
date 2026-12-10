@@ -43,6 +43,9 @@ see [UDP File Transfer](../protocol/udp.md).
 - **Timeout.** The access point stops itself three minutes after it started
   or after the last client disconnected. A client that stays connected keeps
   it up.
+- **Switching off over Wi-Fi.** An `AT+WIFI=off` that arrives over the Wi-Fi
+  itself is answered first and carried out right after (about 0.3 s later);
+  the reply confirms the request, not the result.
 - **Channel.** 5 GHz, channel 36 by default. `AT+WIFICFG=<channel>:<country>`
   changes the channel and the regulatory domain for the next start — channels
   1–13 for 2.4 GHz, 36–165 for 5 GHz, for example `AT+WIFICFG=36:DE`.
@@ -75,6 +78,8 @@ Notes:
   network. `AT+FACTORY` clears them.
 - **Recording is refused** while the Clip is connected to a router.
 - `AT+WIFI` keeps meaning the access point: it ends a router session first.
+- `AT+WSTA=off` and `AT+WIFI=off` sent over the Wi-Fi are answered first and
+  carried out right after; the reply confirms the request, not the result.
 - **Diagnostics.** `AT+WSTA=scan` scans both bands and says whether the
   configured network is visible and how strong it is; it does not list the
   other networks.
