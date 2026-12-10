@@ -631,17 +631,46 @@ static void draw_low_battery_fullscreen(uint8_t *buf)
 	}
 }
 
+/* The status bar keeps one margin on both ends of the 88 px panel. The
+ * battery's outline starts STATUS_MARGIN px from the left edge (its 24 px
+ * cell has five blank columns first) and the status icon ends the same
+ * distance from the right edge. The percentage sits 4 px behind the battery;
+ * the widest case, "100%" next to the 24 px Wi-Fi icon, still leaves 2 px
+ * between the two. */
+#define STATUS_MARGIN 5
+
+/* Where a status icon is drawn so that its lit pixels end STATUS_MARGIN px
+ * before the right edge. The bitmaps are 24 px cells whose art does not sit
+ * the same way in each: the last column with a lit pixel is 23 for the Wi-Fi
+ * icon, 22 for the "not synced" disc, 21 for the Wi-Fi/UDP and the arrow
+ * icon, 18 for the cable. */
+static int status_icon_x(icon_id_t id)
+{
+	switch (id) {
+	case ICON_WIFI_CONNECTED:
+		return OLED_WIDTH - STATUS_MARGIN - 1 - 23;
+	case ICON_DISCONNECT_NOT_TRANSFORM:
+		return OLED_WIDTH - STATUS_MARGIN - 1 - 22;
+	case ICON_WIFI_UDP:
+	case ICON_ARROW:
+		return OLED_WIDTH - STATUS_MARGIN - 1 - 21;
+	default:            /* ICON_WIRED_TRANSFER */
+		return OLED_WIDTH - STATUS_MARGIN - 1 - 18;
+	}
+}
+
 static void render_status_bar(uint8_t *buf)
 {
 	clear_screen(buf);
 
-	/* Battery icon vertically centered: (4, 12) */
-	draw_battery_by_level(buf, 4, 12, g_status.battery_percent, g_status.battery_charging);
+	/* Battery icon vertically centered */
+	draw_battery_by_level(buf, STATUS_MARGIN - 5, 12, g_status.battery_percent,
+			      g_status.battery_charging);
 
 	/* Battery percentage text (8x16 font, vertically centered with icon) */
 	char pct_str[8];
 	snprintk(pct_str, sizeof(pct_str), "%u", g_status.battery_percent);
-	int digit_x = 30;
+	int digit_x = STATUS_MARGIN + 18;
 	int digit_y = 18;
 	for (const char *p = pct_str; *p && digit_x < OLED_WIDTH - 8; p++) {
 		draw_digit(buf, *p, digit_x, digit_y);
@@ -651,45 +680,41 @@ static void render_status_bar(uint8_t *buf)
 	/* Percent symbol */
 	draw_percent(buf, digit_x + 2, digit_y);
 
-	/* Right edge icon at (64, 12) */
-		struct transport *active_tp = transport_get_active();
-		LOG_DBG("icon: udp=%d xf=%d ble=%d wf=%d chg=%d utx=%d",
-			active_tp && active_tp->type == TRANSPORT_TYPE_UDP,
-			g_status.transferring, g_status.ble_connected,
-			g_status.wifi_running, g_status.battery_charging,
-			g_has_untransferred);
-		if (active_tp && active_tp->type == TRANSPORT_TYPE_UDP) {
-			const uint8_t *wifi_udp_bitmap = icon_get_bitmap(ICON_WIFI_UDP, NULL, NULL);
-			if (wifi_udp_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, wifi_udp_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		} else if (g_status.transferring) {
-			const uint8_t *arrow_bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
-			if (arrow_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, arrow_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		} else if (g_has_untransferred) {
-			const uint8_t *disc_bitmap = icon_get_bitmap(ICON_DISCONNECT_NOT_TRANSFORM, NULL, NULL);
-			if (disc_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, disc_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		} else if (g_status.ble_connected) {
-			const uint8_t *ble_bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
-			if (ble_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, ble_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		} else if (g_status.wifi_running) {
-			const uint8_t *wifi_bitmap = icon_get_bitmap(ICON_WIFI_CONNECTED, NULL, NULL);
-			if (wifi_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, wifi_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		} else if (g_status.battery_charging) {
-			const uint8_t *wired_bitmap = icon_get_bitmap(ICON_WIRED_TRANSFER, NULL, NULL);
-			if (wired_bitmap) {
-				icon_draw_bitmap(buf, 64, 12, wired_bitmap, ICON_WIDTH, ICON_HEIGHT);
-			}
-		}
+	/* Status icon at the right end */
+	struct transport *active_tp = transport_get_active();
+	const uint8_t *bitmap;
+	int x;
+
+	LOG_DBG("icon: udp=%d xf=%d ble=%d wf=%d chg=%d utx=%d",
+		active_tp && active_tp->type == TRANSPORT_TYPE_UDP,
+		g_status.transferring, g_status.ble_connected,
+		g_status.wifi_running, g_status.battery_charging,
+		g_has_untransferred);
+	if (active_tp && active_tp->type == TRANSPORT_TYPE_UDP) {
+		bitmap = icon_get_bitmap(ICON_WIFI_UDP, NULL, NULL);
+		x = status_icon_x(ICON_WIFI_UDP);
+	} else if (g_status.transferring) {
+		bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
+		x = status_icon_x(ICON_ARROW);
+	} else if (g_has_untransferred) {
+		bitmap = icon_get_bitmap(ICON_DISCONNECT_NOT_TRANSFORM, NULL, NULL);
+		x = status_icon_x(ICON_DISCONNECT_NOT_TRANSFORM);
+	} else if (g_status.ble_connected) {
+		bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
+		x = status_icon_x(ICON_ARROW);
+	} else if (g_status.wifi_running) {
+		bitmap = icon_get_bitmap(ICON_WIFI_CONNECTED, NULL, NULL);
+		x = status_icon_x(ICON_WIFI_CONNECTED);
+	} else if (g_status.battery_charging) {
+		bitmap = icon_get_bitmap(ICON_WIRED_TRANSFER, NULL, NULL);
+		x = status_icon_x(ICON_WIRED_TRANSFER);
+	} else {
+		return;
 	}
+	if (bitmap) {
+		icon_draw_bitmap(buf, x, 12, bitmap, ICON_WIDTH, ICON_HEIGHT);
+	}
+}
 
 /* =============================================================================
  * Power Off Screen
