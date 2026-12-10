@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../utils/crc32.dart';
 import '../utils/sdk_log.dart';
+import 'udp_transfer_completion.dart';
 import 'wifi_network_errors.dart';
 
 /// CLIP UDP transport on device WiFi AP (aligned with `py_test/clip/wifi.py`).
@@ -36,9 +37,16 @@ String _normalizeAtCommand(String cmd) {
 
 /// UDP sync client: AT over `AT+…\\n`, file transfer over binary frames (port 8089).
 class ClipUdpSyncClient {
-  ClipUdpSyncClient({this.receiveTimeout = const Duration(seconds: 5)});
+  ClipUdpSyncClient({
+    this.receiveTimeout = const Duration(seconds: 5),
+    this.transferDoneGrace = UdpTransferCompletion.defaultGrace,
+  });
 
   final Duration receiveTimeout;
+
+  /// How long the final `TRANSFER_DONE` may take after the last expected
+  /// file arrived before the download is taken as complete without it.
+  final Duration transferDoneGrace;
 
   RawDatagramSocket? _socket;
   InternetAddress? _host;
@@ -467,6 +475,12 @@ class ClipUdpSyncClient {
       return 0;
     }
 
+    final completion = UdpTransferCompletion(
+      totalFiles: totalFiles,
+      startFile: startFile,
+      grace: transferDoneGrace,
+    );
+
     // Serialize slice writes. Previously [unawaited(writeAsBytes)] let TRANSFER_DONE exit
     // before the last .opus hit disk — merge saw partial/empty files, DB could stay stuck
     // at transferring / wrong progress while Wi‑Fi batch still reported success.
@@ -564,8 +578,8 @@ class ClipUdpSyncClient {
             totalBytes > 0 ? totalBytes : null);
       }
 
-      Future<Uint8List?> nextFrame() async {
-        final deadline = DateTime.now().add(receiveTimeout);
+      Future<Uint8List?> nextFrame(Duration timeout) async {
+        final deadline = DateTime.now().add(timeout);
         while (DateTime.now().isBefore(deadline)) {
           if (shouldCancel?.call() == true) return null;
           final d = await _recvOneUntil(deadline);
@@ -580,7 +594,19 @@ class ClipUdpSyncClient {
           return receivedBytes;
         }
 
-        final data = await nextFrame();
+        // Every expected file is in and acknowledged. TRANSFER_DONE is the only
+        // frame still owed, and the firmware sends it once: when the grace is
+        // over it is taken as lost, and the download as complete.
+        if (completion.isComplete) {
+          SdkLog.i(
+            'ClipUdpSync TRANSFER_DONE not received; all ${completion.expectedFiles} '
+            'expected files are in (payloadBytes=$receivedBytes)',
+          );
+          await diskWriteChain;
+          return receivedBytes;
+        }
+
+        final data = await nextFrame(completion.timeLeft() ?? receiveTimeout);
         if (data == null || data.isEmpty) {
           if (DateTime.now().difference(lastProgressAt) >
               const Duration(seconds: 60)) {
@@ -610,6 +636,7 @@ class ClipUdpSyncClient {
           final name =
               utf8.decode(data.sublist(2, 2 + fnLen), allowMalformed: true);
           currentName = name;
+          completion.fileStarted();
           final bd = ByteData.sublistView(data, 2 + fnLen, 2 + fnLen + 4);
           final fileSize = bd.getUint32(0, Endian.little);
           declaredFileSize = fileSize;
@@ -661,6 +688,7 @@ class ClipUdpSyncClient {
             resetFileAssemblyState();
             if (countOpus) {
               filesReceived++;
+              completion.addFile(p.basename(cn));
             }
             diskWriteChain = diskWriteChain.then((_) async {
               try {

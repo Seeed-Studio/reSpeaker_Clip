@@ -238,6 +238,10 @@ known to advertise that UUID.
 ## Wi-Fi and OTA notes
 
 - Wi-Fi fast sync requires a valid device recording session ID.
+- A Wi-Fi download ends with the device's `TRANSFER_DONE`. The device sends
+  that frame once; when it is lost, `ClipUdpSyncClient` finishes on its own
+  once every file of the session has passed its CRC32 (3 s of grace,
+  `transferDoneGrace`).
 - Android 12L and older use fine location for Wi-Fi APIs; Android 13+ uses
   Nearby Wi-Fi Devices.
 - The Clip hotspot intentionally has no internet connection.

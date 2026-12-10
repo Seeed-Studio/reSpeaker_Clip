@@ -52,3 +52,9 @@ Initial preview release, extracted from the SenseCraft Voice reference app.
 - README platform setup documents WiFi fast-sync permissions (Android + iOS).
 - Example README lists full demo flow (record / list / download / WiFi / OTA).
 - SenseCraft Voice app firmware page uses SDK `OtaSession` instead of raw mcumgr.
+
+### Fixed
+- `ClipUdpSyncClient`: a Wi-Fi download whose final `TRANSFER_DONE` datagram
+  is lost no longer waits 60 s and then reports the stall. The device sends
+  that frame once; the download now ends by itself once every file the session
+  lists has passed its CRC32 (`UdpTransferCompletion`, 3 s of grace).

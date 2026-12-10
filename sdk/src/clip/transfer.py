@@ -109,25 +109,31 @@ class FileReceiver:
             raise self.error
 
     async def _wait_for_end(self) -> None:
-        done = asyncio.ensure_future(self.done.wait())
         if not self.udp or not self.expected_files:
-            await done
+            await self.done.wait()
             return
-        all_in = asyncio.ensure_future(self._all_files_in.wait())
-        try:
-            await asyncio.wait({done, all_in}, return_when=asyncio.FIRST_COMPLETED)
-            if self.done.is_set():
-                return
-            # Every expected file is in.  Give TRANSFER_DONE its moment; a
-            # lost one must not turn a complete download into a timeout.
+        while True:
+            all_in = asyncio.ensure_future(self._all_files_in.wait())
+            done = asyncio.ensure_future(self.done.wait())
             try:
-                await asyncio.wait_for(self.done.wait(), TRANSFER_DONE_GRACE_S)
-            except asyncio.TimeoutError:
-                self.transferred_file_count = len(self._files)
-                self.done.set()
-        finally:
-            all_in.cancel()
-            done.cancel()
+                await asyncio.wait({done, all_in}, return_when=asyncio.FIRST_COMPLETED)
+                if self.done.is_set():
+                    return
+                # Every expected file is in.  Give TRANSFER_DONE its moment; a
+                # lost one must not turn a complete download into a timeout.
+                try:
+                    await asyncio.wait_for(self.done.wait(), TRANSFER_DONE_GRACE_S)
+                    return
+                except asyncio.TimeoutError:
+                    if self._all_files_in.is_set():
+                        break
+                    # A file is being sent again (the ACK of its first copy was
+                    # lost).  The device is not done until that one ends.
+            finally:
+                all_in.cancel()
+                done.cancel()
+        self.transferred_file_count = len(self._verified_names)
+        self.done.set()
 
     def close(self) -> None:
         self._close_current(remove_part=True)
@@ -157,6 +163,9 @@ class FileReceiver:
         self._crc32 = 0
         self._expected_sequence = 0
         self._file_invalid = False
+        # A file that is sent again is not finished with: its first copy's
+        # ACK was lost, and the device waits for this one.
+        self._all_files_in.clear()
 
     def _on_data(self, frame: DataFrame) -> None:
         if self._handle is None or self._filename is None:

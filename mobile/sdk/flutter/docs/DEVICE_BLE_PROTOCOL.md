@@ -130,7 +130,9 @@ Same AT **semantics** as BLE, with two frame kinds:
 (skip ON if already up) → `AT+WIFI=ON` (state in response) → **`AT+WIFI?` again**
 for authoritative SSID/password/IP/port (fallback to ON response if query fails) →
 phone joins AP → UDP `AT+GSTAT` probe → `AT+LIST=session` → `AT+DOWNLOAD=session`
-until binary stream ends at `TRANSFER_DONE` → BLE `AT+WIFI=OFF` (optional).
+until binary stream ends at `TRANSFER_DONE` (a single datagram — when it is
+lost, the SDK ends the download by itself once every file of the session has
+passed its CRC32) → BLE `AT+WIFI=OFF` (optional).
 
 **SDK files**:
 

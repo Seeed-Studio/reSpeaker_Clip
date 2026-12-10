@@ -30,6 +30,9 @@ See [Connect a device](connect.md) for the pairing steps.
 - A sync does not start while the Clip is recording; stop the recording first.
 - Reconnect the device and tap **Resync**; an interrupted download continues
   where it stopped.
+- A sync that stops at the very end, after every file arrived, lost the last
+  frame of the Wi-Fi transfer — the Clip sends it only once. The SDK finishes
+  on its own when every file is in; an app built before that needs **Resync**.
 
 ## The progress stays at 99 %
 

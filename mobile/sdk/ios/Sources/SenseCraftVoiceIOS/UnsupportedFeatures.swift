@@ -666,14 +666,22 @@ public final class ClipUdpSyncClient {
     private static let dataHeaderSize = 9
 
     public let receiveTimeout: TimeInterval
+
+    /// How long the final `TRANSFER_DONE` may take after the last expected
+    /// file arrived before the download is taken as complete without it.
+    public let transferDoneGrace: TimeInterval
     private var connection: NWConnection?
     private var rxQueue: [Data] = []
     private var earlyReplay: [Data] = []
     private var heartbeatTask: Task<Void, Never>?
     private var connected = false
 
-    public init(receiveTimeout: TimeInterval = 5) {
+    public init(
+        receiveTimeout: TimeInterval = 5,
+        transferDoneGrace: TimeInterval = UdpTransferCompletion.defaultGrace
+    ) {
         self.receiveTimeout = receiveTimeout
+        self.transferDoneGrace = transferDoneGrace
     }
 
     public var isConnected: Bool {
@@ -840,6 +848,11 @@ public final class ClipUdpSyncClient {
         pauseHeartbeat()
         defer { resumeHeartbeat() }
 
+        let completion = UdpTransferCompletion(
+            totalFiles: totalFiles,
+            startFile: trimmedStart,
+            grace: transferDoneGrace
+        )
         var currentName: String?
         var declaredFileSize = 0
         var maxDataSeqInclusive = 0
@@ -918,7 +931,19 @@ public final class ClipUdpSyncClient {
                 return receivedBytes
             }
 
-            guard let data = await recvOne(until: Date().addingTimeInterval(receiveTimeout)), !data.isEmpty else {
+            // Every expected file is in and acknowledged. TRANSFER_DONE is the only
+            // frame still owed, and the firmware sends it once: when the grace is
+            // over it is taken as lost, and the download as complete.
+            if completion.isComplete {
+                SdkLog.i(
+                    "ClipUdpSync TRANSFER_DONE not received; " +
+                        "all \(completion.expectedFiles ?? -1) expected files are in (payloadBytes=\(receivedBytes))"
+                )
+                emitOverallProgress()
+                return receivedBytes
+            }
+
+            guard let data = await recvOne(until: Date().addingTimeInterval(completion.timeLeft() ?? receiveTimeout)), !data.isEmpty else {
                 if Date().timeIntervalSince(lastProgressAt) > 60 {
                     throw SenseCraftVoiceError.timeout("UDP download stalled")
                 }
@@ -938,6 +963,7 @@ public final class ClipUdpSyncClient {
                 let name = String(data: nameData, encoding: .utf8) ?? ""
                 let fileSize = Int(data.uint32LE(at: 2 + nameLen) ?? 0)
                 currentName = name
+                completion.fileStarted()
                 declaredFileSize = fileSize
                 maxDataSeqInclusive = fileSize == 0 ? 8 : ((fileSize + 1023) / 1024) + 47
                 currentData.removeAll(keepingCapacity: true)
@@ -962,6 +988,7 @@ public final class ClipUdpSyncClient {
                     try bytes.write(to: output, options: .atomic)
                     if filename.lowercased().hasSuffix(".opus") {
                         filesReceived += 1
+                        completion.addFile((filename as NSString).lastPathComponent)
                     }
                     consecutiveFileNacks = 0
                     lastNackFile = nil

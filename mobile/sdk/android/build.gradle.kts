@@ -70,4 +70,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
+    // The android.jar stubs throw on every JSONObject method; the unit tests
+    // that drive a real client need the implementation.
+    testImplementation("org.json:json:20240303")
 }

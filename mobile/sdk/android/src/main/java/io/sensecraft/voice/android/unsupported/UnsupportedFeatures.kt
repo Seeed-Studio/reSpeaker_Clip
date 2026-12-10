@@ -12,6 +12,7 @@ import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import io.sensecraft.voice.android.core.UdpTransferCompletion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.DatagramPacket
@@ -945,6 +946,9 @@ class WifiTransferClient(val hotspot: WifiHotspotInfo) {
 
 class ClipUdpSyncClient(
     private val receiveTimeoutMs: Long = 5_000,
+    /** How long the final TRANSFER_DONE may take after the last expected file
+     *  arrived before the download is taken as complete without it. */
+    private val transferDoneGraceMs: Long = UdpTransferCompletion.DEFAULT_GRACE_MS,
 ) {
     companion object {
         const val FRAME_DATA: Int = 0x01
@@ -1127,6 +1131,7 @@ class ClipUdpSyncClient(
 
         pauseHeartbeat()
         try {
+            val completion = UdpTransferCompletion(totalFiles, startFile, transferDoneGraceMs)
             var currentName: String? = null
             var declaredFileSize = 0
             var maxDataSeqInclusive = 0
@@ -1205,7 +1210,19 @@ class ClipUdpSyncClient(
                     return@withContext receivedBytes
                 }
 
-                val data = recvOne(System.currentTimeMillis() + receiveTimeoutMs)
+                // Every expected file is in and acknowledged. TRANSFER_DONE is the
+                // only frame still owed, and the firmware sends it once: when the
+                // grace is over it is taken as lost, and the download as complete.
+                if (completion.isComplete) {
+                    SdkLog.i(
+                        "ClipUdpSync TRANSFER_DONE not received; " +
+                            "all ${completion.expectedFiles} expected files are in (payloadBytes=$receivedBytes)"
+                    )
+                    emitOverallProgress()
+                    return@withContext receivedBytes
+                }
+
+                val data = recvOne(System.currentTimeMillis() + (completion.timeLeftMs() ?: receiveTimeoutMs))
                 if (data == null || data.isEmpty()) {
                     if (System.currentTimeMillis() - lastProgressAt > 60_000) {
                         throw SenseCraftVoiceError.Timeout("UDP download stalled")
@@ -1222,6 +1239,7 @@ class ClipUdpSyncClient(
                         val name = data.copyOfRange(2, 2 + nameLen).toString(UTF8)
                         val fileSize = data.u32LE(2 + nameLen).toInt()
                         currentName = name
+                        completion.fileStarted()
                         declaredFileSize = fileSize
                         maxDataSeqInclusive = if (fileSize == 0) 8 else ((fileSize + 1023) / 1024) + 47
                         currentData.reset()
@@ -1246,7 +1264,10 @@ class ClipUdpSyncClient(
                             sendFileAck(true)
                             val output = File(sessionDirectory, File(filename).name)
                             output.writeBytes(currentData.toByteArray())
-                            if (filename.lowercase().endsWith(".opus")) filesReceived++
+                            if (filename.lowercase().endsWith(".opus")) {
+                                filesReceived++
+                                completion.addFile(filename.substringAfterLast('/'))
+                            }
                             consecutiveFileNacks = 0
                             lastNackFile = null
                         } else {

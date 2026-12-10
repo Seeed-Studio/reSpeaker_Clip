@@ -132,6 +132,7 @@ cd mobile/sdk/ios && swift test && swift run SenseCraftVoiceVerifyCLI smoke
 | Pairing fails after a factory reset | Remove the stale bond in the phone's Bluetooth settings and retry |
 | The phone does not join the Clip's Wi-Fi | Android: grant *Nearby devices* (13+) or *Fine location* (12L−); iOS: accept the hotspot prompt; stay near the Clip |
 | Sync fails immediately | A recording is running — stop it first |
+| A Wi-Fi sync fails with `UDP download stalled` although every file arrived | An SDK from before this fix waited for the final `TRANSFER_DONE`, which the device sends once. Update the SDK: it ends the transfer once every file passed its CRC32 |
 
 ## Limits
 

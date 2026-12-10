@@ -10,7 +10,7 @@ Implemented in this first pass:
 - device management AT helpers (pause/resume/time/pair/mode/bookmarks/delete/purge/factory reset)
 - Wi-Fi hotspot BLE control (`AT+WIFI?`, `AT+WIFI=ON`, `AT+WIFI=OFF`)
 - phone Wi-Fi association via `WifiNetworkSpecifier` (API 29+) and `WifiConfiguration` fallback
-- Wi-Fi UDP transfer (`AT+GSTAT`, `AT+DOWNLOAD`, file frame parsing, CRC ACK/NACK, session file writes)
+- Wi-Fi UDP transfer (`AT+GSTAT`, `AT+DOWNLOAD`, file frame parsing, CRC ACK/NACK, session file writes); a download also ends by itself when the single `TRANSFER_DONE` datagram is lost
 - Wi-Fi fast sync orchestration (single/batch download, verification, BLE fallback reason, teardown)
 - periodic Android process binding to the device AP for the prepared session lifetime
 - BLE download merge and finalize flows

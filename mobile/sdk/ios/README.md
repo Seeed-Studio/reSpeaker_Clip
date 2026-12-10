@@ -11,7 +11,7 @@ Implemented capabilities:
 - device management AT helpers (pause/resume/time/pair/mode/bookmarks/delete/purge/factory reset)
 - Wi-Fi hotspot BLE control (`AT+WIFI?`, `AT+WIFI=ON`, `AT+WIFI=OFF`)
 - phone Wi-Fi association via `NEHotspotConfiguration`
-- Wi-Fi UDP transfer (`AT+GSTAT`, `AT+DOWNLOAD`, file frame parsing, CRC ACK/NACK, session file writes)
+- Wi-Fi UDP transfer (`AT+GSTAT`, `AT+DOWNLOAD`, file frame parsing, CRC ACK/NACK, session file writes); a download also ends by itself when the single `TRANSFER_DONE` datagram is lost
 - Wi-Fi fast sync orchestration (single and batch download, AP reuse, failure classification, teardown)
 - OTA firmware package parsing (`.bin`, `.zip` manifest, size/hash validation)
 - OTA transport abstraction plus `NordicMcuMgrOtaTransport` when `iOSMcuManagerLibrary` is available

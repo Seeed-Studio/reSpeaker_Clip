@@ -153,9 +153,11 @@ before it goes out). Unlike `FILE_END` it is not repeated, so on a lossy link
 that one datagram can go missing. A client that has received and acknowledged
 every expected file already has the complete transfer: the Python library in
 `applications/clip/tests` and the Python SDK in `sdk/` wait 3 s for
-`TRANSFER_DONE` and then finish. Over BLE the frame is the only end: a
-session that is still being recorded grows while it is read, so a file count
-proves nothing there.
+`TRANSFER_DONE` and then finish; so do the Flutter, Android and iOS SDKs. A
+file the device sends again (the ACK of its first copy was lost) is
+acknowledged before the transfer is taken as complete. Over BLE the frame is
+the only end: a session that is still being recorded grows while it is read,
+so a file count proves nothing there.
 
 ### AT_RESP (0x20) — Server→Client
 

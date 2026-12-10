@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import struct
 import zlib
 from pathlib import Path
@@ -194,6 +195,25 @@ async def test_a_repeated_file_does_not_count_twice(tmp_path: Path, monkeypatch)
     with pytest.raises(TransferTimeoutError):
         await receiver.wait(0.3)
     assert len(receiver.files) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_file_sent_again_is_finished_before_the_transfer(tmp_path: Path, monkeypatch) -> None:
+    # The ACK of the only file was lost, so the device sends it once more
+    # during the grace.  Leaving in the middle of it would leave the device
+    # waiting for an acknowledgement that never comes.
+    monkeypatch.setattr("clip.transfer.TRANSFER_DONE_GRACE_S", 0.05)
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=1)
+    _file(transport, receiver, "0001.opus", b"first")
+    receiver.feed(_start("0001.opus", 5))
+    await asyncio.sleep(0.2)
+    assert not receiver.done.is_set()
+    receiver.feed(_data(0, b"first", udp=True))
+    receiver.feed(_end(b"first"))
+    await receiver.wait(1.0)
+    assert transport.acks == [True, True]
+    assert receiver.transferred_file_count == 1
 
 
 @pytest.mark.asyncio
