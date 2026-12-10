@@ -143,6 +143,12 @@ class BleTransport(BaseTransport):
     async def connect(self) -> None:
         if self.is_connected:
             return
+        # A client left over from a link that dropped by itself (device
+        # reboot, out of range) still owns a BlueZ notify session. On the next
+        # connection BlueZ then reports every notification twice and the copy
+        # of one reply is taken for the answer to the next command. Let the
+        # old client go first: its disconnect() is what closes the session.
+        await self.disconnect()
         try:
             from bleak import BleakClient, BleakScanner
         except ImportError as exc:
@@ -247,7 +253,9 @@ class BleTransport(BaseTransport):
                         await client.stop_notify(uuid)
                     except Exception:
                         pass
-                await client.disconnect()
+            # Also when the link is already gone: disconnect() is what closes
+            # the client's D-Bus connection and releases the notify session.
+            await client.disconnect()
         except Exception as exc:
             raise ConnectionError(f"BLE disconnect failed: {exc}") from exc
 

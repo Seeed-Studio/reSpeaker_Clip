@@ -173,3 +173,70 @@ async def test_linux_direct_device_requires_paired_and_connected(
         assert result.details == {"path": object_path}
     assert MessageBus.instance is not None
     assert MessageBus.instance.disconnected
+
+
+@pytest.mark.asyncio
+async def test_reconnect_releases_the_client_of_a_link_that_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The device rebooted and the link went down by itself. That client still
+    owns its BlueZ notify session; left alone, BlueZ reports every
+    notification of the next connection twice (seen on the bench: the answer
+    to AT+DEVICE? came back as the answer to AT+VERSION)."""
+    _install_ble_device(monkeypatch)
+
+    async def no_direct_device(address: str, name: str) -> None:
+        return None
+
+    monkeypatch.setattr(ble_transport, "_linux_paired_connected_device", no_direct_device)
+    monkeypatch.setattr(ble_transport, "_windows_paired_connected_device", no_direct_device)
+
+    class FakeClient:
+        def __init__(self, target: object, timeout: float) -> None:
+            self.is_connected = False
+            self.disconnect_calls = 0
+            self.written: list[str] = []
+
+        async def connect(self) -> None:
+            self.is_connected = True
+
+        async def start_notify(self, uuid: str, callback: object) -> None:
+            pass
+
+        async def stop_notify(self, uuid: str) -> None:
+            pass
+
+        async def disconnect(self) -> None:
+            self.disconnect_calls += 1
+            self.is_connected = False
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+            self.written.append(data.decode())
+
+    async def find_device(*_args: object, **_kwargs: object) -> FakeBLEDevice:
+        return FakeBLEDevice("AA:BB:CC:DD:EE:FF", "Clip 1234", None)
+
+    bleak = ModuleType("bleak")
+    bleak.__path__ = []  # type: ignore[attr-defined]
+    bleak.BleakClient = FakeClient  # type: ignore[attr-defined]
+    bleak.BleakScanner = SimpleNamespace(  # type: ignore[attr-defined]
+        find_device_by_address=find_device, find_device_by_filter=find_device
+    )
+    monkeypatch.setitem(sys.modules, "bleak", bleak)
+
+    transport = ble_transport.BleTransport("AA:BB:CC:DD:EE:FF")
+    await transport.connect()
+    first = transport._client
+    first.is_connected = False                 # the device rebooted: link gone
+    assert transport.is_connected is False
+
+    await transport.connect()                  # the caller just connects again
+
+    assert first.disconnect_calls == 1         # the stale session was released
+    second = transport._client
+    assert second is not first
+
+    await transport.disconnect()
+
+    assert second.disconnect_calls == 1         # and the new one is not left open
+    assert transport._client is None
