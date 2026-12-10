@@ -211,7 +211,7 @@ static const struct bt_le_conn_param conn_params_default = {
 /* Tight params for the duration of an RTC stream: 20 ms Opus frames need a
  * sub-20 ms connection cadence. Same generous supervision timeout keeps the
  * WiFi coexistence margin. */
-static uint16_t conn_interval_units;
+static volatile uint16_t conn_interval_units;
 
 static const struct bt_le_conn_param conn_params_rtc = {
     .interval_min = 6,    /* 7.5 ms */
@@ -224,19 +224,41 @@ static const struct bt_le_conn_param conn_params_rtc = {
  * connect-time default parameter request from overriding them. */
 static bool rtc_params_active;
 
+/* Relaxed params for as long as a Wi-Fi session is up: the nRF70 RPU holds
+ * the radio for seconds at a time while it is brought up or cold-booted,
+ * so BLE demands as little airtime as possible. The long interval also
+ * means fewer anchor points that could be missed while the coexistence
+ * arbiter favours WiFi. */
+static const struct bt_le_conn_param conn_params_wifi_busy = {
+    .interval_min = 60,   /* 75 ms */
+    .interval_max = 90,   /* 112.5 ms */
+    .latency = 0,
+    .timeout = 1600,      /* 16 s */
+};
+
+/* True while a Wi-Fi session wants the relaxed parameters. */
+static bool wifi_busy_params;
+
+/* Given whenever the link has applied a connection parameter update. */
+static K_SEM_DEFINE(param_updated_sem, 0, 1);
+
 /* LE parameters updated callback */
 static void le_param_updated(struct bt_conn *conn, uint16_t interval,
                              uint16_t latency, uint16_t timeout)
 {
 
     conn_interval_units = interval;
+    k_sem_give(&param_updated_sem);
 
     if (!mtu_exchanged && ble_ctx.conn == conn) {
         ble_mtu_exchange_try(conn);
-        /* After MTU exchange, request faster connection parameters.
-         * Never override tight RTC parameters while a stream is active. */
+        /* After MTU exchange, request the parameters of the moment: the
+         * fast default ones, or the relaxed Wi-Fi ones for a peer that
+         * connects while a Wi-Fi session is up. Never override tight RTC
+         * parameters while a stream is active. */
         if (!rtc_params_active) {
-            bt_conn_le_param_update(conn, &conn_params_default);
+            bt_conn_le_param_update(conn,
+                    wifi_busy_params ? &conn_params_wifi_busy : &conn_params_default);
         }
     }
 }
@@ -246,20 +268,24 @@ uint16_t ble_get_conn_interval(void)
     return conn_interval_units;
 }
 
-/* Relaxed params while the nRF70 RPU is being brought up / cold-booted:
- * the WiFi bring-up holds the radio for seconds at a time, so BLE should
- * demand as little airtime as possible. The long interval also means
- * fewer anchor points that could be missed while the coexistence arbiter
- * favours WiFi. Restored to the default set once bring-up finishes. */
-static const struct bt_le_conn_param conn_params_wifi_busy = {
-    .interval_min = 60,   /* 75 ms */
-    .interval_max = 90,   /* 112.5 ms */
-    .latency = 0,
-    .timeout = 1600,      /* 16 s */
-};
+/* True once the link runs on the relaxed timing. */
+static bool wifi_params_relaxed(void)
+{
+    return conn_interval_units >= conn_params_wifi_busy.interval_min &&
+           conn_interval_units <= conn_params_wifi_busy.interval_max;
+}
+
+/* How long wifi_on() waits for the link to have changed its timing before
+ * it touches the RPU. On a connection younger than
+ * CONFIG_BT_CONN_PARAM_UPDATE_TIMEOUT (5 s) the host holds the request
+ * until its own timer fires; the central then picks the instant (0.2-1.3 s
+ * on the bench). */
+#define WIFI_BUSY_PARAMS_WAIT K_SECONDS(7)
 
 void ble_set_wifi_busy(bool busy)
 {
+    wifi_busy_params = busy;
+
     if (!ble_ctx.conn) {
         return;
     }
@@ -270,10 +296,45 @@ void ble_set_wifi_busy(bool busy)
         return;
     }
 
+    k_sem_reset(&param_updated_sem);
     int err = bt_conn_le_param_update(ble_ctx.conn,
                     busy ? &conn_params_wifi_busy : &conn_params_default);
-    if (err && err != -EALREADY) {
-        LOG_DBG("wifi-busy param update (%d) failed: %d", busy, err);
+    if (err) {
+        if (err != -EALREADY) {
+            LOG_DBG("wifi-busy param update (%d) failed: %d", busy, err);
+            wifi_busy_params = false;
+        }
+        return;
+    }
+    if (!busy) {
+        return;
+    }
+
+    if (wifi_params_relaxed()) {
+        return;
+    }
+
+    /* Wait for the update before the RPU is powered. A change of timing
+     * still in flight when the bring-up starts was lost on the bench, and
+     * a link whose two sides disagree on the timing is dead: 4 of 14
+     * AT+WIFI=on ended in a supervision timeout 16 s later, the reply to
+     * the command included. The restore at wifi_off() needs no such care,
+     * the radio is quiet there. */
+    k_timepoint_t end = sys_timepoint_calc(WIFI_BUSY_PARAMS_WAIT);
+
+    while (ble_ctx.conn) {
+        k_timeout_t left = sys_timepoint_timeout(end);
+
+        if (K_TIMEOUT_EQ(left, K_NO_WAIT) ||
+            k_sem_take(&param_updated_sem, left) != 0) {
+            LOG_WRN("wifi-busy conn params: no update in time");
+            break;
+        }
+        if (wifi_params_relaxed()) {
+            break;
+        }
+        /* An update that was not ours (the connect-time one on a young
+         * link): ours is still to come. */
     }
 }
 

@@ -43,6 +43,11 @@ see [UDP File Transfer](../protocol/udp.md).
 - **Timeout.** The access point stops itself three minutes after it started
   or after the last client disconnected. A client that stays connected keeps
   it up.
+- **Bluetooth during a Wi-Fi start.** The Clip slows its Bluetooth link down
+  while Wi-Fi is up. In a few starts out of a hundred the Bluetooth link is
+  lost when the Wi-Fi radio is switched on, although the Wi-Fi itself comes
+  up: the command's reply never arrives. Reconnect and ask `AT+WIFI?` rather
+  than sending the command again.
 - **Switching off over Wi-Fi.** An `AT+WIFI=off` that arrives over the Wi-Fi
   itself is answered first and carried out right after (about 0.3 s later);
   the reply confirms the request, not the result.

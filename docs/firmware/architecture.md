@@ -641,9 +641,15 @@ boot/connect-drop, then drops to **slow advertising** — the code uses
 devices, to minimise idle current. (A 1–2 s interval was tried and rejected
 because phones connected unreliably; the older "~1 s" note was stale.) Once
 connected, the link requests a tight interval (15–30, i.e. 18.75–37.5 ms) with a
-supervision timeout of 1600 (1.6 s); parameter-update requests from the central
+supervision timeout of 1600 units (16 s); parameter-update requests from the central
 are accepted (clamped) rather than
 rejected, so iOS/Android centrals settle quickly and the link stays stable.
+For as long as a WiFi session is up the link runs on a relaxed timing instead
+(60–90 units, 16 s; `ble_set_wifi_busy()`), and a WiFi start waits up to 7 s for
+that timing to be in effect before the nRF7002 is powered; `wifi_off()` restores
+the default. The parameters the device reports at connect time
+(`CONFIG_BT_PERIPHERAL_PREF_*`) are 15–30 units with a 16 s timeout — with
+Zephyr's default timeout of 42 the host itself asked for 420 ms.
 
 ### 3.11a BLE Event Notifications
 

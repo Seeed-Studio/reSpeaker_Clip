@@ -1301,6 +1301,15 @@ power-on after a long idle can miss the bus driver's fixed handshake windows;
 the firmware then retries once with a full RPU cold boot (~3 s more) instead
 of failing.
 
+**The BLE link during a WiFi session:** for as long as the WiFi is up the BLE
+link runs on a relaxed timing (75–112.5 ms connection interval, 16 s
+supervision timeout). A WiFi start on a link that is not yet on that timing
+changes it first — about 2 s longer on a connection younger than 5 s, where
+Zephyr holds the parameter request back. The link can still be lost while the
+nRF7002 is powered (a few percent of the starts, not resolved): then the
+reply to `AT+WIFI=on` never arrives although the WiFi comes up — reconnect
+and ask `AT+WIFI?`. The same holds for `AT+WSTA=on` and `AT+WSTA=<ssid>,<psk>`.
+
 **Error Cases:**
 - `{"ok":false,"msg":"Missing argument (on/off)"}` / `"Invalid argument (use on/off)"`
 - `"Cannot start WiFi in current state"` / `"Failed to start WiFi AP"` / `"Failed to stop WiFi AP"`

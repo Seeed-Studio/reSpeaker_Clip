@@ -1143,9 +1143,10 @@ static int wifi_on(void)
 		schedule_wifi_timeout();
 	}
 
-	/* Bring-up is done and the radio is no longer monopolised: put the
-	 * BLE link back on its normal cadence. */
-	ble_set_wifi_busy(false);
+	/* The BLE link keeps its relaxed cadence for as long as Wi-Fi is up
+	 * (wifi_off() restores it, radio quiet). Putting it back here, right
+	 * as the AP starts, was one of the two moments the link died on the
+	 * bench. */
 
 	/* Tell the sync server we are reachable (STA and AP alike; a no-op
 	 * without AT+UDP), then let an unattended window time out. */
