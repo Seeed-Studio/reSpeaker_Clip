@@ -1261,6 +1261,63 @@ static int cmd_dfu_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 }
 
 /* PAIR Command Handler - Query or reset BLE pairing */
+/* AT+AUTODEL - auto-delete policy (days, or off).
+ *
+ * Restored for backward compatibility: every firmware up to v0.1.4 accepted
+ * it and the Python SDK still sends it. As it always was, the value is stored
+ * and reported and nothing is deleted — enforcing it was never implemented. */
+static int cmd_autodel_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    if (ctx->type == AT_CMD_TYPE_SET) {
+        char arg[32];
+        int days;
+
+        if (!ctx->args || strlen(ctx->args) == 0) {
+            return create_json_response(false, "Missing autodel value", NULL, response, len);
+        }
+
+        strncpy(arg, ctx->args, sizeof(arg) - 1);
+        arg[sizeof(arg) - 1] = '\0';
+        for (char *p = arg; *p; p++) {
+            if (*p >= 'A' && *p <= 'Z') {
+                *p = *p - 'A' + 'a';
+            }
+        }
+
+        if (strcmp(arg, "off") == 0 || strcmp(arg, "-1") == 0) {
+            if (config_set_auto_delete_days(-1) != 0) {
+                return create_json_response(false, "Failed to save setting", NULL, response, len);
+            }
+            return create_json_response(true, NULL, "{\"autodel\":\"off\"}", response, len);
+        }
+
+        if (extract_int(ctx->args, &days) != 0) {
+            return create_json_response(false, "Invalid autodel value", NULL, response, len);
+        }
+        if (days < 0 || days > 30) {
+            return create_json_response(false, "Auto-delete must be 0-30 days or off",
+                                        NULL, response, len);
+        }
+        if (config_set_auto_delete_days((int8_t)days) != 0) {
+            return create_json_response(false, "Failed to save setting", NULL, response, len);
+        }
+        char data[32];
+        snprintf(data, sizeof(data), "{\"autodel\":%d}", days);
+        return create_json_response(true, NULL, data, response, len);
+    } else {
+        /* AT+AUTODEL? and AT+AUTODEL */
+        int8_t days = config_get_auto_delete_days();
+        char data[32];
+
+        if (days < 0) {
+            snprintf(data, sizeof(data), "{\"autodel\":\"off\"}");
+        } else {
+            snprintf(data, sizeof(data), "{\"autodel\":%d}", (int)days);
+        }
+        return create_json_response(true, NULL, data, response, len);
+    }
+}
+
 static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     if (ctx->type == AT_CMD_TYPE_SET) {
@@ -2921,6 +2978,15 @@ int at_commands_register(void)
         .handler = cmd_pair_handler,
     };
     err = at_server_register_cmd(&pair_cmd);
+    if (err) return err;
+
+    /* AUTODEL - auto-delete policy (stored, reported, not enforced) */
+    static const struct at_command autodel_cmd = {
+        .name = "AUTODEL",
+        .flags = AT_CMD_SET | AT_CMD_QUERY | AT_CMD_EXEC,
+        .handler = cmd_autodel_handler,
+    };
+    err = at_server_register_cmd(&autodel_cmd);
     if (err) return err;
 
     /* GC - On-demand cleanup of empty session leftovers */

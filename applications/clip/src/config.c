@@ -40,6 +40,7 @@ LOG_MODULE_REGISTER(config, LOG_LEVEL_WRN); /* flash budget: INF kept for batter
 #define SETTING_UDP_HOST        "config/udp_host"
 #define SETTING_UDP_PORT        "config/udp_port"
 #define SETTING_WIFI_AUTO       "config/wifi_auto"
+#define SETTING_AUTODEL        "config/auto_delete_days"
 
 /* Product serial number (written once at the factory; lives in its own
  * settings subtree so AT+FACTORY — which only resets config/ keys —
@@ -332,6 +333,7 @@ static const struct config_entry config_table[] = {
     { SETTING_UDP_HOST,         offsetof(struct clip_config, udp_host),   sizeof(char[16]) },
     { SETTING_UDP_PORT,         offsetof(struct clip_config, udp_port),   sizeof(uint16_t) },
     { SETTING_WIFI_AUTO,        offsetof(struct clip_config, wifi_auto),  sizeof(uint8_t) },
+    { SETTING_AUTODEL,         offsetof(struct clip_config, auto_delete_days), sizeof(int8_t) },
 };
 
 #define CONFIG_TABLE_SIZE (sizeof(config_table) / sizeof(config_table[0]))
@@ -475,6 +477,7 @@ static void config_set_defaults(struct clip_context *ctx)
     ctx->config.udp_host[0] = '\0';
     ctx->config.udp_port = 8089;   /* the device's own UDP port (WIFI_AP_UDP_PORT) */
     ctx->config.wifi_auto = 0;
+    ctx->config.auto_delete_days = -1;   /* off */
 }
 
 const char *config_get_wifi_sta_ssid(void)
@@ -552,6 +555,19 @@ int config_set_wifi_auto(bool on)
 
     ctx->config.wifi_auto = val;
     return settings_save_one(SETTING_WIFI_AUTO, &val, sizeof(val));
+}
+
+int8_t config_get_auto_delete_days(void)
+{
+    return clip_get_context()->config.auto_delete_days;
+}
+
+int config_set_auto_delete_days(int8_t days)
+{
+    struct clip_context *ctx = clip_get_context();
+
+    ctx->config.auto_delete_days = days;
+    return settings_save_one(SETTING_AUTODEL, &days, sizeof(days));
 }
 
 /* settings_load watchdog. `done` is published by the thread that called

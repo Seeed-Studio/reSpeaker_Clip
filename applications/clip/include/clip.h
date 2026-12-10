@@ -80,6 +80,7 @@ struct clip_context {
         char udp_host[16];          /* "Sync server" IPv4 (dotted quad + NUL); empty = none */
         uint16_t udp_port;          /* its UDP port (default 8089) */
         uint8_t wifi_auto;          /* 1: unattended sync — join the router when there is something to upload */
+        int8_t auto_delete_days;    /* AT+AUTODEL: stored and reported, never enforced (as before) */
     } config;
 
     /* Status */

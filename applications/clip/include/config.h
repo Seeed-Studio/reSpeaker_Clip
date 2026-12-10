@@ -287,6 +287,11 @@ bool config_get_wifi_auto(void);
 int config_set_udp_target(const char *host, uint16_t port);
 int config_set_wifi_auto(bool on);
 
+/* AT+AUTODEL — the auto-delete policy: days (0-30) or -1 for off. Stored and
+ * reported only; nothing is deleted (that is how it always was). */
+int8_t config_get_auto_delete_days(void);
+int config_set_auto_delete_days(int8_t days);
+
 /**
  * @brief Arm/disarm the settings_load watchdog
  *
