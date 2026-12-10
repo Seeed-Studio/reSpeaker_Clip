@@ -944,7 +944,12 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * (sets stop_requested so the audio thread skips the pending
          * start). The transition table already confines STOP to
          * RECORDING/PAUSED states. */
-        if (!audio_is_recording() && !audio_start_pending()) {
+        /* Read start_pending first. The audio thread clears it only after
+         * it has set recording_active, so there is no instant at which
+         * both read false while a start is still in flight — and this gate
+         * must never commit IDLE for a start that is still initialising:
+         * that left the microphone recording behind an IDLE display. */
+        if (!audio_start_pending() && !audio_is_recording()) {
             /* The machine says RECORDING but nothing is recording and no
              * start is pending: the audio thread failed to start (it posts
              * this event itself) or already stopped. Refusing here wedged

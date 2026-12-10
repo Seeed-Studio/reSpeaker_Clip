@@ -82,8 +82,18 @@ static bool recording_active = false;
 /* True from audio_start_common's sem-give until the audio thread finishes
  * (or skips) audio_start_recording_internal — the window where the state
  * machine says RECORDING but recording_active is still false and a STOP
- * must reach audio_stop_recording's pending-start path, not be gated out. */
-static bool start_pending;
+ * must reach audio_stop_recording's pending-start path, not be gated out.
+ * That window is long: the start waits for the haptic buzz to end and for
+ * the mic, encoder and DMIC to settle. It is cleared ONLY when the init is
+ * done (or skipped, or failed). Clearing it at dequeue, as it once was,
+ * left the whole init with both flags false: the dispatcher's STOP gate
+ * committed IDLE without stopping anything and the microphone went on
+ * recording with the device showing IDLE. */
+static volatile bool start_pending;
+/* True while the audio thread is inside audio_start_recording_internal():
+ * the mic, the codec and the CPU boost are being acquired, so a STOP must
+ * wait for the unwind rather than return at once. */
+static volatile bool start_in_init;
 static enum audio_mode current_mode = AUDIO_MODE_MERGE;
 static int opus_channels = 1;
 
@@ -333,6 +343,13 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     start_pending = true;
     k_sem_reset(&stop_done_sem);
 
+    /* The stats belong to the session being started, not to the previous
+     * one: a STOP that lands in the start window reports them, and it used
+     * to answer with the last recording's duration and size. */
+    stats.recording_time_ms = 0;
+    stats.frames_encoded = 0;
+    stats.total_bytes = 0;
+
     /* Hand the request (with its parameters) to the audio thread */
     struct audio_start_req req = {
         .gen = ++start_gen,
@@ -364,6 +381,8 @@ int audio_start_rtc(void)
 
 int audio_stop_recording(void)
 {
+    bool in_init;
+
     k_mutex_lock(&audio_state_mutex, K_FOREVER);
 
     /* Bumping the generation cancels any start still queued (the audio
@@ -373,12 +392,24 @@ int audio_stop_recording(void)
 
     if (!recording_active) {
         /* Recording not yet active: a start is queued or the audio thread
-         * is still inside its multi-second init. Either way the request is
-         * cancelled by the generation bump above; there is nothing to wait
-         * for. */
+         * is still inside its init. Either way the request is cancelled by
+         * the generation bump above. */
+        in_init = start_in_init;
         stop_requested = true;
         start_pending = false;
         k_mutex_unlock(&audio_state_mutex);
+
+        if (in_init) {
+            /* The init has acquired (or is acquiring) the mic, the codec
+             * and the CPU boost, and it unwinds only when it notices the
+             * stop. Wait for that, as a stop of a running recording waits
+             * for its cleanup: when STOP returns, the heap and the mic are
+             * free and the next START or WiFi bring-up cannot hit "busy". */
+            if (k_sem_take(&stop_done_sem, K_MSEC(5000)) != 0) {
+                LOG_WRN("audio stop timeout (start in progress)");
+                return -ETIMEDOUT;
+            }
+        }
         return 0;
     }
 
@@ -546,7 +577,7 @@ static void audio_wait_haptic_quiet(void)
 {
 	bool waited = false;
 
-	for (int i = 0; i < 75 && haptic_is_busy(); i++) {
+	for (int i = 0; i < 75 && haptic_is_busy() && !stop_requested; i++) {
 		waited = true;
 		k_sleep(K_MSEC(20));
 	}
@@ -644,7 +675,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
 
     /* Create storage session + first file — done AFTER mic/opus/dmic init
      * so a failure in those steps doesn't leak an orphan session. */
-    if (session_persists) {
+    if (session_persists && !stop_requested) {
         uint8_t channels = (mode == AUDIO_MODE_STEREO) ? 2 : 1;
         const char *mode_str = (mode == AUDIO_MODE_STEREO) ? "stereo" : "mono";
         ret = storage_create_session(current_session_id, channels,
@@ -671,12 +702,17 @@ static int audio_start_recording_internal(enum audio_mode mode)
         files_created++;
         LOG_DBG("Recording to: %s", current_storage_file.filename);
     } else {
-        /* RTC: no on-card session/file */
+        /* RTC: no on-card session/file. Also a STOP that arrived during
+         * the init above: nothing goes to the card, and the stop's own
+         * cleanup below releases what the init acquired. */
         memset(&current_storage_file, 0, sizeof(current_storage_file));
     }
 
     recording_active = true;
     is_paused = false;
+    /* Only now is the start no longer pending: until this line a STOP must
+     * take audio_stop_recording's pending-start path. */
+    start_pending = false;
 
     LOG_INF("rec %ukbps %s", CONFIG_CLIP_ENHANCED_BITRATE / 1000, current_session_id);
     return 0;
@@ -714,8 +750,15 @@ static int audio_stop_recording_internal(void)
         stats.encode_time_avg_us = (uint32_t)(encode_time_total_us / stats.frames_encoded);
     }
 
-    /* Close storage session */
-    if (session_persists) {
+    /* Close storage session — or remove it when not one frame was written:
+     * a STOP that caught the start right after the file was created must not
+     * leave an empty session (a 0-byte file) on the card. */
+    if (session_persists && files_created > 0 && recording_frame_count == 0) {
+        ret = storage_abort_session(current_session_id);
+        if (ret != 0) {
+            LOG_WRN("remove empty session: %d", ret);
+        }
+    } else if (session_persists && files_created > 0) {
         duration_sec = stats.recording_time_ms / 1000;
         ret = storage_close_session(current_session_id, duration_sec, files_created);
         if (ret != 0) {
@@ -772,10 +815,11 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
 
         /* Wait for a start request (blocks here) */
         k_msgq_get(&audio_start_q, &req, K_FOREVER);
-        start_pending = false;
 
         /* Stale: a STOP (or a newer START) came after this request was
-         * queued. Drop it — never start it. */
+         * queued. Drop it — never start it. (start_pending stays as it is:
+         * a newer request may still be queued, and the STOP that made this
+         * one stale has already cleared it.) */
         if (req.gen != start_gen || stop_requested) {
             stop_requested = false;
             continue;
@@ -789,8 +833,11 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
         current_session_id[sizeof(current_session_id) - 1] = '\0';
 
         /* Perform initialization in audio thread context */
+        start_in_init = true;
         ret = audio_start_recording_internal(req.mode);
+        start_in_init = false;
         if (ret < 0) {
+            start_pending = false;
             LOG_ERR("start recording: %d", ret);
             /* The dispatcher already committed RECORDING when it accepted
              * the START. Tell it the start failed so it goes back to IDLE;
@@ -799,6 +846,11 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
              * until reboot. */
             display_post_error("Rec Fail");
             clip_post_event(CLIP_EVENT_STOP);
+            /* A STOP that is waiting for this start to unwind (see
+             * audio_stop_recording) must not sit out its timeout. Every
+             * START resets the semaphore, so the token is never seen by a
+             * later stop of a running recording. */
+            k_sem_give(&stop_done_sem);
             continue;
         }
 

@@ -11,8 +11,9 @@ takes time to start/stop recording.
 import pytest
 import asyncio
 import re
+import time
 
-from clip import ClipCommands
+from clip import ClipCommands, ClipDevice
 from clip.exceptions import StateError, CommandError, ClipError
 
 
@@ -189,6 +190,51 @@ class TestStateTransitions:
 
         state = await commands.get_state()
         assert state.state == "IDLE"
+        assert state.recording is False, "microphone still running on an IDLE device"
+
+    async def test_stop_in_the_start_window_stops_the_microphone(self, commands, device):
+        """AT+STOP sent while the start is still initialising must stop it.
+
+        The state machine says RECORDING as soon as it accepts AT+START, but
+        the microphone pipeline needs up to ~1.5 s (haptic quiet, mic, encoder,
+        DMIC) before it really runs. A STOP inside that window used to commit
+        IDLE and leave the pipeline recording: GSTAT reported recording:true
+        on an IDLE device, and every later START answered "Audio module
+        busy" until the next STOP. Regression test for that.
+        """
+        created = []
+        try:
+            for _ in range(3):            # the window is time-dependent: repeat it
+                await commands.ensure_idle()
+                await device.send_command("AT+START=normal")
+                stopped = await device.send_command("AT+STOP")   # no wait in between
+                assert stopped.get("ok") is True
+                created.append(stopped.get("data", {}).get("session"))
+
+                # Past the whole start window: nothing may be recording.
+                await asyncio.sleep(2.5)
+                state = await commands.get_state()
+                assert state.state == "IDLE"
+                assert state.recording is False, "microphone still running after AT+STOP"
+
+                # A stop that caught the start before any audio was written
+                # leaves no empty session on the card.
+                if stopped["data"].get("total_size") == 0:
+                    listed = [s.id for s in await commands.list_all_sessions()]
+                    assert stopped["data"].get("session") not in listed
+
+                # And the device is usable again right away.
+                created.append(await commands.start_recording("normal"))
+                assert await commands.wait_for_recording_to_start(timeout=5.0)
+                await commands.stop_recording()
+                assert await commands.wait_for_recording_to_stop(timeout=5.0)
+        finally:
+            for session_id in created:
+                if session_id:
+                    try:
+                        await commands.delete_session(session_id)
+                    except ClipError:
+                        pass
 
     async def test_wait_for_state(self, commands: ClipCommands):
         """Should wait for specific state."""
