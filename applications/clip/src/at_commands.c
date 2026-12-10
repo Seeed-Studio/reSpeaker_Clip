@@ -357,7 +357,11 @@ static int cmd_storage_handler(struct at_cmd_ctx *ctx, char *response, size_t le
 {
     struct storage_stats stats;
 
-    if (ctx->type != AT_CMD_TYPE_TEST && ctx->type != AT_CMD_TYPE_EXEC) {
+    /* AT+STORAGE? is the documented form and what every client sends. The
+     * READ type used to be refused here, with a message telling the caller
+     * to use exactly that form (the SDK's storage() never worked). */
+    if (ctx->type != AT_CMD_TYPE_TEST && ctx->type != AT_CMD_TYPE_EXEC &&
+        ctx->type != AT_CMD_TYPE_READ) {
         return create_json_response(false, "Use AT+STORAGE?", NULL, response, len);
     }
 
@@ -1382,6 +1386,7 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     struct clip_context *c = clip_get_context();
     enum recording_mode rec_mode;
+    enum recording_mode previous_mode = c->config.mode;
     bool rtc_request = false;
 
     if (clip_data_reset_pending()) {
@@ -1454,6 +1459,11 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     int ret = clip_post_start_event_sync(rtc_request, &info);
 
     if (ret != 0 || info.result != CLIP_EVENT_OK) {
+        /* Nothing started, so nobody asked for that mode. Left in place it
+         * stayed the reported mode and the mode of the next plain START and
+         * of button recordings until a reboot (seen on the bench: a refused
+         * AT+START=enhanced turned AT+MODE? to "enhanced"). */
+        c->config.mode = previous_mode;
         if (info.result == CLIP_EVENT_INVALID) {
             if (clip_event_get_state() == CLIP_STATE_WIFI_SYNC) {
                 return create_json_response(false, "WiFi active, cannot record",
