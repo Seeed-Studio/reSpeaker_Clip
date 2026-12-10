@@ -297,7 +297,7 @@ The device has 33 commands in 1.0.0, each specified in the
 
 #### 3.3.7 Connection Management
 
-**FR-3.7.1**: The system shall auto-advertise when not connected
+**FR-3.7.1**: The system shall auto-advertise when not connected. Advertising is re-checked every 5 s while no peer is connected, so it also comes back after a connection attempt that was never established — an event on which Zephyr stops legacy advertising without restarting it
 
 **FR-3.7.2**: The system shall support bonding/pairing with mobile app (max 1 bonded device)
 

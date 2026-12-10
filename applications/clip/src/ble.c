@@ -69,7 +69,18 @@ static uint8_t svc_uuid_bytes[16];
 static int prev_bond_count;
 
 /* Work queue for advertising restart */
-static struct k_work adv_work;
+/* Advertising must be on whenever no peer is connected. Zephyr does not
+ * restart legacy advertising after a connection attempt that failed to be
+ * established (HCI 0x3e), and a start that fails is not retried anywhere
+ * else. Both were seen on the bench after a WiFi bring-up had dropped the
+ * BLE link: the device stayed invisible until its button was pressed. So
+ * this looks again every ADV_ENSURE_PERIOD while nobody is connected; with
+ * advertising already on it costs no HCI command (bt_le_adv_start() then
+ * answers -EALREADY in the host). */
+#define ADV_ENSURE_PERIOD K_SECONDS(5)
+
+static void adv_work_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(adv_work, adv_work_handler);
 
 /* Track current advertising speed */
 static bool is_fast_adv;
@@ -505,22 +516,37 @@ static void inactivity_timeout_handler(struct k_work *work)
 	}
 }
 
-/* Advertising restart handler */
+/* Advertising (re)start: after a disconnect, and every ADV_ENSURE_PERIOD
+ * while disconnected (see above). */
 static void adv_work_handler(struct k_work *work)
 {
 	int err;
 	const struct bt_le_adv_param *param = ble_is_bonded()
 		? &adv_param_slow : &adv_param_fast;
 
-	err = bt_le_adv_start(param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
-	if (err && err != -EALREADY) {
-		LOG_ERR("adv restart failed: %d", err);
-	} else {
-		/* Schedule switch to slow advertising after timeout */
-		k_work_reschedule(&adv_timeout_work,
-				  K_MSEC(ADV_FAST_TIMEOUT_MS));
-		is_fast_adv = true;
+	ARG_UNUSED(work);
+
+	if (ble_ctx.conn) {
+		return;
 	}
+
+	err = bt_le_adv_start(param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
+	k_work_reschedule(&adv_work, ADV_ENSURE_PERIOD);
+	if (err == -EALREADY) {
+		/* On, as it should be. The fast-to-slow switch keeps its own
+		 * timer: pushed back here, an unbonded device would never
+		 * leave the fast interval. */
+		return;
+	}
+	if (err) {
+		LOG_ERR("adv restart failed: %d", err);
+		return;
+	}
+
+	/* Started now, after a disconnect or a connection attempt that was
+	 * never established: the fast-to-slow timer starts with it. */
+	k_work_reschedule(&adv_timeout_work, K_MSEC(ADV_FAST_TIMEOUT_MS));
+	is_fast_adv = true;
 }
 
 /* Bond count callback for checking existing bonds */
@@ -630,7 +656,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
         rtc_stream_ble_disconnected();
 
         /* Restart advertising via work queue */
-        k_work_submit(&adv_work);
+        k_work_reschedule(&adv_work, K_NO_WAIT);
     }
 }
 
@@ -820,7 +846,6 @@ int ble_init(void)
     sd[0].data = svc_uuid_bytes;
 
     /* Initialize work queues */
-    k_work_init(&adv_work, adv_work_handler);
     k_work_init_delayable(&security_timeout_work, security_timeout_handler);
     k_work_init_delayable(&security_request_work, security_request_handler);
     k_work_init_delayable(&mtu_work, mtu_work_handler);
@@ -860,6 +885,8 @@ int ble_init(void)
             LOG_ERR("adv start failed: %d", err);
         }
     }
+    /* And keep it on while no peer is connected (ADV_ENSURE_PERIOD). */
+    k_work_reschedule(&adv_work, ADV_ENSURE_PERIOD);
 
     /* Schedule switch to slow advertising (stays fast if unbonded) */
     k_work_schedule(&adv_timeout_work, K_MSEC(ADV_FAST_TIMEOUT_MS));

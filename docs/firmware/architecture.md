@@ -639,7 +639,10 @@ initialising SpeexDSP). `AT+MODE` only changes `config/mode`.
 boot/connect-drop, then drops to **slow advertising** — the code uses
 `BT_GAP_ADV_FAST_INT_MIN_2`/`MAX_2` (100–150 ms), including for un-bonded
 devices, to minimise idle current. (A 1–2 s interval was tried and rejected
-because phones connected unreliably; the older "~1 s" note was stale.) Once
+because phones connected unreliably; the older "~1 s" note was stale.) While no
+peer is connected advertising is re-checked every 5 s (`adv_work`,
+`ADV_ENSURE_PERIOD`): Zephyr stops legacy advertising on a connection attempt
+that was never established and does not restart it. Once
 connected, the link requests a tight interval (15–30, i.e. 18.75–37.5 ms) with a
 supervision timeout of 1600 units (16 s); parameter-update requests from the central
 are accepted (clamped) rather than
