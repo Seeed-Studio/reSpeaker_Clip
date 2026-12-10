@@ -12,10 +12,26 @@ thing the device exists for.
 | Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` does not | `cd applications/clip/tests && pip install -r requirements.txt && pytest -m unit` |
 | Mobile SDKs | `mobile/` | No for the unit tests | `flutter test` in `mobile/sdk/flutter`; `./gradlew test`; `swift test` |
 
-The second suite marks its tests `unit`, `slow` and `stress`:
-`pytest -m unit` runs what needs no Clip, `pytest -m "not stress"` skips the
-long-running ones. Its shared fixtures and
-the conventions for a new test are described in
+The second suite marks its tests `unit`, `slow`, `stress` and
+`destructive`: `pytest -m unit` runs what needs no Clip, and the rest run
+against a paired device over BLE (`CLIP_DEVICE_ADDRESS=<address>`,
+`pytest -m "not stress"`). Its device tests:
+
+| Module | What it checks |
+|--------|----------------|
+| `test_at_protocol.py` | Every command the firmware registers, in every form it accepts. The table is read from `src/at_commands.c`, so a command added there without a test fails the suite |
+| `test_combinations.py` | The same commands met by RECORDING, PAUSED, an RTC stream, a running download and the Wi-Fi sync state |
+| `test_recording.py`, `test_storage.py`, `test_transfer.py`, `test_config.py`, `test_basic.py` | Through the library: recording and bookmarks, listing and paging, a download frame by frame, settings, identity and status |
+| `test_reply_pairing.py`, `test_unit.py` | The library against a fake device: which reply belongs to which command, what the getters read |
+
+Each test records what it needs and deletes it afterwards, so the suite never
+depends on what is on the card. The tests that erase the card, the bonds or
+the settings (`AT+FORMAT`, `AT+GC`, `AT+PAIR=reset`, `AT+FACTORY=confirm`) are
+marked `destructive` and run only with `CLIP_TEST_DESTRUCTIVE=1`, on a board
+whose card may be wiped; they end with the device unbonded. The shared
+fixtures, `CLIP_BENCH_REPAIR` (pairs the computer again in between) and the
+conventions for a new
+test are described in
 [`testing.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/applications/clip/tests/docs/testing.md)
 in that directory.
 

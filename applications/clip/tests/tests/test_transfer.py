@@ -1,334 +1,421 @@
 """
-File transfer tests for reSpeaker Clip.
+File transfer over BLE: what AT+DOWNLOAD sends, AT+CANCEL, and the legacy
+library's download and sync on top of them.
 
-Tests file download, session sync, transfer control.
+Every session comes from a fixture that records it for the test (nothing
+depends on what is on the card). The frames are checked against
+docs/protocol/ble-file-transfer.md through the log the device fixture keeps
+(``device.file_frames``), and against the bytes the library reassembled from
+them.
 """
 
-import pytest
 import asyncio
+import json
+import time
+import zlib
 from pathlib import Path
 
-from clip import ClipDevice, ClipCommands, FileTransfer
-from clip.exceptions import TransferError, TimeoutError
+import pytest
+
+from clip import ClipCommands, ClipDevice, FileTransfer, SessionSync
+from clip.commands import SessionInfo
+from clip.exceptions import TransferError
+from clip.transfer import LOST_DONE_QUIET_S
+
+from .at_reply import data, opus_frames, refused
+
+# A BLE download runs at ~9.5 KB/s with MTU 23 on the bench.
+DONE_TIMEOUT_S = 60
 
 
-@pytest.mark.asyncio
+async def transfer_ends(device: ClipDevice, timeout: float = DONE_TIMEOUT_S) -> bool:
+    """True once the device sent TRANSFER_DONE."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if device._transfer_complete:
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+async def download(device: ClipDevice, command: str) -> list:
+    """Run one AT+DOWNLOAD from a standstill: the frames it produced, decoded."""
+    device._clear_file_state()
+    device.file_frames.clear()
+    reply = data(await device.send_command(command, timeout=30))
+    assert await transfer_ends(device), f"{command}: no TRANSFER_DONE within {DONE_TIMEOUT_S} s"
+    return device.file_frames.decoded()
+
+
+def body_of(frames: list) -> bytes:
+    """The file bytes of a single-file download, from its DATA frames."""
+    payload = b"".join(f["payload"] for f in frames if f["type"] == "DATA")
+    assert all(f["length"] == len(f["payload"]) for f in frames if f["type"] == "DATA")
+    return payload
+
+
+def is_one_clean_file(frames: list, session_id: str, name: str, size: int) -> bytes:
+    """FILE_START, DATA 0..n in sequence, FILE_END with the CRC of exactly
+    those bytes, TRANSFER_DONE for the session: nothing lost, nothing twice."""
+    assert frames[0]["type"] == "FILE_START" and frames[-2]["type"] == "FILE_END"
+    assert frames[-1] == {"type": "TRANSFER_DONE", "session": session_id, "files": 1}
+    assert all(f["type"] == "DATA" for f in frames[1:-2])
+
+    assert frames[0] == {"type": "FILE_START", "name": name, "size": size}
+    data_frames = frames[1:-2]
+    assert [f["seq"] for f in data_frames] == list(range(len(data_frames)))
+    body = body_of(frames)
+    assert len(body) == size
+    assert frames[-2] == {"type": "FILE_END", "crc32": zlib.crc32(body)}
+    return body
+
+
 @pytest.mark.slow
-class TestFileTransfer:
-    """Test file transfer functionality."""
+class TestDownload:
+    async def test_one_file_frame_by_frame(self, device: ClipDevice, commands: ClipCommands,
+                                           recording_session):
+        """The frames are the file: announced size, sequence without a gap,
+        CRC over what was sent, one TRANSFER_DONE."""
+        session_id, size = recording_session.id, recording_session.size
+        frames = await download(device, f"AT+DOWNLOAD={session_id}")
 
-    async def test_list_sessions(self, commands: ClipCommands):
-        """Should list all sessions."""
-        sessions = await commands.list_sessions()
+        body = is_one_clean_file(frames, session_id, "0001.opus", size)
+        assert device._session_files == {"0001.opus": body}      # the library kept the same bytes
+        assert (await commands.get_session_info(session_id)).synced_files == 1
 
-        assert isinstance(sessions, list)
-        for session in sessions:
-            assert hasattr(session, 'id')
-            assert hasattr(session, 'files')
-            assert hasattr(session, 'size')
+    async def test_the_just_stopped_recording_is_not_a_live_recording(
+            self, device: ClipDevice, commands: ClipCommands, recording_session):
+        """AT+DOWNLOAD must see a finished session as finished. The id of the
+        last recording outlives its stop, and the transfer took that as "still
+        recording": the reply said total 0 and the download waited ~2 s for a
+        next file that could never come."""
+        session_id, size = recording_session.id, recording_session.size
+        device._clear_file_state()
+        device.file_frames.clear()
+        sent = time.monotonic()
+        reply = data(await device.send_command(f"AT+DOWNLOAD={session_id}", timeout=30))
+        assert time.monotonic() - sent < 1.0, "the reply waited behind the file stream"
+        assert reply == {"state": "transmitting", "session": session_id, "total": 1,
+                         "bytes": size}
+        assert await transfer_ends(device)
 
-    async def test_list_session_files(self, commands: ClipCommands):
-        """Should list files in a session."""
-        sessions = await commands.list_sessions()
+        stamps = [stamp for stamp, _ in device.file_frames.items]
+        frames = device.file_frames.decoded()
+        assert frames[-1]["type"] == "TRANSFER_DONE" and frames[-2]["type"] == "FILE_END"
+        assert stamps[-1] - stamps[-2] < 1.0, "TRANSFER_DONE waited after the last FILE_END"
 
-        if not sessions:
-            pytest.skip("No sessions available")
+    async def test_the_bytes_are_the_recording(self, device: ClipDevice,
+                                               recording_session):
+        """Length-prefixed Opus packets: 20 ms each, about as long as the
+        recording (the fixture records 3 s), at the 32 kbps target."""
+        session_id = recording_session.id
+        packets = opus_frames(body_of(await download(device, f"AT+DOWNLOAD={session_id}")))
 
-        session_id = sessions[0].id
-        files = await commands.list_session_files(session_id)
+        seconds = len(packets) * 0.02
+        assert 2.5 <= seconds <= 6.0, f"{len(packets)} packets = {seconds:.2f} s"
+        sizes = [len(packet) for packet in packets]
+        assert 1 <= min(sizes) and max(sizes) <= 400
+        kbps = (recording_session.size * 8) / seconds / 1000
+        assert 16 <= kbps <= 64, f"{kbps:.1f} kbps"
 
-        assert isinstance(files, list)
-        for f in files:
-            assert f.endswith('.opus')
+    async def test_downloading_again_gives_the_same_bytes(self, device: ClipDevice,
+                                                          recording_session):
+        session_id = recording_session.id
+        first = body_of(await download(device, f"AT+DOWNLOAD={session_id}"))
+        second = body_of(await download(device, f"AT+DOWNLOAD={session_id}"))
 
-    async def test_transfer_with_files(self, commands: ClipCommands, output_dir):
-        """Should download a file when sessions exist."""
-        sessions = await commands.list_sessions()
+        assert first == second and len(first) == recording_session.size
 
-        if not sessions:
-            pytest.skip("No sessions to download")
+    async def test_resume_from_a_file(self, device: ClipDevice, recording_session):
+        """``AT+DOWNLOAD=<session>:<file>`` sends that file and the rest."""
+        session_id, size = recording_session.id, recording_session.size
+        device._clear_file_state()
+        device.file_frames.clear()
+        reply = data(await device.send_command(f"AT+DOWNLOAD={session_id}:0001.opus", timeout=30))
+        assert reply == {"state": "transmitting", "session": session_id, "file": "0001.opus",
+                         "total": 1, "bytes": size}
+        assert await transfer_ends(device)
+        is_one_clean_file(device.file_frames.decoded(), session_id, "0001.opus", size)
 
-        session = sessions[0]
-        files = await commands.list_session_files(session.id)
+    async def test_a_start_file_the_session_does_not_have(self, device: ClipDevice,
+                                                          recording_session):
+        """Falls back to the last file the session has instead of failing."""
+        session_id, size = recording_session.id, recording_session.size
+        frames = await download(device, f"AT+DOWNLOAD={session_id}:0002.opus")
 
-        if not files:
-            pytest.skip("No files in session")
+        is_one_clean_file(frames, session_id, "0001.opus", size)
 
-        # Download first file
-        transfer = FileTransfer(commands.device, commands)
-        file_data = await transfer.download_file(
-            session.id,
-            files[0],
-            output_dir / files[0],
-        )
+    async def test_the_session_of_a_running_recording_is_downloaded_as_a_live_one(
+            self, device: ClipDevice, commands: ClipCommands):
+        """Live sync: the file count is unknown until the recording stops, and
+        nothing is sent while the file is still open."""
+        session_id = await commands.start_recording("normal")
+        assert await commands.wait_for_recording_to_start(8)
+        try:
+            device._clear_file_state()
+            device.file_frames.clear()
+            sent = time.monotonic()
+            reply = data(await device.send_command(f"AT+DOWNLOAD={session_id}", timeout=30))
+            assert time.monotonic() - sent < 1.0
+            assert reply["state"] == "transmitting" and reply["total"] == 0
+            await asyncio.sleep(3)
+            assert device.file_frames.items == []
+        finally:
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
 
-        assert len(file_data) > 0
-        assert (output_dir / files[0]).exists()
-
-    async def test_transfer_with_no_sessions(self, commands: ClipCommands, output_dir):
-        """Should handle transfer request when no sessions exist."""
-        # This is more of an error handling test
-        pass  # Hard to test without actual empty state
+        assert await transfer_ends(device)
+        info = await commands.get_session_info(session_id)
+        is_one_clean_file(device.file_frames.decoded(), session_id, "0001.opus", info.size)
+        await commands.delete_session(session_id)
 
 
-@pytest.mark.asyncio
 @pytest.mark.slow
-class TestSessionDownload:
-    """Test session download functionality."""
+class TestCancel:
+    async def test_cancel_stops_the_download(self, device: ClipDevice, commands: ClipCommands,
+                                             long_session):
+        before = await commands.get_session_info(long_session)
+        device._clear_file_state()
+        device.file_frames.clear()
+        ok_reply = data(await device.send_command(f"AT+DOWNLOAD={long_session}", timeout=30))
+        assert ok_reply["state"] == "transmitting"
 
-    async def test_download_session(self, commands: ClipCommands, output_dir):
-        """Should download all files from a session."""
-        sessions = await commands.list_sessions()
+        received = 0
+        for _ in range(100):
+            progress = device.get_transfer_progress()
+            received = progress["current_file_bytes"]
+            if received > 20000:
+                break
+            await asyncio.sleep(0.1)
+        assert 0 < received < before.size, "the download finished before it could be stopped"
 
-        if not sessions:
-            pytest.skip("No sessions to download")
+        assert data(await device.send_command("AT+CANCEL", timeout=30)) == {"canceled": True}
+        assert await transfer_ends(device, 10), "no TRANSFER_DONE after the cancel"
 
-        session = sessions[0]
-        transfer = FileTransfer(commands.device, commands)
+        await asyncio.sleep(1.0)
+        idle = device.get_transfer_progress()
+        await asyncio.sleep(1.0)
+        assert device.get_transfer_progress() == idle            # nothing arrives any more
 
-        result = await transfer.download_session(
-            session.id,
-            output_dir,
-            stop_recording=False,
-            continuous=False,
-        )
+        kinds = [f["type"] for f in device.file_frames.decoded()]
+        assert "FILE_START" in kinds and "FILE_END" not in kinds
+        assert "TRANSFER_DONE" in kinds
+        assert device._session_files == {}                         # the partial file is not kept
+        assert (await commands.get_session_info(long_session)).synced_files == before.synced_files
 
-        assert result["session_id"] == session.id
-        assert result["file_count"] >= 0
-        assert isinstance(result["files"], list)
+    async def test_cancel_then_download_again(self, device: ClipDevice, commands: ClipCommands,
+                                              long_session, tmp_path: Path):
+        device._clear_file_state()
+        device.file_frames.clear()
+        data(await device.send_command(f"AT+DOWNLOAD={long_session}", timeout=30))
+        await asyncio.sleep(1.0)
+        assert data(await device.send_command("AT+CANCEL", timeout=30)) == {"canceled": True}
+        assert await transfer_ends(device, 10)
 
-        # Check files exist
-        for file_info in result["files"]:
-            assert Path(file_info["path"]).exists()
+        result = await FileTransfer(device, commands).download_session(long_session, tmp_path)
 
-    async def test_download_and_merge(self, commands: ClipCommands, output_dir):
-        """Should download and merge session files."""
-        sessions = await commands.list_sessions()
+        assert result["file_count"] == 1                           # the whole file, from the start
+        assert Path(result["files"][0]["path"]).stat().st_size == result["files"][0]["size"]
+        assert result["files"][0]["size"] > 60 * 1024
 
-        if not sessions:
-            pytest.skip("No sessions to download")
+    async def test_the_library_raises_when_a_download_is_canceled(self, device: ClipDevice,
+                                                                  commands: ClipCommands,
+                                                                  long_session, tmp_path: Path):
+        transfer = FileTransfer(device, commands)
+        task = asyncio.ensure_future(transfer.download_session(long_session, tmp_path))
+        try:
+            for _ in range(100):
+                if device.get_transfer_progress()["current_file_bytes"] > 20000:
+                    break
+                await asyncio.sleep(0.1)
+            else:
+                pytest.fail("the download did not start")
+            await transfer.cancel()
+            with pytest.raises(TransferError, match="canceled"):
+                await task
+        finally:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, TransferError):
+                    pass
+            await device.send_command("AT+CANCEL", timeout=30)
+        assert await transfer_ends(device, 10)
+        # session.json is written up front; a partial file never reaches the disk
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["session.json"]
 
-        session = sessions[0]
-        transfer = FileTransfer(commands.device, commands)
 
-        result = await transfer.download_session(
-            session.id,
-            output_dir,
-        )
-
-        if result.get("merged_file"):
-            merged_path = Path(result["merged_file"])
-            assert merged_path.exists()
-            assert merged_path.stat().st_size > 0
-
-
-@pytest.mark.asyncio
 @pytest.mark.slow
-class TestTransferControl:
-    """Test transfer pause/resume/cancel."""
+class TestLibraryDownload:
+    async def test_download_session(self, device: ClipDevice, commands: ClipCommands,
+                                    recording_session, tmp_path: Path):
+        session_id, size = recording_session.id, recording_session.size
+        seen = []
+        result = await FileTransfer(device, commands).download_session(
+            recording_session.id, tmp_path, progress_callback=lambda *args: seen.append(args))
 
-    async def test_cancel_transfer(self, commands: ClipCommands):
-        """Should cancel active transfer."""
-        # This requires an active transfer
-        pass
+        assert result["session_id"] == session_id
+        assert result["file_count"] == 1 and result["total_size"] == size
+        [file] = result["files"]
+        assert (file["name"], file["size"]) == ("0001.opus", size)
+        assert (result["channels"], result["sample_rate"], result["audio_mode"]) == (1, 16000, "mono")
+
+        raw = (tmp_path / "0001.opus").read_bytes()
+        assert len(raw) == size == Path(file["path"]).stat().st_size
+        assert Path(result["merged_file"]).read_bytes() == raw
+        assert Path(result["merged_file"]).name == f"{session_id}.opus"
+        assert json.loads(Path(result["session_json"]).read_text()) == {
+            "session_id": session_id, "mode": "mono", "channels": 1, "sample_rate": 16000}
+        assert json.loads(Path(result["bookmarks_path"]).read_text()) == []
+        assert result["bookmarks"] == []
+        assert seen == [("0001.opus", 1, size)]
+
+    async def test_an_unknown_session_raises(self, device: ClipDevice, commands: ClipCommands,
+                                             tmp_path: Path):
+        with pytest.raises(TransferError, match="not found"):
+            await FileTransfer(device, commands).download_session("00000000000000", tmp_path)
+
+        assert list(tmp_path.iterdir()) == []
+
+    async def test_the_library_convert_makes_a_playable_ogg(self, device: ClipDevice,
+                                                            commands: ClipCommands,
+                                                            recording_session, tmp_path: Path):
+        """The downloaded bytes converted with the library's own writer."""
+        from clip import convert_to_ogg_opus
+
+        result = await FileTransfer(device, commands).download_session(
+            recording_session.id, tmp_path)
+        target = tmp_path / "recording.ogg"
+
+        assert convert_to_ogg_opus(Path(result["merged_file"]), target, 16000, 1) is True
+
+        raw = target.read_bytes()
+        assert raw[:4] == b"OggS" and raw[28:36] == b"OpusHead"
+        assert len(raw) > recording_session.size            # page headers on top of the packets
 
 
-@pytest.mark.asyncio
-class TestTransferErrors:
-    """Test transfer error handling."""
-
-    async def test_download_nonexistent_session(self, commands: ClipCommands, output_dir):
-        """Should fail to download nonexistent session."""
-        transfer = FileTransfer(commands.device, commands)
-
-        with pytest.raises(TransferError):
-            await transfer.download_session(
-                "00000000_000000",  # Nonexistent session
-                output_dir,
-            )
-
-    async def test_download_nonexistent_file(self, commands: ClipCommands, output_dir):
-        """Should fail to download nonexistent file."""
-        transfer = FileTransfer(commands.device, commands)
-
-        with pytest.raises(TransferError):
-            await transfer.download_file(
-                "00000000_000000",
-                "0001.opus",
-                output_dir / "0001.opus",
-            )
-
-    async def test_timeout_on_slow_transfer(self, commands: ClipCommands, output_dir):
-        """Should timeout on very slow transfer."""
-        # This is hard to test without actual slow conditions
-        pass
-
-
-@pytest.mark.asyncio
 @pytest.mark.slow
 class TestSessionSync:
-    """Test session synchronization."""
+    async def test_sync_then_already_synced(self, device: ClipDevice, commands: ClipCommands,
+                                            recording_session, tmp_path: Path):
+        session_id = recording_session.id
+        sync = SessionSync(device, commands)
+        first = await sync.sync(session_id, tmp_path)
 
-    async def test_sync_session(self, commands: ClipCommands, output_dir):
-        """Should sync a session."""
-        sessions = await commands.list_sessions()
+        assert first["status"] == "synced" and first["file_count"] == 1
+        assert (await commands.get_session_info(session_id)).synced_files == 1
 
-        if not sessions:
-            pytest.skip("No sessions to sync")
+        device.file_frames.clear()
+        second = await sync.sync(session_id, tmp_path)
 
-        from clip.transfer import SessionSync
-        sync = SessionSync(commands.device, commands)
+        assert second["status"] == "already_synced"
+        assert [f["name"] for f in second["files"]] == ["0001.opus"]    # not the merged copy
+        assert device.file_frames.items == []                            # nothing was sent again
 
-        result = await sync.sync(
-            sessions[0].id,
-            output_dir,
-            delete_after=False,
-        )
+    async def test_force_downloads_again(self, device: ClipDevice, commands: ClipCommands,
+                                         recording_session, tmp_path: Path):
+        session_id = recording_session.id
+        sync = SessionSync(device, commands)
+        assert (await sync.sync(session_id, tmp_path))["status"] == "synced"
+        device.file_frames.clear()
 
-        assert result["session_id"] == sessions[0].id
-        assert result["status"] in ["synced", "already_synced"]
+        again = await sync.sync(session_id, tmp_path, force=True)
 
-    async def test_sync_already_synced(self, commands: ClipCommands, output_dir):
-        """Should recognize already synced session."""
-        sessions = await commands.list_sessions()
+        assert again["status"] == "synced" and again["file_count"] == 1
+        is_one_clean_file(device.file_frames.decoded(), session_id, "0001.opus",
+                          recording_session.size)
 
-        if not sessions:
-            pytest.skip("No sessions to sync")
+    async def test_delete_after(self, device: ClipDevice, commands: ClipCommands,
+                                recording_session, tmp_path: Path):
+        session_id = recording_session.id
 
-        from clip.transfer import SessionSync
-        sync = SessionSync(commands.device, commands)
+        result = await SessionSync(device, commands).sync(session_id, tmp_path, delete_after=True)
 
-        # Sync once
-        await sync.sync(sessions[0].id, output_dir, delete_after=False)
+        assert result["status"] == "synced"
+        assert (tmp_path / "0001.opus").stat().st_size == recording_session.size
+        refused(await device.send_command(f"AT+LIST={session_id}", timeout=20),
+                "Session not found")
 
-        # Sync again - should recognize already synced
-        result = await sync.sync(sessions[0].id, output_dir, delete_after=False)
+    async def test_sync_all(self, device: ClipDevice, commands: ClipCommands,
+                            recording_session, tmp_path: Path):
+        """Every session on the card, whichever page it is on. sync_all used
+        to list the default page only, so on a card that holds recordings
+        with ids in the future (a clock once set ahead) it never reached
+        anything made since."""
+        on_card = [s.id for s in await commands.list_all_sessions()]
+        results = await SessionSync(device, commands).sync_all(tmp_path)
+
+        assert recording_session.id in on_card
+        by_id = {r["session_id"]: r for r in results}
+        assert set(by_id) <= set(on_card)                 # a husk removed on the way only shrinks it
+        assert by_id[recording_session.id]["status"] == "synced"
+        assert by_id[recording_session.id]["file_count"] == 1
+        assert all(r["status"] in ("synced", "already_synced", "failed") for r in results)
+
+
+class FakeDevice:
+    """Only what FileTransfer._wait_for_session_files reads."""
+
+    def __init__(self, files: dict):
+        self._session_files = files
+        self._transfer_complete = False
+        self._downloading = False
+        self._canceled = False
+
+    def _clear_file_state(self):
+        self._session_files.clear()
+        self._transfer_complete = False
+
+
+class FakeCommands:
+    async def get_bookmarks(self, session_id, fetch_all=True):
+        return []
+
+
+@pytest.mark.unit
+class TestLostTransferDone:
+    async def test_all_expected_files_in_ends_the_wait_without_transfer_done(
+            self, tmp_path: Path, monkeypatch):
+        """TRANSFER_DONE is sent once. Lost, it used to cost the whole 300 s
+        timeout although every expected file was on the disk."""
+        monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.3)
+        device = FakeDevice({"0001.opus": b"\x02\x03audio"})
+        transfer = FileTransfer(device, FakeCommands())
+        started = time.monotonic()
+
+        result = await transfer._wait_for_session_files(
+            "20261210120000", tmp_path, None, False, 60.0, expected_files=1)
+
+        assert time.monotonic() - started < LOST_DONE_QUIET_S * 10
+        assert result["file_count"] == 1
+        assert (tmp_path / "0001.opus").read_bytes() == b"\x02\x03audio"
+        assert json.loads((tmp_path / "bookmarks.json").read_text()) == []
+
+
+class SyncedCommands:
+    """The device says the session is fully synced; no transfer will run."""
+
+    def __init__(self, session_id: str):
+        self.session_id = session_id
+
+    async def get_session_info(self, session_id: str):
+        return SessionInfo(id=session_id, files=1, size=5, synced_files=1)
+
+
+@pytest.mark.unit
+class TestAlreadySynced:
+    async def test_the_merged_copy_is_not_counted_as_a_chunk(self, tmp_path: Path):
+        """A previous download leaves 0001.opus and <session>.opus in the
+        folder. The merged copy counted as a second file in the result."""
+        session_id = "20261210120000"
+        (tmp_path / "0001.opus").write_bytes(b"audio")
+        (tmp_path / f"{session_id}.opus").write_bytes(b"audio")
+
+        result = await SessionSync(FakeDevice({}), SyncedCommands(session_id)).sync(
+            session_id, tmp_path)
 
         assert result["status"] == "already_synced"
-
-    async def test_sync_resume(self, commands: ClipCommands, output_dir):
-        """Should resume interrupted sync."""
-        # This is hard to test without interrupting
-        pass
-
-    async def test_sync_all_sessions(self, commands: ClipCommands, output_dir):
-        """Should sync all sessions."""
-        from clip.transfer import SessionSync
-        sync = SessionSync(commands.device, commands)
-
-        results = await sync.sync_all(
-            output_dir,
-            delete_after=False,
-        )
-
-        assert isinstance(results, list)
-
-        for result in results:
-            assert "session_id" in result
-            assert "status" in result
-
-
-@pytest.mark.asyncio
-class TestProgressCallbacks:
-    """Test progress callback functionality."""
-
-    async def test_file_download_progress(self, commands: ClipCommands, output_dir, temp_file):
-        """Should call progress callback during download."""
-        sessions = await commands.list_sessions()
-
-        if not sessions:
-            pytest.skip("No sessions to download")
-
-        session = sessions[0]
-        files = await commands.list_session_files(session.id)
-
-        if not files:
-            pytest.skip("No files in session")
-
-        progress_updates = []
-
-        def progress_cb(received):
-            progress_updates.append(received)
-
-        transfer = FileTransfer(commands.device, commands)
-
-        await transfer.download_file(
-            session.id,
-            files[0],
-            temp_file,
-            progress_cb,
-        )
-
-        # Should have received some progress updates
-        # (may be 0 if file is very small or progress not implemented)
-        assert len(progress_updates) >= 0
-
-    async def test_session_download_progress(self, commands: ClipCommands, output_dir):
-        """Should call progress callback during session download."""
-        sessions = await commands.list_sessions()
-
-        if not sessions:
-            pytest.skip("No sessions to download")
-
-        progress_updates = []
-
-        def progress_cb(filename, received, total):
-            progress_updates.append((filename, received, total))
-
-        transfer = FileTransfer(commands.device, commands)
-
-        await transfer.download_session(
-            sessions[0].id,
-            output_dir,
-            progress_cb,
-        )
-
-        # Should have progress for each file
-        assert len(progress_updates) >= 0
-
-
-@pytest.mark.asyncio
-@pytest.mark.stress
-class TestLargeTransfer:
-    """Tests for large file transfers."""
-
-    async def test_download_large_session(self, commands: ClipCommands, output_dir):
-        """Should handle sessions with many files."""
-        sessions = await commands.list_sessions()
-
-        if not sessions:
-            pytest.skip("No sessions to download")
-
-        # Find a session with multiple files
-        for session in sessions:
-            if session.files > 5:
-                transfer = FileTransfer(commands.device, commands)
-                result = await transfer.download_session(
-                    session.id,
-                    output_dir,
-                )
-
-                assert result["file_count"] == session.files
-                return
-
-        pytest.skip("No session with >5 files found")
-
-    async def test_concurrent_downloads(self, commands: ClipCommands, output_dir):
-        """Should handle multiple concurrent downloads."""
-        sessions = await commands.list_sessions()
-
-        if len(sessions) < 2:
-            pytest.skip("Need at least 2 sessions")
-
-        transfer = FileTransfer(commands.device, commands)
-
-        # Download two sessions concurrently
-        tasks = [
-            transfer.download_session(sessions[0].id, output_dir / sessions[0].id),
-            transfer.download_session(sessions[1].id, output_dir / sessions[1].id),
-        ]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        # At least one should succeed
-        assert any(not isinstance(r, Exception) for r in results)
+        assert result["file_count"] == 1
+        assert [f["name"] for f in result["files"]] == ["0001.opus"]
+        assert Path(result["merged_file"]).name == f"{session_id}.opus"

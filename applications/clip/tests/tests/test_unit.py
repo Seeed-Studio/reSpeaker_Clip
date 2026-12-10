@@ -46,7 +46,7 @@ class TestUtilityFunctions:
 
     def test_parse_session_id(self):
         """Should parse session ID into components."""
-        session_id = "20240101_120000"
+        session_id = "20240101120000"      # the device's format: YYYYMMDDHHMMSS
         result = parse_session_id(session_id)
 
         assert result['year'] == 2024
@@ -58,23 +58,31 @@ class TestUtilityFunctions:
 
     def test_parse_invalid_session_id(self):
         """Should return empty dict for invalid session ID."""
-        result = parse_session_id("invalid")
-        assert result == {}
+        assert parse_session_id("invalid") == {}
+        assert parse_session_id("") == {}
+        assert parse_session_id("20240101_120000") == {}   # underscore form never existed
+        assert parse_session_id("2024010112000") == {}    # 13 digits
+        assert parse_session_id("20241301125960")['month'] == 13   # shape only, no calendar check
 
     def test_format_session_id_default(self):
         """Should format current time as session ID."""
         session_id = format_session_id()
 
         assert isinstance(session_id, str)
-        assert len(session_id) == 15  # YYYYMMDD_HHMMSS
-        assert "_" in session_id
+        assert len(session_id) == 14  # YYYYMMDDHHMMSS
+        assert validate_session_id(session_id)
+        assert parse_session_id(session_id)["year"] >= 2026
 
     def test_format_session_id_timestamp(self):
         """Should format specific timestamp as session ID."""
-        timestamp = 1704067200  # 2024-01-01 00:00:00
+        timestamp = 1704067200  # 2024-01-01 00:00:00 UTC
         session_id = format_session_id(timestamp)
 
-        assert session_id == "20240101_000000"
+        # Same answer on every host, whatever its time zone
+        assert session_id == "20240101000000"
+        assert validate_session_id(session_id)
+        assert format_session_id(timestamp + 1) == "20240101000001"
+        assert format_session_id(1704153599) == "20240101235959"
 
     def test_format_bytes(self):
         """Should format byte counts correctly."""
@@ -96,10 +104,16 @@ class TestUtilityFunctions:
 
     def test_validate_session_id(self):
         """Should validate session ID format."""
-        assert validate_session_id("20240101_120000") is True
-        assert validate_session_id("20240101_12000") is False  # Too short
-        assert validate_session_id("2024-01-01_12:00:00") is False  # Wrong format
+        assert validate_session_id("20240101120000") is True
+        assert validate_session_id("20261210024656") is True
+        assert validate_session_id("2024010112000") is False   # Too short
+        assert validate_session_id("202401011200000") is False  # Too long
+        assert validate_session_id("20240101_120000") is False  # Underscore form never existed
+        assert validate_session_id("2024-01-01T12:00:00") is False
+        assert validate_session_id("20240101T120000") is False
+        assert validate_session_id("2024010112000a") is False
         assert validate_session_id("invalid") is False
+        assert validate_session_id("") is False
 
     def test_error_message(self):
         """Should read the reason the firmware put in a failed response."""
@@ -158,88 +172,91 @@ class TestUtilityFunctions:
 class TestDataClasses:
     """Test dataclasses."""
 
-    def test_version_info_from_response(self):
-        """Should create VersionInfo from response."""
-        response = {
-            'firmware': '1.0.0',
-            'hardware': '1.0',
-            'sdk': 'zephyr 3.2.0',
-            'build': '2024-01-01',
-        }
-
-        version = VersionInfo.from_response(response)
+    def test_version_info_from_the_firmware_reply(self):
+        """AT+VERSION carries the version at the top level: no data object,
+        no hardware / SDK / build fields."""
+        version = VersionInfo.from_response({'ok': True, 'firmware': '1.0.0'})
 
         assert version.firmware == '1.0.0'
-        assert version.hardware == '1.0'
-        assert version.sdk == 'zephyr 3.2.0'
-        assert version.build == '2024-01-01'
 
-    def test_version_info_from_empty_response(self):
-        """Should handle empty response."""
-        response = {}
-        version = VersionInfo.from_response(response)
+    def test_version_info_from_an_empty_reply(self):
+        assert VersionInfo.from_response({}).firmware == ''
 
-        assert version.firmware == ''
-        assert version.hardware == ''
-        assert version.sdk == ''
-        assert version.build == ''
-
-    def test_device_state_from_response(self):
-        """Should create DeviceState from response."""
-        response = {
-            'ok': True,
-            'data': {
-                'state': 'IDLE',
-                'battery': 85,
-                'charging': False,
-                'mode': 'normal',
-                'bitrate': 32000,
-                'session': '20240101_120000',
-                'session_files': 10,
-                'duration': 125.5,
-            }
-        }
-
-        state = DeviceState.from_response(response)
-
-        assert state.state == 'IDLE'
-        assert state.battery == 85
-        assert state.charging is False
-        assert state.mode == 'normal'
-        assert state.bitrate == 32000
-        assert state.session_id == '20240101_120000'
-        assert state.session_files == 10
-        assert state.duration == 125.5
-
-    def test_device_state_from_minimal_response(self):
-        """Should handle minimal response."""
+    def test_device_state_from_a_gstat_reply(self):
+        """A GSTAT reply as the firmware builds it while recording."""
         response = {
             'ok': True,
             'data': {
                 'state': 'RECORDING',
-                'battery': 50,
+                'recording': True,
+                'session': '20261210120000',
+                'duration': 125,
+                'battery': 85,
+                'charging': False,
+                'temp': 26,
+                'voltage': 4223,
+                'mode': 'normal',
+                'bitrate': 32000,
+                'free_space': 1842,
+                'device': 'Clip 828B',
             }
         }
 
         state = DeviceState.from_response(response)
 
-        assert state.state == 'RECORDING'
-        assert state.battery == 50
-        assert state.charging is False
-        assert state.mode == 'normal'  # Default
-        assert state.bitrate == 32000  # Default
+        assert (state.state, state.recording, state.session_id) == \
+            ('RECORDING', True, '20261210120000')
+        assert (state.battery, state.charging, state.mode, state.bitrate) == \
+            (85, False, 'normal', 32000)
+        assert (state.free_space, state.duration) == (1842, 125)
+
+    def test_device_state_from_an_idle_gstat_reply(self):
+        """IDLE: no session, and `recording` is false although a start may
+        already say RECORDING in its own window."""
+        response = {
+            'ok': True,
+            'data': {
+                'state': 'IDLE',
+                'recording': False,
+                'session': None,
+                'duration': 0,
+                'battery': 50,
+                'charging': False,
+                'temp': 26,
+                'voltage': 4223,
+                'mode': 'enhanced',
+                'bitrate': 32000,
+                'free_space': 1842,
+                'device': 'Clip 828B',
+            }
+        }
+
+        state = DeviceState.from_response(response)
+
+        assert (state.state, state.recording, state.session_id) == ('IDLE', False, None)
+        assert (state.battery, state.mode, state.duration) == (50, 'enhanced', 0)
+
+    def test_device_state_from_a_minimal_reply(self):
+        """A reply with only the state: the rest falls back, recording false."""
+        state = DeviceState.from_response({'ok': True, 'data': {'state': 'RECORDING',
+                                                                'battery': 50}})
+
+        assert (state.state, state.battery, state.recording) == ('RECORDING', 50, False)
+        assert (state.charging, state.mode, state.bitrate, state.free_space) == \
+            (False, 'normal', 32000, 0)
+        assert state.session_id is None and state.duration is None
 
     def test_session_info_from_dict(self):
         """Should create SessionInfo from dict."""
         data = {
-            'id': '20240101_120000',
+            'id': '20261210120000',
             'files': 5,
             'size': 1024000,
         }
 
         session = SessionInfo.from_dict(data)
 
-        assert session.id == '20240101_120000'
+        assert session.id == '20261210120000'
         assert session.files == 5
         assert session.size == 1024000
 

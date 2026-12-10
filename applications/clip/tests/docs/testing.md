@@ -13,14 +13,21 @@ pip install -r requirements.txt
 # Run unit tests only (no device required)
 pytest tests/ -m unit -v
 
-# Run all tests (requires device, will skip if unavailable)
-pytest tests/ -v
+# Run everything against a device over BLE (it must be paired with this host);
+# the device tests skip when no device answers
+export CLIP_DEVICE_ADDRESS=AA:BB:CC:DD:EE:FF
+pytest tests/ -m "not stress" -v
 
 # Run specific test file
 pytest tests/test_basic.py -v
 
-# Run without stress tests
-pytest tests/ -m "not stress" -v
+# The tests that erase the card / bonds / settings, on a disposable board
+CLIP_TEST_DESTRUCTIVE=1 pytest tests/test_at_protocol.py -m destructive -v
+
+# The same, with the computer pairing the device again by itself after the
+# factory reset (the script is the verified bluetoothctl recipe of the bench)
+CLIP_TEST_DESTRUCTIVE=1 CLIP_BENCH_REPAIR=/path/to/pair-again.sh \
+    pytest tests/test_at_protocol.py -m destructive -v
 
 # Run with coverage report
 pytest tests/ --cov=clip --cov-report=html
@@ -76,12 +83,16 @@ applications/clip/tests/
 │   └── utils.py             # Utility functions
 ├── tests/                   # pytest test cases
 │   ├── __init__.py
-│   ├── conftest.py          # pytest fixtures
-│   ├── test_basic.py        # Basic AT commands
-│   ├── test_config.py       # Configuration commands
-│   ├── test_recording.py    # Recording control
-│   ├── test_transfer.py     # File transfer
-│   ├── test_storage.py      # Storage management
+│   ├── conftest.py          # pytest fixtures (device session, recordings)
+│   ├── at_reply.py          # Reply and file-frame checks the tests share
+│   ├── test_at_protocol.py  # Every AT command, every form (table from the firmware)
+│   ├── test_combinations.py # Commands in RECORDING / PAUSED / RTC / transfer / WiFi
+│   ├── test_recording.py    # Recording control and bookmarks
+│   ├── test_storage.py      # Listing, paging, delete, storage info
+│   ├── test_transfer.py     # Downloads frame by frame, cancel, sync
+│   ├── test_config.py       # Settings through the library
+│   ├── test_basic.py        # Identity, status, time, battery, pairing
+│   ├── test_reply_pairing.py # The client against a fake device (no device)
 │   └── test_unit.py         # Unit tests (no device required)
 ├── tools/                   # Utility scripts
 │   ├── ble_terminal.py      # Interactive BLE terminal
@@ -101,9 +112,20 @@ applications/clip/tests/
 
 ### Test Categories
 
-- **Unit tests**: Test individual commands and functions (no device required for some)
-- **Integration tests**: Test multi-command workflows (device required)
-- **Stress tests**: Long-running tests (marked with `@pytest.mark.stress`)
+- **Unit tests** (`unit`): the library against a fake device — no Clip needed
+- **Device tests** (`device`, most also `slow`): real commands over BLE. They
+  record what they need and delete it afterwards, so nothing depends on what
+  is on the card
+- **Stress tests** (`stress`): long-running
+- **Destructive tests** (`destructive`): erase the card, the bonds or the
+  settings; skipped unless `CLIP_TEST_DESTRUCTIVE=1`. `TestDestructive` in
+  `test_at_protocol.py` runs them in one order: `AT+FORMAT`, `AT+GC`,
+  `AT+FACTORY=confirm`, then `AT+PAIR=reset`. The last two unbond the
+  device. With `CLIP_BENCH_REPAIR` set to a script that pairs this computer
+  with the device again, the test after the factory reset runs it and checks
+  what the reset left (an empty card and the defaults); without it that test
+  is skipped. After `AT+PAIR=reset` the device is unbonded and its settings
+  are whatever the reset left: pair again and restore them by hand.
 
 ### Test Markers
 
@@ -119,6 +141,14 @@ pytest tests/ -m "not stress"
 
 # List all markers
 pytest --markers
+```
+
+### What the device tests assume
+
+- A paired host: the suite never pairs, so it never changes the bonds.
+- The card may gain and lose recordings (`AT+DELETE` of the sessions it made)
+  but is never formatted — unless `CLIP_TEST_DESTRUCTIVE=1` is set.
+- `AT+USB=on` is not sent while USB power is present (`AT+BATT?` `vbus`).
 ```
 
 ## Using the clip Library
@@ -184,7 +214,7 @@ async def download_session():
 
         # Download all files from a session
         result = await transfer.download_session(
-            "20240101_120000",
+            "20240101120000",
             Path("./downloads"),
         )
 
@@ -241,7 +271,7 @@ automatically if missing (e.g. `LIST` → `AT+LIST`, or type `AT+LIST` directly)
 python tools/sync.py
 
 # Sync specific session
-python tools/sync.py --session 20240101_120000
+python tools/sync.py --session 20240101120000
 
 # Sync all sessions
 python tools/sync.py --all-sessions
@@ -254,7 +284,7 @@ python tools/sync.py --status
 python tools/sync.py --delete
 
 # Force re-sync from the beginning (ignore synced status)
-python tools/sync.py --session 20240101_120000 --resync
+python tools/sync.py --session 20240101120000 --resync
 
 # Exit after no new files are found (instead of monitoring)
 python tools/sync.py --oneshot
