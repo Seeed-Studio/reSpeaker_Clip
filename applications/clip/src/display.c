@@ -42,34 +42,28 @@ LOG_MODULE_REGISTER(display, LOG_LEVEL_WRN); /* flash budget: INF kept for batte
 #define DISPLAY_EVENT_QUEUE_SIZE  16
 #define DISPLAY_ANIMATION_PERIOD  K_MSEC(50)
 #define DISPLAY_STATUS_TIMEOUT_MS       CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS
-#define DISPLAY_REC_WAVE_TIMEOUT_MS 5000
+#define DISPLAY_REC_WAVE_TIMEOUT_MS 10000
 #define DISPLAY_PAIRING_GUIDE_TIMEOUT_MS CONFIG_CLIP_DISPLAY_PAIRING_TIMEOUT_MS
 
 /* =============================================================================
- * Recording Animation Configuration
+ * Recording Screen
  * ============================================================================= */
 
-#define FAST_ANIM_BAR_COUNT       13
-#define FAST_ANIM_BAR_WIDTH       1
-#define FAST_ANIM_BAR_GAP         4
-#define FAST_ANIM_MAX_HEIGHT      10
-#define FAST_ANIM_MIN_HEIGHT      2
-#define FAST_ANIM_PERIOD          75
-#define FAST_ANIM_PHASE_SHIFT     5
-#define FAST_ANIM_EDGE_MARGIN     14
-#define FAST_ANIM_WAVE_PEAKS      3
-#define FAST_ANIM_WAVE_WIDTH      1.0f
-
-#define NORMAL_ANIM_BAR_COUNT     13
-#define NORMAL_ANIM_BAR_WIDTH     2
-#define NORMAL_ANIM_BAR_GAP       3
-#define NORMAL_ANIM_MAX_HEIGHT    12
-#define NORMAL_ANIM_MIN_HEIGHT    2
-#define NORMAL_ANIM_PERIOD        120
-#define NORMAL_ANIM_PHASE_SHIFT   8
-#define NORMAL_ANIM_EDGE_MARGIN   14
-#define NORMAL_ANIM_WAVE_PEAKS    1
-#define NORMAL_ANIM_WAVE_WIDTH    1.0f
+/* Fourteen rounded bars in fixed positions stretch and shrink with the
+ * voice. Each follows the level at its own phase, so the row does not move
+ * as one block; a quiet room leaves a row of dashes. The level is already
+ * log-scaled (audio_get_energy_fine), so a voice next to the mic does not
+ * sit on the ceiling either. */
+#define WAVE_BAR_COUNT          14
+#define WAVE_BAR_WIDTH          4
+#define WAVE_BAR_GAP            2
+#define WAVE_X0                 ((OLED_WIDTH - (WAVE_BAR_COUNT * WAVE_BAR_WIDTH + \
+                                                (WAVE_BAR_COUNT - 1) * WAVE_BAR_GAP)) / 2)
+#define WAVE_Y_MID              24
+#define WAVE_MIN_HEIGHT         2                       /* silence: a dash */
+#define WAVE_LO_STRETCH         6                       /* px at full level, quietest phase */
+#define WAVE_HI_STRETCH         37                      /* px at full level, loudest phase */
+#define WAVE_RELEASE_PER_TICK   5                       /* of 100, per 50 ms tick */
 
 /* Dot Circle Animation */
 #define DOT_CIRCLE_STABLE_RADIUS  4
@@ -86,24 +80,6 @@ LOG_MODULE_REGISTER(display, LOG_LEVEL_WRN); /* flash budget: INF kept for batte
 #define MARK_LINE_STABLE_LENGTH       12
 #define MARK_LINE_MAX_LENGTH          14
 #define MARK_LINE_OFFSET_FROM_WHITE   2
-
-/* =============================================================================
- * Recording Animation Types
- * ============================================================================= */
-
-typedef enum {
-	REC_ANIM_NORMAL,
-	REC_ANIM_FAST,
-} rec_anim_type_t;
-
-/* =============================================================================
- * Fast Animation Bar State
- * ============================================================================= */
-
-struct fast_anim_bar {
-	int8_t phase_offset;
-	uint8_t current_height;
-};
 
 /* =============================================================================
  * Module State
@@ -124,11 +100,10 @@ enum ui_state display_get_state(void)
 	return g_ui_state;
 }
 
-/* Recording animation state */
-static rec_anim_type_t g_current_anim_type = REC_ANIM_NORMAL;
-static struct fast_anim_bar g_fast_bars[FAST_ANIM_BAR_COUNT];
-static uint32_t g_fast_anim_frame = 0;
-static bool g_fast_anim_inited = false;
+/* Recording screen: one height and one phase per bar */
+static uint8_t g_wave_height[WAVE_BAR_COUNT];
+static uint8_t g_wave_phase[WAVE_BAR_COUNT];
+static uint8_t g_wave_level;
 
 /* Display status */
 static struct display_status g_status = {
@@ -140,9 +115,7 @@ static struct display_status g_status = {
 	.transferring = false,
 };
 
-/* Recording mode */
 static bool g_recording = false;
-static bool g_enhanced_mode = false;
 static bool g_has_untransferred = false;
 
 /* REC_DOT animation tracking */
@@ -222,114 +195,87 @@ static void clear_screen(uint8_t *buf)
  * Recording Animation - Wave with Audio Energy
  * ============================================================================= */
 
-#define GET_ANIM_BAR_COUNT()     (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_BAR_COUNT : NORMAL_ANIM_BAR_COUNT)
-#define GET_ANIM_BAR_WIDTH()     (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_BAR_WIDTH : NORMAL_ANIM_BAR_WIDTH)
-#define GET_ANIM_BAR_GAP()       (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_BAR_GAP : NORMAL_ANIM_BAR_GAP)
-#define GET_ANIM_MAX_HEIGHT()    (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_MAX_HEIGHT : NORMAL_ANIM_MAX_HEIGHT)
-#define GET_ANIM_MIN_HEIGHT()    (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_MIN_HEIGHT : NORMAL_ANIM_MIN_HEIGHT)
-#define GET_ANIM_PERIOD()        (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_PERIOD : NORMAL_ANIM_PERIOD)
-#define GET_ANIM_PHASE_SHIFT()   (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_PHASE_SHIFT : NORMAL_ANIM_PHASE_SHIFT)
-#define GET_ANIM_EDGE_MARGIN()   (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_EDGE_MARGIN : NORMAL_ANIM_EDGE_MARGIN)
-#define GET_ANIM_WAVE_PEAKS()    (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_WAVE_PEAKS : NORMAL_ANIM_WAVE_PEAKS)
-#define GET_ANIM_WAVE_WIDTH()    (g_current_anim_type == REC_ANIM_FAST ? FAST_ANIM_WAVE_WIDTH : NORMAL_ANIM_WAVE_WIDTH)
+/* sin(2*pi*k/64) * 127 for k = 0..63, and how far each bar's phase moves
+ * per tick: the bars with different speeds never move in lockstep. */
+static const int8_t wave_sine[64] = {
+	0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117,
+	122, 125, 126, 127, 126, 125, 122, 117, 112, 106, 98, 90, 81,
+	71, 60, 49, 37, 25, 12, 0, -12, -25, -37, -49, -60, -71,
+	-81, -90, -98, -106, -112, -117, -122, -125, -126, -127, -126, -125, -122,
+	-117, -112, -106, -98, -90, -81, -71, -60, -49, -37, -25, -12,
+};
 
-static int fast_anim_wave(int phase, int period, int min_val, int max_val)
+static const uint8_t wave_speed[WAVE_BAR_COUNT] = {
+	3, 4, 3, 5, 4, 3, 4, 5, 3, 4, 5, 3, 4, 4,
+};
+
+static void wave_reset(void)
 {
-	int normalized = phase % period;
-	float angle = (float)normalized * 6.28318f / (float)period;
-
-	int wave_peaks = GET_ANIM_WAVE_PEAKS();
-	float wave_width = GET_ANIM_WAVE_WIDTH();
-	float scaled_angle = (float)wave_peaks * angle * wave_width;
-
-	float factor = (1.0f - cosf(scaled_angle)) / 2.0f;
-
-	return min_val + (int)(factor * (max_val - min_val));
+	for (int i = 0; i < WAVE_BAR_COUNT; i++) {
+		g_wave_height[i] = WAVE_MIN_HEIGHT;
+		g_wave_phase[i] = (uint8_t)(i * 23);
+	}
+	g_wave_level = 0;
 }
 
-static void fast_anim_init(void)
+static void wave_step(void)
 {
-	static rec_anim_type_t last_anim_type = REC_ANIM_NORMAL;
+	int level = audio_get_energy_fine();    /* 0..100, linear in dB */
 
-	if (g_fast_anim_inited && (last_anim_type == g_current_anim_type)) {
-		return;
+	if (level < 0) {
+		level = 0;
+	} else if (level > 100) {
+		level = 100;
 	}
 
-	g_fast_anim_inited = true;
-	g_fast_anim_frame = 0;
-	last_anim_type = g_current_anim_type;
-
-	int bar_count = GET_ANIM_BAR_COUNT();
-	int phase_shift = GET_ANIM_PHASE_SHIFT();
-	int min_height = GET_ANIM_MIN_HEIGHT();
-
-	for (int i = 0; i < bar_count; i++) {
-		g_fast_bars[i].phase_offset = (int8_t)(i * phase_shift);
-		g_fast_bars[i].current_height = (uint8_t)min_height;
+	/* Fast attack, slow release: a syllable stays visible while it decays. */
+	if (level >= g_wave_level) {
+		g_wave_level = (uint8_t)level;
+	} else if (g_wave_level > WAVE_RELEASE_PER_TICK) {
+		g_wave_level -= WAVE_RELEASE_PER_TICK;
+	} else {
+		g_wave_level = 0;
 	}
-}
 
-static void fast_anim_step(void)
-{
-	g_fast_anim_frame++;
+	for (int i = 0; i < WAVE_BAR_COUNT; i++) {
+		int mod = (wave_sine[g_wave_phase[i] & 63] + 127) / 2;    /* 0..127 */
+		int target = WAVE_MIN_HEIGHT +
+			(g_wave_level * (WAVE_LO_STRETCH + WAVE_HI_STRETCH * mod / 127)) / 100;
+		int height = g_wave_height[i];
 
-	int bar_count = GET_ANIM_BAR_COUNT();
-	int period = GET_ANIM_PERIOD();
-	int min_height = GET_ANIM_MIN_HEIGHT();
-	int max_height = GET_ANIM_MAX_HEIGHT();
+		g_wave_phase[i] += wave_speed[i];
 
-	/* Get audio energy level (0-10) for scaling */
-	int energy = audio_get_energy_level();
-	if (energy < 0) energy = 0;
-	if (energy > 10) energy = 10;
-
-	int scaled_max = min_height + ((max_height - min_height) * energy / 10);
-
-	for (int i = 0; i < bar_count; i++) {
-		int current_phase = (int)g_fast_anim_frame + g_fast_bars[i].phase_offset;
-		int new_height = fast_anim_wave(current_phase, period, min_height, scaled_max);
-		g_fast_bars[i].current_height = (uint8_t)new_height;
-	}
-}
-
-static void draw_fast_animation(uint8_t *buf)
-{
-	const int x_mid = OLED_WIDTH / 2;
-	const int y_mid = OLED_HEIGHT / 2;
-
-	int bar_count = GET_ANIM_BAR_COUNT();
-	int bar_width = GET_ANIM_BAR_WIDTH();
-	int bar_gap = GET_ANIM_BAR_GAP();
-	int edge_margin = GET_ANIM_EDGE_MARGIN();
-
-	int total_width = (bar_count * bar_width) + ((bar_count - 1) * bar_gap);
-	int available_width = OLED_WIDTH - (2 * edge_margin);
-	int start_x = edge_margin + ((available_width - total_width) / 2);
-
-	for (int i = 0; i < bar_count; i++) {
-		int bar_x = start_x + i * (bar_width + bar_gap);
-		int bar_height = g_fast_bars[i].current_height;
-
-		for (int dx = 0; dx < bar_width; dx++) {
-			int x = bar_x + dx;
-			if (x < 0 || x >= OLED_WIDTH) continue;
-
-			for (int dy = 0; dy <= bar_height; dy++) {
-				if (y_mid - dy >= 0) {
-					set_pixel_direct(buf, x, y_mid - dy);
-				}
-				if (y_mid + dy < OLED_HEIGHT && dy > 0) {
-					set_pixel_direct(buf, x, y_mid + dy);
-				}
-			}
+		/* Each bar eases towards its target and always gets there: an
+		 * integer step of 0 would leave it a few pixels short. */
+		if (target > height) {
+			int step = (target - height) * 3 / 5;
+			height += step ? step : 1;
+		} else if (target < height) {
+			int step = (height - target) / 4;
+			height -= step ? step : 1;
 		}
+		g_wave_height[i] = (uint8_t)height;
 	}
 }
 
 static void render_recording_wave(uint8_t *buf)
 {
 	clear_screen(buf);
-	draw_fast_animation(buf);
+
+	for (int i = 0; i < WAVE_BAR_COUNT; i++) {
+		int height = g_wave_height[i];
+		int top = WAVE_Y_MID - height / 2;
+		int x = WAVE_X0 + i * (WAVE_BAR_WIDTH + WAVE_BAR_GAP);
+
+		for (int y = top; y < top + height; y++) {
+			/* The end rows are 2 px narrower: a rounded bar. */
+			int inset = (height >= 5 && (y == top || y == top + height - 1)) ? 1 : 0;
+
+			for (int dx = inset; dx < WAVE_BAR_WIDTH - inset; dx++) {
+				set_pixel_direct(buf, x + dx, y);
+			}
+		}
+	}
 }
 
 /* =============================================================================
@@ -1073,9 +1019,7 @@ static void handle_event(enum ui_event event)
 	switch (event) {
 	case UI_EVENT_REC_START:
 		g_recording = true;
-		/* Set animation type based on mode */
-		g_current_anim_type = g_enhanced_mode ? REC_ANIM_FAST : REC_ANIM_NORMAL;
-		fast_anim_init();
+		wave_reset();
 		set_ui_state(UI_STATE_REC_WAVE);
 		/* Schedule transition to dot animation */
 		k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_REC_WAVE_TIMEOUT_MS));
@@ -1095,7 +1039,6 @@ static void handle_event(enum ui_event event)
 
 	case UI_EVENT_REC_RESUME:
 		if (g_recording) {
-			g_current_anim_type = g_enhanced_mode ? REC_ANIM_FAST : REC_ANIM_NORMAL;
 			set_ui_state(UI_STATE_REC_DOT);
 		}
 		break;
@@ -1307,8 +1250,8 @@ static void render_current_state(void)
 		}
 		break;
 
-	case UI_STATE_REC_WAVE: /* Recording wave animation */
-		fast_anim_step();
+	case UI_STATE_REC_WAVE: /* Recording waveform */
+		wave_step();
 		render_recording_wave(display_buffer);
 		flush_display();
 		if (k_uptime_get() - g_rec_wave_start_ms >= DISPLAY_REC_WAVE_TIMEOUT_MS) {
@@ -1697,13 +1640,8 @@ void display_set_transferring(bool transferring)
 
 int display_set_recording(bool recording, bool enhanced_mode)
 {
+	ARG_UNUSED(enhanced_mode);
 	g_recording = recording;
-	g_enhanced_mode = enhanced_mode;
-
-	if (recording) {
-		g_current_anim_type = enhanced_mode ? REC_ANIM_FAST : REC_ANIM_NORMAL;
-		fast_anim_init();
-	}
 
 	return 0;
 }

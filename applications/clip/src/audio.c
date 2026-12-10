@@ -153,6 +153,8 @@ static bool was_transferring = false;
 
 /* Audio energy level (0-10) for visualization */
 static uint8_t audio_energy_level = 0;
+/* The same frame's level for the OLED waveform: 0-100, linear in dB. */
+static uint8_t audio_energy_fine = 0;
 static uint8_t audio_energy_history[13];  /* History for trend display */
 static int audio_energy_history_index = 0;
 static bool audio_energy_history_filled = false;
@@ -1684,6 +1686,17 @@ static void calculate_energy_level(int16_t *pcm_data, int frame_size)
     /* Calculate RMS */
     int32_t rms = (int32_t)sqrtf((float)sum_squares / frame_size);
 
+    /* Level for the OLED waveform: 0-100, linear in dB between the
+     * microphone's noise floor and a loud voice, so that speech covers
+     * 40-80 of the scale instead of the bottom third (8000 = 32 * 250). */
+    int fine_level = 0;
+
+    if (rms >= 8000) {
+        fine_level = 100;
+    } else if (rms > 250) {
+        fine_level = (int)(100.0f * logf((float)rms / 250.0f) / 3.4657f);
+    }
+
     /* Map RMS to 0-10 range using logarithmic scale
      * Adjusted for microphone noise floor (~300-400 RMS)
      * - rms < 256: level 0 (below noise floor)
@@ -1726,6 +1739,7 @@ static void calculate_energy_level(int16_t *pcm_data, int frame_size)
     /* Update shared data with mutex protection */
     k_mutex_lock(&audio_energy_mutex, K_FOREVER);
     audio_energy_level = new_level;
+    audio_energy_fine = (uint8_t)fine_level;
 
     /* Update energy history for trend display */
     audio_energy_history[audio_energy_history_index] = new_level;
@@ -1781,6 +1795,15 @@ int audio_get_energy_level(void)
     int level;
     k_mutex_lock(&audio_energy_mutex, K_FOREVER);
     level = audio_energy_level;
+    k_mutex_unlock(&audio_energy_mutex);
+    return level;
+}
+
+int audio_get_energy_fine(void)
+{
+    int level;
+    k_mutex_lock(&audio_energy_mutex, K_FOREVER);
+    level = audio_energy_fine;
     k_mutex_unlock(&audio_energy_mutex);
     return level;
 }

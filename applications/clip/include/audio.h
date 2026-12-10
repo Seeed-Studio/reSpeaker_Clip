@@ -189,6 +189,15 @@ void audio_recording_thread(void *p1, void *p2, void *p3);
 int audio_get_energy_level(void);
 
 /**
+ * @brief Fine energy level of the last audio frame, for the OLED waveform.
+ *
+ * 0 at the microphone's noise floor, 100 at a loud voice, linear in dB.
+ *
+ * @return Level 0-100
+ */
+int audio_get_energy_fine(void);
+
+/**
  * @brief Add a bookmark at current recording position
  *
  * Adds a bookmark at the current recording time.
