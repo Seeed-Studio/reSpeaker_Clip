@@ -18,11 +18,13 @@ from .models import (
     DownloadResult,
     DownloadedFile,
     PairingStatus,
+    RouterConnection,
     Session,
     SessionDetails,
     Status,
     Storage,
     WifiAccessPoint,
+    WifiNetwork,
 )
 from .transports import BaseTransport, BleTransport, UdpTransport
 from .wifi import (
@@ -56,6 +58,7 @@ __all__ = [
     "NetworkManagerBackend",
     "PairingStatus",
     "ProtocolError",
+    "RouterConnection",
     "Session",
     "SessionDetails",
     "Status",
@@ -65,6 +68,7 @@ __all__ = [
     "UdpTransport",
     "WifiHandoff",
     "WifiAccessPoint",
+    "WifiNetwork",
     "WindowsBackend",
     "handoff_to_wifi",
     "select_host_wifi_backend",

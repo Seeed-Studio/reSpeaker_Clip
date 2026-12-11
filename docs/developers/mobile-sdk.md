@@ -101,6 +101,7 @@ The main entry points, identical in all three SDKs:
 | `AtTransport` | Send AT commands, receive JSON and file-data notifications |
 | `RecordingSession` | Recording control, status, file lists, bookmarks, BLE download |
 | `WifiHotspotConnector`, `WifiTransferClient`, `WifiFastSyncSession` | Wi-Fi fast sync |
+| `RouterConnector` | Router mode: scan the networks in range, join one, leave |
 | `OtaSession` | Firmware update from a `.zip` or `.bin` |
 | `MtuManager`, `DeviceEvent`, `DeviceStatus`, `SdkLog` | Link details, events, logging |
 
@@ -136,8 +137,13 @@ cd mobile/sdk/ios && swift test && swift run SenseCraftVoiceVerifyCLI smoke
 
 ## Limits
 
-- **Router mode is not supported yet.** The SDK joins the Clip's own access
-  point; the `AT+WSTA` router mode of firmware 1.0.0 has no helper.
+- **Router mode has no sync flow yet.** `RouterConnector` lists the networks
+  in range (`scanNetworks()`), joins one with its password (`join()`),
+  reports the session (`status()`, `rejoin()`) and leaves it (`leave()`).
+  `WifiNetwork.joinable` says whether the firmware can join a network (open
+  and WPA2-personal), `needsPassword` whether to ask for one. The one-call
+  fast sync still joins the Clip's own access point; a sync over the
+  router's LAN is the UDP client pointed at the leased address.
 - **The SDK is device logic only.** It has no backend, no account and no
   knowledge of transcription services.
 

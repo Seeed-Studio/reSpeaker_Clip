@@ -103,6 +103,7 @@ The same tools can be run from the source tree without installing:
 | Sessions and files | `list_sessions()`, `list_all_sessions()`, `session_details()`, `list_files()`, `list_bookmarks()`, `delete_session(id, confirm=True)` |
 | Download | `start_download()`, `cancel_download()`, `download_session()` |
 | Wi-Fi and USB | `wifi()`, `start_wifi()`, `stop_wifi()`, `wifi_config()`, `set_wifi_config()`, `usb_enabled()`, `set_usb_enabled()` |
+| Router mode | `scan_networks()`, `router()`, `join_router(ssid, password)`, `rejoin_router()`, `leave_router()` |
 | Power and maintenance | `reboot()`, `enter_dfu()`, `power_off(confirm=True)`, `format_storage(confirm=True)`, `reset_pairing(confirm=True)`, `factory_reset(confirm=True)` |
 | Live stream | `start_rtc()`, `stream_rtc()`, `StreamReceiver`, `JitterBuffer` — see [RTC live streaming](rtc-streaming.md) |
 
@@ -126,8 +127,24 @@ The complete reference, with every model and exception, lives with the SDK:
   power-off and unpairing refuse to run otherwise.
 - **The HTTP panel is local.** `clip.web` binds to `127.0.0.1` on purpose; it
   can record and delete sessions.
-- **No helpers for the newest commands.** Router mode (`AT+WSTA`) and the
-  sync-server setting (`AT+UDP`) have no helper yet — use
-  `await clip.request("AT+WSTA?")` for those. `auto_delete_days()` works
+- **Router mode is three calls.** The Clip joins the user's router instead of
+  hosting an access point, so the phone or the computer keeps its internet
+  connection. List the networks in range, join one, and talk UDP to the
+  address the router leased:
+
+  ```python
+  networks = await clip.scan_networks()          # strongest first
+  router = await clip.join_router(networks[0].ssid, "the password")
+  async with ClipClient(UdpTransport(host=router.host, port=router.port)) as lan:
+      print(await lan.status())
+  await clip.leave_router()                      # the network stays saved
+  ```
+
+  `WifiNetwork.joinable` says whether the firmware can join a network (open
+  and WPA2-personal; WPA3-only, WEP and enterprise are listed but cannot be
+  joined), `needs_password` whether to ask for one. A scan is refused while
+  the device's Wi-Fi is up, a recording runs or the battery is low.
+- **The sync-server setting has no helper.** `AT+UDP` is
+  `await clip.request("AT+UDP=192.168.1.10,8089")`. `auto_delete_days()` works
   (`AT+AUTODEL` is accepted again), but the firmware only stores that policy;
   nothing is deleted automatically.

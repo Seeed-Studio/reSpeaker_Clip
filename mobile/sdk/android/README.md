@@ -22,6 +22,7 @@ Implemented in this first pass:
 - BLE permission facade (`SenseCraftVoiceBlePermissions`)
 - Wi-Fi transfer progress helper (`TransferProgress`)
 - Wi-Fi AP network error helper (`WifiNetworkErrors`)
+- router mode (`RouterConnector`: `AT+WSCAN`, `AT+WSTA` — scan, join, status, leave)
 - device status and event models
 
 `WifiTransferClient.downloadSession` / `WifiFastSyncSession.downloadSession` also accept `onOverallProgress` for a unified 0.0-1.0 progress value.
@@ -108,6 +109,17 @@ resolve the marker immediately before each transfer.
 While prepared, the SDK reapplies `forceWifiUsage(true)` every 10 seconds.
 `teardown` cancels that coroutine, disposes UDP jobs/sockets, unbinds the process,
 and unregisters the Android `NetworkCallback`, including failure paths.
+
+## Router mode
+
+`RouterConnector` puts the Clip on the user's router instead of its own access
+point (`AT+WSCAN`, `AT+WSTA`): `scanNetworks()` lists the networks in range,
+`join(ssid, password)` joins one and waits for the address the router leases,
+`status()` reports the session, `rejoin()` uses the saved network again and
+`leave()` closes it. `WifiNetwork.joinable` says whether the firmware can join
+a network (open and WPA2-personal), `needsPassword` whether to ask for one.
+The one-call fast sync still joins the Clip's own access point; a sync over
+the router's LAN is the UDP client pointed at the leased address.
 
 ## Public session file helpers
 

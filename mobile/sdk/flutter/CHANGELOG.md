@@ -46,6 +46,10 @@ Initial preview release, extracted from the SenseCraft Voice reference app.
 - `WifiFastSyncSession` — one-call WiFi fast sync (AP enable + phone join +
   UDP download + cleanup).
 - Example app: BLE download, WiFi fast sync, and OTA demos.
+- `RouterConnector` — router mode: `scanNetworks()` lists the networks in
+  range (`AT+WSCAN`, every page), `join()` joins one with its password,
+  `status()` / `rejoin()` / `leave()` manage the session (`AT+WSTA`). With
+  `WifiNetwork` and `RouterConnection`.
 
 ### Changed
 - Extracted `JsonObjectFramer` from `AtTransport` for testability.

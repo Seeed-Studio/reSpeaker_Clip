@@ -169,7 +169,8 @@ Future<void> main() async {
 | WiFi | `WifiFastSyncSession` | One-call BLE AP + phone join + UDP download |
 | WiFi | `WifiHotspotConnector` | Enable device AP + join from phone (Android/iOS) |
 | WiFi | `WifiTransferClient` + `ClipUdpSyncClient` | UDP file sync over device AP |
-| Models | `Device`, `DeviceFileMeta`, `WifiHotspotInfo`, `RecordingMode` | Data models |
+| WiFi | `RouterConnector` | Router mode: scan the networks in range, join one, leave |
+| Models | `Device`, `DeviceFileMeta`, `WifiHotspotInfo`, `WifiNetwork`, `RouterConnection`, `RecordingMode` | Data models |
 | Utils | `SdkLog` | Pluggable logger facade |
 
 ### Typical end-to-end flow
@@ -244,11 +245,23 @@ known to advertise that UUID.
   `transferDoneGrace`).
 - Android 12L and older use fine location for Wi-Fi APIs; Android 13+ uses
   Nearby Wi-Fi Devices.
-- The Clip hotspot intentionally has no internet connection.
+- The Clip hotspot intentionally has no internet connection. Router mode
+  (`RouterConnector`) is the alternative: the Clip joins the user's router.
 - On iOS, automatic joining requires Hotspot Configuration signing and Local
   Network permission.
 - OTA accepts `.zip` and `.bin` packages. Keep BLE connected and do not power
   off the Clip during an upgrade.
+
+## Router mode
+
+`RouterConnector` puts the Clip on the user's router instead of its own access
+point (`AT+WSCAN`, `AT+WSTA`): `scanNetworks()` lists the networks in range,
+`join(ssid, password)` joins one and waits for the address the router leases,
+`status()` reports the session, `rejoin()` uses the saved network again and
+`leave()` closes it. `WifiNetwork.joinable` says whether the firmware can join
+a network (open and WPA2-personal), `needsPassword` whether to ask for one.
+The one-call fast sync still joins the Clip's own access point; a sync over
+the router's LAN is the UDP client pointed at the leased address.
 
 ## Troubleshooting
 

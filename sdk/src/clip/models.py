@@ -160,6 +160,60 @@ class WifiAccessPoint:
 
 
 @dataclass(frozen=True)
+class WifiNetwork:
+    """One network of the scan list (AT+WSCAN): its strongest BSS.
+
+    A network that broadcasts on both bands appears once, as the stronger BSS.
+    """
+
+    ssid: str
+    band: str
+    channel: int
+    rssi_dbm: int
+    security: str
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> "WifiNetwork":
+        return cls(
+            ssid=str(data.get("ssid", "")),
+            band=str(data.get("band", "")),
+            channel=int(data.get("ch", 0)),
+            rssi_dbm=int(data.get("rssi", 0)),
+            security=str(data.get("sec", "")),
+        )
+
+    @property
+    def joinable(self) -> bool:
+        """What this firmware joins: open, or WPA2 with a password (a
+        WPA2/WPA3 network included). WPA3-only, WPA, WEP and enterprise are not."""
+        return self.security in ("open", "wpa2")
+
+    @property
+    def needs_password(self) -> bool:
+        return self.security != "open"
+
+
+@dataclass(frozen=True)
+class RouterConnection:
+    """The router session (AT+WSTA): the Clip is a station on a LAN."""
+
+    running: bool
+    ssid: str | None = None
+    host: str | None = None
+    port: int | None = None
+
+    @classmethod
+    def from_response(cls, response: dict[str, Any]) -> "RouterConnection":
+        data = _data(response)
+        return cls(
+            running=bool(data.get("running", data.get("mode") == "sta")),
+            ssid=_str_or_none(data.get("ssid")),
+            host=_str_or_none(data.get("ip")),
+            port=_int_or_none(data.get("port")),
+        )
+
+
+@dataclass(frozen=True)
 class PairingStatus:
     paired: bool
     peer_address: str | None

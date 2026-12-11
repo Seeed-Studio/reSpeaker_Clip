@@ -225,8 +225,15 @@ class AtTransport {
         upper.startsWith('AT+GSTAT');
   }
 
-  static String _commandForLog(String atCommand) {
+  /// The command as the SDK logs it. `AT+WSTA=<ssid>,<psk>` carries a
+  /// network password: only the network's name is logged.
+  static String commandForLog(String atCommand) {
     final trimmed = atCommand.trim();
+    // AT+WSTA=<ssid>,<psk> carries a network password: name the network only.
+    final comma = trimmed.indexOf(',');
+    if (trimmed.toUpperCase().startsWith('AT+WSTA=') && comma > 0) {
+      return '${trimmed.substring(0, comma + 1)}…';
+    }
     if (trimmed.length <= 48) return trimmed;
     return '${trimmed.substring(0, 48)}...';
   }
@@ -238,7 +245,7 @@ class AtTransport {
   ) {
     if (!_shouldLogAtTiming(atCommand, elapsed)) return;
     final msg =
-        'AT TX write ${_commandForLog(atCommand)} took ${elapsed.inMilliseconds}ms '
+        'AT TX write ${commandForLog(atCommand)} took ${elapsed.inMilliseconds}ms '
         '(withoutResponse=$withoutResponse)';
     if (elapsed >= const Duration(milliseconds: 500)) {
       SdkLog.w(msg);
@@ -250,7 +257,7 @@ class AtTransport {
   static void _logAtReplyTiming(String atCommand, Duration elapsed) {
     if (!_shouldLogAtTiming(atCommand, elapsed)) return;
     final msg =
-        'AT RX reply ${_commandForLog(atCommand)} took ${elapsed.inMilliseconds}ms '
+        'AT RX reply ${commandForLog(atCommand)} took ${elapsed.inMilliseconds}ms '
         'after write';
     if (elapsed >= const Duration(seconds: 2)) {
       SdkLog.w(msg);

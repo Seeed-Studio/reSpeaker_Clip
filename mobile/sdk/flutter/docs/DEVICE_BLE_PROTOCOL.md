@@ -98,6 +98,21 @@ ack (or 5s timeout).
 | AT+WIFI=ON | Enable hotspot (Clip firmware preferred; SDK may fall back to `AT+WIFI=on`) | 10s |
 | AT+WIFI=OFF | Disable hotspot (fallback `AT+WIFI=off`) | 5s |
 
+**Router mode (`RouterConnector`: the Clip joins the user's router)**
+
+| Command | Meaning | Timeout |
+|---------|---------|---------|
+| AT+WSCAN | Scan both bands, answer the strongest networks, page 1 | 30s |
+| AT+WSCAN?<page> | A page of that scan, without scanning again | 10s |
+| AT+WSTA? | Router session: running, the saved network, the leased address | 10s |
+| AT+WSTA=<ssid>,<psk> | Save the network and join it; answers the leased address | 60s |
+| AT+WSTA=on | Join the saved network again | 60s |
+| AT+WSTA=off | Leave the network | 10s |
+
+A scan is refused while the device's Wi-Fi is up, a recording runs or the
+battery is below the Wi-Fi floor (`ok:false`, `msg` says which). The SDK logs
+`AT+WSTA=<ssid>,…` without the password.
+
 If `AT+WIFI=ON` returns `Cannot start WiFi in current state` (firmware log often
 `Invalid transition`, `AT+GSTAT` still `WIFI_SYNC`), the SDK sends `AT+WIFI=OFF`,
 polls `AT+GSTAT` until **state is no longer `WIFI_SYNC`**, then retries

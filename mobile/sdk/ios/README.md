@@ -20,6 +20,7 @@ Implemented capabilities:
 - BLE permission facade (`SenseCraftVoiceBlePermissions`)
 - Wi-Fi transfer progress helper (`TransferProgress`)
 - Wi-Fi AP network error helper (`WifiNetworkErrors`)
+- router mode (`RouterConnector`: `AT+WSCAN`, `AT+WSTA` — scan, join, status, leave)
 - device status and event models
 
 ## Requirements
@@ -123,6 +124,17 @@ abort, and whether BLE fallback is recommended:
 a Wi-Fi interface and prohibits cellular, so a device AP with no internet does
 not silently route traffic through cellular. macOS keeps normal local route
 selection for Ethernet/USB test setups while excluding cellular interfaces.
+
+## Router mode
+
+`RouterConnector` puts the Clip on the user's router instead of its own access
+point (`AT+WSCAN`, `AT+WSTA`): `scanNetworks()` lists the networks in range,
+`join(_:password:)` joins one and waits for the address the router leases,
+`status()` reports the session, `rejoin()` uses the saved network again and
+`leave()` closes it. `WifiNetwork.joinable` says whether the firmware can join
+a network (open and WPA2-personal), `needsPassword` whether to ask for one.
+The one-call fast sync still joins the Clip's own access point; a sync over
+the router's LAN is the UDP client pointed at the leased address.
 
 ## Host app capabilities
 

@@ -91,6 +91,16 @@ Semantics (`*.part` files, CRC32, resume via `start_file`):
 | `await clip.set_wifi_config(channel, country)` | `(channel, country)` — applied on the **next** WiFi start | `AT+WIFICFG=<ch>:<CC>` |
 | `await clip.usb_enabled()` / `set_usb_enabled(enabled)` | `bool` | `AT+USB` |
 
+Router mode: the Clip joins the user's router instead of hosting an access point.
+
+| Method | Returns | Command |
+|--------|---------|---------|
+| `await clip.scan_networks()` | `tuple[WifiNetwork, ...]` — strongest first; every page is read. `rescan=False` reads the last scan at once | `AT+WSCAN`, `AT+WSCAN?<page>` |
+| `await clip.router()` | `RouterConnection` — running, ssid, host, port | `AT+WSTA?` |
+| `await clip.join_router(ssid, password)` | `RouterConnection` with the leased address (30 s timeout on the scan, 60 s on a join) | `AT+WSTA=<ssid>,<psk>` |
+| `await clip.rejoin_router()` | `RouterConnection` | `AT+WSTA=on` |
+| `await clip.leave_router()` | — (the network stays saved) | `AT+WSTA=off` |
+
 ## Power & maintenance (confirm-gated)
 
 ```python
@@ -108,9 +118,12 @@ passed explicitly.
 ## Data models (`clip.models`)
 
 `Status`, `Battery`, `Storage`, `Session`, `SessionDetails`,
-`Bookmark`, `WifiAccessPoint`, `PairingStatus`, `DownloadedFile`,
-`DownloadResult` — immutable dataclasses; `DownloadResult.files` is the
-tuple of published local paths.
+`Bookmark`, `WifiAccessPoint`, `WifiNetwork`, `RouterConnection`,
+`PairingStatus`, `DownloadedFile`, `DownloadResult` — immutable dataclasses;
+`DownloadResult.files` is the tuple of published local paths.
+`WifiNetwork` is one network of the scan list (its strongest BSS);
+`.joinable` says whether the firmware can join it (open and WPA2-personal),
+`.needsPassword` whether to ask for one.
 
 ## Wi-Fi handoff helper
 

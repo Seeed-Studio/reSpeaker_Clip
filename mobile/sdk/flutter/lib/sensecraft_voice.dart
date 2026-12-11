@@ -45,6 +45,7 @@ export 'src/ota/ota_session.dart';
 // WiFi hotspot high-speed transfer
 export 'src/wifi/fast_sync_session.dart';
 export 'src/wifi/hotspot_connector.dart';
+export 'src/wifi/router_connector.dart';
 export 'src/wifi/transfer_client.dart';
 export 'src/wifi/udp_sync_client.dart';
 export 'src/wifi/udp_transfer_completion.dart';
@@ -64,6 +65,7 @@ export 'src/models/device.dart';
 export 'src/models/device_bookmark.dart';
 export 'src/models/device_file_meta.dart';
 export 'src/models/wifi_hotspot_info.dart';
+export 'src/models/wifi_network.dart';
 
 // Utilities
 export 'src/utils/crc32.dart';

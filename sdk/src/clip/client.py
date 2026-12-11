@@ -15,16 +15,18 @@ from .models import (
     Bookmark,
     DownloadResult,
     PairingStatus,
+    RouterConnection,
     Session,
     SessionDetails,
     Status,
     Storage,
     WifiAccessPoint,
+    WifiNetwork,
 )
 from .stream import StreamReceiver, stream_session as _stream_session
 from .transfer import ProgressCallback, download_session as _download_session
 from .transports.base import BaseTransport
-from .validation import chunk_name, page, session_id
+from .validation import chunk_name, page, session_id, wifi_password, wifi_ssid
 
 _PAIR_ADDRESS_RE = re.compile(r'"addr":"([^"]+)"')
 
@@ -381,6 +383,55 @@ class ClipClient:
         data = _data(await self.request(f"AT+WIFICFG={channel}:{country.upper()}"))
         return _required_int(data, "channel"), _required_str(data, "reg_domain")
 
+    # Router mode: the Clip joins a network .................................
+
+    async def scan_networks(self, *, rescan: bool = True) -> tuple[WifiNetwork, ...]:
+        """List the networks in range, strongest first (AT+WSCAN).
+
+        A scan takes seconds and is refused while the Wi-Fi is up, a
+        recording runs or the battery is below the Wi-Fi floor; the
+        :class:`CommandError` message says which. ``rescan=False`` reads the
+        list of the last scan at once.
+        """
+        data = _data(await self.request("AT+WSCAN" if rescan else "AT+WSCAN?", timeout=30.0))
+        networks = list(_networks(data))
+        total = _required_int(data, "total")
+        number = 2
+        while len(networks) < total:
+            data = _data(await self.request(f"AT+WSCAN?{number}"))
+            received = _networks(data)
+            if not received:
+                break
+            networks.extend(received)
+            number += 1
+        return tuple(networks)
+
+    async def router(self) -> RouterConnection:
+        """The router session (AT+WSTA?): running or not, and the LAN address."""
+        return RouterConnection.from_response(await self.request("AT+WSTA?"))
+
+    async def join_router(self, ssid: str, password: str | None = None) -> RouterConnection:
+        """Join a router and wait for the address it leases (AT+WSTA=<ssid>,<psk>).
+
+        An open network takes ``None`` or ``""``. The network is saved on the
+        device: :meth:`rejoin_router` connects to it again later. Only open
+        and WPA2-personal networks can be joined
+        (:attr:`WifiNetwork.joinable`). A recording must not be running, and
+        the Wi-Fi must be off.
+        """
+        name = wifi_ssid(ssid)
+        secret = wifi_password("" if password is None else password)
+        return RouterConnection.from_response(
+            await self.request(f"AT+WSTA={name},{secret}", timeout=60.0))
+
+    async def rejoin_router(self) -> RouterConnection:
+        """Join the saved network again (AT+WSTA=on)."""
+        return RouterConnection.from_response(await self.request("AT+WSTA=on", timeout=60.0))
+
+    async def leave_router(self) -> None:
+        """Leave the network (AT+WSTA=off); the saved network stays."""
+        await self.request("AT+WSTA=off")
+
     async def usb_enabled(self) -> bool:
         return _required_str(_data(await self.request("AT+USB?")), "status") == "on"
 
@@ -408,6 +459,13 @@ class ClipClient:
 def _data(response: dict[str, Any]) -> dict[str, Any]:
     value = response.get("data", {})
     return value if isinstance(value, dict) else {}
+
+
+def _networks(data: dict[str, Any]) -> list[WifiNetwork]:
+    values = data.get("networks", [])
+    if not isinstance(values, list):
+        raise ProtocolError("AT+WSCAN response did not contain networks")
+    return [WifiNetwork.from_data(item) for item in values if isinstance(item, dict)]
 
 
 def _required_str(data: dict[str, Any], name: str) -> str:
