@@ -74,13 +74,8 @@ recording on the device** — sync what you want to keep first.
 ## Purge recordings
 
 **Purge Device Sessions** deletes all recordings on the device. This cannot
-be undone.
-
-> **Firmware 1.0.0 does not support this yet.** The app asks the device with
-> the `AT+PURGE` command, which the current firmware does not have, so the
-> recordings stay where they are. Until a firmware with the command is
-> available, remove recordings one by one, or accept that the app deletes a
-> recording from the Clip once it has been synced.
+be undone. The device answers when the last one is gone — about a quarter of
+a second per recording, so a card with many takes a while.
 
 ## Refresh
 

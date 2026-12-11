@@ -48,6 +48,7 @@ COMMANDS = {
     "PAIR": "SQ",
     "AUTODEL": "SQE",
     "GC": "E",
+    "PURGE": "E",
     "SN": "SQ",
     "REBOOT": "E",
     "DFU": "E",
@@ -74,7 +75,8 @@ COMMANDS = {
 
 # Commands that do more than answer: they are exercised for real only in
 # test_combinations.py (state changes) or here behind the destructive flag.
-DESTRUCTIVE_OR_DISRUPTIVE = {"POWEROFF", "FACTORY", "PAIR", "GC", "REBOOT", "DFU", "FORMAT"}
+DESTRUCTIVE_OR_DISRUPTIVE = {"POWEROFF", "FACTORY", "PAIR", "GC", "PURGE", "REBOOT", "DFU",
+                                "FORMAT"}
 EXERCISED_ELSEWHERE = {
     "START": "recording, RTC stream and state combinations (test_combinations.py)",
     "STOP": "recording combinations (test_combinations.py)",
@@ -887,6 +889,33 @@ class TestDestructive:
 
         assert set(body) == {"removed", "empty", "synced"}
         assert all(isinstance(v, int) and v >= 0 for v in body.values())
+
+    async def test_purge_deletes_the_unsynced_too_and_waits_for_a_recording(
+            self, device: ClipDevice, commands: ClipCommands):
+        """AT+PURGE removes what AT+GC keeps (an unsynced recording) and
+        refuses while one is being made; the card is empty afterwards."""
+        await commands.ensure_idle()
+        session_id = await commands.start_recording("normal")
+        assert await commands.wait_for_recording_to_start(8)
+        await asyncio.sleep(1)
+        refused(await device.send_command("AT+PURGE", timeout=30), "Recording active")
+        await commands.stop_recording()
+        assert await commands.wait_for_recording_to_stop(10)
+        assert data(await device.send_command("AT+LIST"))["total"] >= 1
+
+        started = time.monotonic()
+        body = data(await device.send_command("AT+PURGE", timeout=120))
+        print(f"\n[PURGE] answered {time.monotonic() - started:.1f} s: {body}")
+
+        assert set(body) == {"purged", "failed"}
+        assert body["purged"] >= 1 and body["failed"] == 0
+        assert data(await device.send_command("AT+LIST"))["total"] == 0
+        assert ok(await device.send_command("AT+GSTAT"))["data"]["session"] is None
+
+    async def test_purge_on_an_empty_card(self, device: ClipDevice, commands: ClipCommands):
+        await commands.ensure_idle()
+
+        assert data(await device.send_command("AT+PURGE", timeout=60)) == {"purged": 0, "failed": 0}
 
     async def test_factory_reset_then_reboot(self, device: ClipDevice, commands: ClipCommands):
         """AT+FACTORY=confirm runs the whole reset inside the command -- the

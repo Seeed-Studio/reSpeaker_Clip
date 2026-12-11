@@ -2697,6 +2697,36 @@ static int cmd_sn_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     }
 }
 
+/* Refuse while anything still owns the card. AT+GC and AT+PURGE share it.
+ *
+ * @return true when the command was rejected (response already filled in).
+ */
+static bool reject_if_card_busy(char *response, size_t len)
+{
+    enum clip_state state = clip_event_get_state();
+
+    if (clip_data_reset_pending()) {
+        return create_json_response(false, "Data reset in progress, wait for the reboot",
+                                    NULL, response, len) != 0;
+    }
+    if (audio_is_recording() || audio_start_pending() || state == CLIP_STATE_PAUSED) {
+        return create_json_response(false, "Recording active, stop first",
+                                    NULL, response, len) != 0;
+    }
+    if (transfer_is_active()) {
+        return create_json_response(false, "Transfer active, wait for it to finish",
+                                    NULL, response, len) != 0;
+    }
+    if (usb_cdc_is_enabled()) {
+        return create_json_response(false, "USB MSC active, eject first",
+                                    NULL, response, len) != 0;
+    }
+    if (clip_event_ota_in_progress()) {
+        return create_json_response(false, "OTA in progress", NULL, response, len) != 0;
+    }
+    return false;
+}
+
 /* GC - On-demand cleanup of empty session leftovers (AT+GC) */
 static int cmd_gc_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
@@ -2714,27 +2744,18 @@ static int cmd_gc_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
      * Live sessions are excluded by the current-id and creating guards
      * inside storage.
      */
-    enum clip_state state = clip_event_get_state();
     int removed = 0;
     int err;
 
     if (ctx->type != AT_CMD_TYPE_EXEC && ctx->type != AT_CMD_TYPE_TEST) {
         return create_json_response(false, "Use AT+GC", NULL, response, len);
     }
-    if (state == CLIP_STATE_RECORDING || state == CLIP_STATE_PAUSED) {
-        return create_json_response(false, "Recording active, stop first",
-                                    NULL, response, len);
+    if (reject_if_card_busy(response, len)) {
+        return 0;
     }
-    if (transfer_is_active()) {
-        return create_json_response(false, "Transfer active, wait for it to finish",
-                                    NULL, response, len);
-    }
-    if (usb_cdc_is_enabled()) {
-        return create_json_response(false, "USB MSC active, eject first",
-                                    NULL, response, len);
-    }
-    if (clip_event_ota_in_progress()) {
-        return create_json_response(false, "OTA in progress", NULL, response, len);
+    /* The idle power-gate unmounts the card after 45 s: mount it back. */
+    if (storage_ensure_mounted() != 0) {
+        return create_json_response(false, "SD not mounted", NULL, response, len);
     }
 
     err = storage_cleanup_empty(&removed);
@@ -2759,6 +2780,41 @@ static int cmd_gc_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     snprintf(data, sizeof(data),
              "{\"removed\":%d,\"empty\":%d,\"synced\":%d}",
              removed, removed_empty, removed_synced);
+    return create_json_response(true, NULL, data, response, len);
+}
+
+/* PURGE - Delete every recording on the card (AT+PURGE) */
+static int cmd_purge_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    /*
+     * AT+PURGE deletes every session, synced or not: AT+GC keeps the
+     * unsynced ones, AT+FORMAT also recreates the filesystem. There is no
+     * confirm argument — the app sends the bare command — so nothing else
+     * may ever be spelled like it. The reply comes when the last session
+     * is gone; a card with many recordings takes seconds per hundred.
+     *
+     * Response: {"ok":true,"data":{"purged":N,"failed":M}}
+     */
+    int purged = 0;
+    int failed = 0;
+    int err;
+
+    ARG_UNUSED(ctx);
+    if (reject_if_card_busy(response, len)) {
+        return 0;
+    }
+    err = storage_ensure_mounted() != 0 ? -ENODEV : storage_purge_all(&purged, &failed);
+    if (err == -ENODEV) {
+        return create_json_response(false, "SD not mounted", NULL, response, len);
+    }
+    if (err) {
+        return create_json_response(false, "Purge failed", NULL, response, len);
+    }
+
+    display_check_untransferred();
+
+    char data[48];
+    snprintf(data, sizeof(data), "{\"purged\":%d,\"failed\":%d}", purged, failed);
     return create_json_response(true, NULL, data, response, len);
 }
 
@@ -3159,6 +3215,15 @@ int at_commands_register(void)
         .handler = cmd_gc_handler,
     };
     err = at_server_register_cmd(&gc_cmd);
+    if (err) return err;
+
+    /* PURGE - Delete every recording on the card, synced or not */
+    static const struct at_command purge_cmd = {
+        .name = "PURGE",
+        .flags = AT_CMD_EXEC,
+        .handler = cmd_purge_handler,
+    };
+    err = at_server_register_cmd(&purge_cmd);
     if (err) return err;
 
     /* SN - Product serial number (factory write-once) */

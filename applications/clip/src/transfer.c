@@ -1199,7 +1199,7 @@ open_file:
      * TRANSFER_DONE with zero files and re-issued DOWNLOAD forever.
      * -EAGAIN is the existing "skipped, try next immediately" path. */
     if (entry.size == 0) {
-        LOG_WRN("Empty file deleted: %s", current_transfer.current_file);
+        LOG_DBG("Empty file deleted: %s", current_transfer.current_file);
         fs_close(&transfer_file);
         fs_unlink(filepath);
         current_transfer.current_file[0] = '\0';

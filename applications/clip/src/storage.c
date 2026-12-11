@@ -34,6 +34,11 @@ static struct fs_mount_t mp = {
 };
 static bool sd_mounted = false;
 static bool sd_powered = false;
+/* A delete walk over the whole card (AT+GC, AT+PURGE) is running: the idle
+ * power-off must not unmount the card under it. A walk takes about a quarter
+ * of a second per session, so a full card outlasts the idle delay. volatile:
+ * set on the AT thread, read on the workqueue. */
+static volatile bool card_walk_active = false;
 
 /* Runtime SD recovery: a mid-op storm (transfer dying during a stop,
  * bus glitch) can wedge the card/stack into permanent EIO with ~20-30 s
@@ -486,8 +491,10 @@ int storage_cleanup_empty(int *removed_out)
         }
     }
 
+    card_walk_active = true;
     removed = storage_sweep_empty_sessions();
     prune_empty_time_buckets();
+    card_walk_active = false;
 
     /* Synced sessions may have been reclaimed — converge the untransferred
      * indicator with the bounded newest-first verification walk. */
@@ -509,6 +516,62 @@ void storage_gc_breakdown(int *empty_out, int *synced_out)
     if (synced_out) {
         *synced_out = gc_removed_synced;
     }
+}
+
+int storage_purge_all(int *purged_out, int *failed_out)
+{
+    int purged = 0;
+    int failed = 0;
+    int err = 0;
+    int n;
+
+    if (!sd_mounted) {
+        return -ENODEV;
+    }
+
+    /* Every session, synced or not — unlike the sweep, which keeps the
+     * unsynced ones. Only the AT thread calls this, after refusing while a
+     * recording or a transfer owns the card, so there is no writer to
+     * check for. The id window holds 64, so keep listing until a pass
+     * finds nothing; a pass where every delete failed would repeat
+     * forever, so that is where it stops. */
+    card_walk_active = true;
+    k_mutex_lock(&session_scan_mutex, K_FOREVER);
+    do {
+        n = storage_list_session_ids(session_scan_ids,
+                                     ARRAY_SIZE(session_scan_ids));
+        if (n < 0) {
+            err = n;
+            break;
+        }
+        failed = 0;
+        for (int i = 0; i < n; i++) {
+            if (storage_delete_session(session_scan_ids[i]) == 0) {
+                purged++;
+            } else {
+                failed++;
+            }
+        }
+    } while (n > 0 && failed == 0);
+    k_mutex_unlock(&session_scan_mutex);
+    prune_empty_time_buckets();
+    card_walk_active = false;
+
+    if (err) {
+        return err;
+    }
+
+    if (unsynced_cached && !audio_is_recording()) {
+        (void)storage_has_unsynced_sessions();
+    }
+
+    if (purged_out) {
+        *purged_out = purged;
+    }
+    if (failed_out) {
+        *failed_out = failed;
+    }
+    return 0;
 }
 
 int storage_cleanup(void)
@@ -543,6 +606,10 @@ int storage_idle_poweroff(void)
     if (!sd_powered) {
         k_mutex_unlock(&sd_lifecycle_mutex);
         return 0;                       /* idempotent */
+    }
+    if (card_walk_active) {
+        k_mutex_unlock(&sd_lifecycle_mutex);
+        return -EBUSY;                  /* re-evaluated on the next tick */
     }
     /* Re-check everything UNDER the lock: a recording/transfer/AT that starts
      * between the work handler's unlocked tick and here must not have its FAT
@@ -2118,7 +2185,7 @@ int storage_sweep_empty_sessions(void)
 	}
 	k_mutex_unlock(&session_scan_mutex);
 	if (removed + synced_reclaimed > 0) {
-		LOG_WRN("gc: %d empty, %d synced reclaimed", removed, synced_reclaimed);
+		LOG_DBG("gc: %d empty, %d synced reclaimed", removed, synced_reclaimed);
 	}
 	gc_removed_empty = removed;
 	gc_removed_synced = synced_reclaimed;
@@ -2242,7 +2309,7 @@ int storage_delete_session(const char *session_id)
 
         if (fs_stat(dir_path, &entry) != 0 ||
             entry.type != FS_DIR_ENTRY_DIR) {
-            LOG_WRN("delete: session %s not found", session_id);
+            LOG_DBG("delete: session %s not found", session_id);
             return -ENOENT;
         }
     }

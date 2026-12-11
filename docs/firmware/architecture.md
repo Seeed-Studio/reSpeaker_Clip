@@ -56,7 +56,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |                   Application Layer                      |
 |  +-------------+  +-------------+  +-----------------+  |
 |  | Event       |  | AT Server   |  | Button          |  |
-|  | Dispatcher  |  | (34 cmds)   |  | Handler         |  |
+|  | Dispatcher  |  | (35 cmds)   |  | Handler         |  |
 |  +-------------+  +-------------+  +-----------------+  |
 +---------------------------------------------------------+
 |                    Service Layer                         |
@@ -113,7 +113,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |  | AT Server     |  | Transport      |  | Transfer    |  |
 |  | (dedicated    |  | Abstraction    |  | Manager     |  |
 |  |  thread)      |  | Layer          |  | (dedicated  |  |
-|  | 34 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
+|  | 35 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
 |  +---------------+  +----------------+  +-------------+  |
 |                                                         |
 |  +---------------------------------------------------+ |
@@ -495,7 +495,9 @@ down to recover idle current — `fs_unmount` → `disk deinit` → SPI4 runtime
 suspend → CS parked low → LDO2 off. The next access lazily remounts via
 `storage_ensure_mounted()` (a no-op if already mounted). Safety: the filesystem is
 flushed (unmount) before LDO2 is removed, and an active write/transfer cancels the
-power-off (`storage_set_busy_cb`). API: `storage_idle_poweroff()` /
+power-off (`storage_set_busy_cb`). So does a delete walk over the whole card
+(`AT+GC`, `AT+PURGE`): at about a quarter of a second per session it outlasts
+the delay on a full card. API: `storage_idle_poweroff()` /
 `storage_resume()` / `storage_ensure_mounted()` / `storage_is_sd_powered()` /
 `storage_set_busy_cb()`.
 

@@ -32,6 +32,7 @@ Execute an operation or retrieve status:
 - `AT+BATT` - Battery status (same as `AT+BATT?`)
 - `AT+STORAGE` - SD card storage statistics
 - `AT+GC` - Clean up empty session leftovers (on demand)
+- `AT+PURGE` - Delete every recording on the card (synced or not)
 - `AT+WSCAN` - Scan both bands and list the strongest networks (page 1)
 
 #### SET Commands (With Parameters)
@@ -1868,7 +1869,9 @@ directories:
 
 Never deletes a session with unsynced audio bytes, the current session, or
 a session being created. Refused while recording, transferring, USB MSC is
-enabled, or an OTA is in progress.
+enabled, an OTA is in progress, or a data reset (`AT+PAIR=reset`,
+`AT+FACTORY=confirm`) is on its way. A card that the idle power-gate has
+switched off is mounted again first.
 
 **Request:**
 ```
@@ -1883,6 +1886,39 @@ AT+GC
 **Error Cases:**
 - `{"ok":false,"msg":"Recording active, stop first"}` / `"Transfer active, wait for it to finish"` / `"USB MSC active, eject first"` / `"OTA in progress"`
 - `"SD not mounted"` / `"Audio file open, retry in a moment"` / `"Cleanup failed"`
+
+---
+
+##### AT+PURGE - Delete Every Recording
+
+Deletes every session on the card, synced or not — what the app's *Purge*
+sends. (`AT+GC` keeps the unsynced ones; `AT+FORMAT` also recreates the
+filesystem.) There is no confirm argument, so nothing else may ever be
+named like it. The device answers when the last session is gone: about a
+quarter of a second per recording on the card (0.22–0.30 s per session of
+one or two five-minute files, measured over Bluetooth), so a card with a
+hundred of them keeps the command busy for some 25 s — wait longer than a
+default command timeout.
+
+Refused by the same rules as `AT+GC`: while a recording runs, is paused or
+is still starting, while a transfer is active, USB MSC is enabled, an OTA is
+in progress, or a data reset is pending.
+
+**Request:**
+```
+AT+PURGE
+```
+
+**Response:**
+```json
+{ "ok": true, "data": { "purged": 12, "failed": 0 } }
+```
+`failed` counts the sessions the device would not delete (a start still being
+created, an I/O error); the card is empty only while it is 0.
+
+**Error Cases:**
+- `{"ok":false,"msg":"Recording active, stop first"}` / `"Transfer active, wait for it to finish"` / `"USB MSC active, eject first"` / `"OTA in progress"` / `"Data reset in progress, wait for the reboot"`
+- `"SD not mounted"` / `"Purge failed"`
 
 ---
 
@@ -2117,6 +2153,7 @@ AT+WIFICFG?
 | AT+REBOOT | EXEC | Reboot | 3.3.7 |
 | AT+DFU | EXEC | Reboot into MCUboot recovery | 3.3.7 |
 | AT+GC | EXEC | Remove empty session leftovers | 3.3.7 |
+| AT+PURGE | EXEC | Delete every recording, synced or not | 2.4.4 |
 
 ## Appendix B: Example Sessions
 

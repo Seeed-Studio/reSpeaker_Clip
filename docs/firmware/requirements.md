@@ -199,6 +199,8 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-2.4.3**: The system shall provide `AT+DELETE=<session_id>` command to delete a specific session
 
+**FR-2.4.4**: The system shall provide `AT+PURGE` to delete every session on the card, synced or not (the app's purge flow). It shall be refused while a recording runs, is paused or is starting, a transfer is active, USB mass storage is enabled, an OTA is in progress or a data reset is pending
+
 ### 3.3 Transport Layer
 
 #### 3.3.1 Transport Abstraction
@@ -269,13 +271,13 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.3.5 AT Command Set
 
-The device has 34 commands in 1.0.0, each specified in the
+The device has 35 commands in 1.0.0, each specified in the
 [AT Command Reference](../protocol/at-commands.md):
 
 | Area | Commands |
 |------|----------|
 | Status | `AT+GSTAT`, `AT+BATT`, `AT+STORAGE`, `AT+DEVICE`, `AT+VERSION`, `AT+TIME`, `AT+SN` |
-| Recording | `AT+START`, `AT+STOP`, `AT+PAUSE`, `AT+RESUME`, `AT+MARK`, `AT+LIST`, `AT+MARKS`, `AT+GC` |
+| Recording | `AT+START`, `AT+STOP`, `AT+PAUSE`, `AT+RESUME`, `AT+MARK`, `AT+LIST`, `AT+MARKS`, `AT+GC`, `AT+PURGE` |
 | Recordings and transfer | `AT+DOWNLOAD`, `AT+CANCEL`, `AT+DELETE`, `AT+FORMAT` |
 | Connectivity | `AT+WIFI`, `AT+WSTA`, `AT+WSCAN`, `AT+WIFICFG`, `AT+UDP`, `AT+USB`, `AT+NAME` |
 | Configuration | `AT+MODE`, `AT+BRIGHTNESS`, `AT+LOG` |

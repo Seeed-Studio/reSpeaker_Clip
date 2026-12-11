@@ -399,6 +399,18 @@ int storage_cleanup_empty(int *removed_out);
  */
 void storage_gc_breakdown(int *empty_out, int *synced_out);
 
+/**
+ * @brief Delete every session on the card, synced or not (AT+PURGE)
+ *
+ * AT+GC keeps the unsynced recordings; this keeps none. App-level
+ * busyness (recording/transfer/MSC/OTA) is checked by the AT layer first.
+ *
+ * @param purged_out sessions deleted (may be NULL)
+ * @param failed_out sessions the delete refused or failed on (may be NULL)
+ * @return 0 on success, -ENODEV if the SD is not mounted
+ */
+int storage_purge_all(int *purged_out, int *failed_out);
+
 /* True if the session holds at least one non-empty .opus file. */
 int storage_session_has_audio(const char *session_id);
 
