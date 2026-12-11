@@ -87,3 +87,74 @@ router = await clip.rejoin_router()           # AT+WSTA=on
   but cannot be joined by this firmware: `.joinable` is `False`.
 - Prefer a 5 GHz network (`band == "5"`): while the Clip is on a 2.4 GHz
   network its Bluetooth is slow.
+
+## Phone-less sync: a server on the LAN
+
+A computer on the same LAN can collect the recordings without a phone: the
+device is told where that server listens, and announces itself there
+whenever its Wi-Fi comes up.
+
+```python
+async with ClipClient(BleTransport(name="Clip")) as clip:
+    await clip.set_sync_server("192.168.199.10")     # AT+UDP=<ip>,<port>; 8089 by default
+    await clip.join_router("Office", "the password")  # the device and the server share this LAN
+    await clip.set_unattended_sync(True)              # AT+UDP=auto,1
+```
+
+Name the server **before** the Wi-Fi comes up: the announcement is sent
+when the link comes up, not when the server is named.
+
+The announcement is a UDP datagram to the server's port — frame type `0x40`,
+then the length (2 bytes, little-endian), then JSON:
+`{"event":"wifi","status":"on","dev":"<chip id>","sn":"...","fw":"1.0.0",
+"mode":"sta","ip":"192.168.199.204","port":8089,"sessions":3,"bat":96}`.
+Three copies leave 0.3 s apart, and one `status:"off"` before the link goes
+down. The server then pulls with an ordinary `UdpTransport`, from any socket
+of its own:
+
+```python
+import asyncio
+import json
+
+ANNOUNCEMENT = 0x40
+
+
+class Announcements(asyncio.DatagramProtocol):
+    """The devices' announcements, on the port they were pointed at."""
+
+    def __init__(self) -> None:
+        self.queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    def datagram_received(self, data: bytes, address: tuple) -> None:
+        if len(data) < 3 or data[0] != ANNOUNCEMENT:
+            return
+        length = data[1] | (data[2] << 8)
+        self.queue.put_nowait(json.loads(data[3:3 + length]))
+
+
+async def collect() -> None:
+    loop = asyncio.get_running_loop()
+    _, announcements = await loop.create_datagram_endpoint(
+        Announcements, local_addr=("0.0.0.0", 8089))
+    while True:
+        event = await announcements.queue.get()
+        if event.get("status") != "on":
+            continue
+        async with ClipClient(UdpTransport(host=event["ip"], port=event["port"])) as device:
+            for session in await device.list_all_sessions():
+                await device.download_session(session.id, f"recordings/{event['dev']}")
+```
+
+- The device never uploads by itself: the server asks for every file, with
+  the same CRC32 and retransmission as the phone.
+- `set_unattended_sync(True)` needs a saved network and a server. The device
+  then joins the router by itself after a recording stops, at boot and after
+  the router dropped it — only while the card holds recordings that were not
+  downloaded — and leaves again `window_seconds` (90) after the last transfer.
+- In router mode the device takes commands from the configured server only.
+  On its own access point every station is served, server or not.
+- `clear_sync_server()` forgets the server. Both settings survive a reboot;
+  `factory_reset()` clears them.
+
+`applications/clip/tests/tools/udp_sync_server.py` is a ready-made server of
+this kind (it uses the legacy Python library).

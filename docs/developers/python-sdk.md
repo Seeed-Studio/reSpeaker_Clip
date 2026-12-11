@@ -100,10 +100,12 @@ The same tools can be run from the source tree without installing:
 | Status and information | `status()`, `battery()`, `storage()`, `device_name()`, `firmware_version()`, `get_time()`, `set_time()`, `request("AT+...")` |
 | Configuration | `mode()`, `set_mode()`, `brightness()`, `set_brightness()`, `configured_name()`, `set_name()`, `log_mode()`, `pairing_status()` |
 | Recording | `start_recording(mode=None)`, `stop_recording()`, `pause_recording()`, `resume_recording()`, `bookmark()` |
-| Sessions and files | `list_sessions()`, `list_all_sessions()`, `session_details()`, `list_files()`, `list_bookmarks()`, `delete_session(id, confirm=True)` |
+| Sessions and files | `list_sessions()`, `list_all_sessions()`, `session_details()`, `list_files()`, `list_bookmarks()`, `delete_session(id, confirm=True)`, `cleanup_storage(confirm=True)`, `purge_sessions(confirm=True)` |
 | Download | `start_download()`, `cancel_download()`, `download_session()` |
 | Wi-Fi and USB | `wifi()`, `start_wifi()`, `stop_wifi()`, `wifi_config()`, `set_wifi_config()`, `usb_enabled()`, `set_usb_enabled()` |
 | Router mode | `scan_networks()`, `router()`, `join_router(ssid, password)`, `rejoin_router()`, `leave_router()` |
+| Sync server | `sync_server()`, `set_sync_server(host, port)`, `set_unattended_sync(enabled)`, `clear_sync_server()` — phone-less pulls from a computer on the LAN |
+| Factory tooling | `device_identity()`, `write_serial_number(sn, mac=None)` |
 | Power and maintenance | `reboot()`, `enter_dfu()`, `power_off(confirm=True)`, `format_storage(confirm=True)`, `reset_pairing(confirm=True)`, `factory_reset(confirm=True)` |
 | Live stream | `start_rtc()`, `stream_rtc()`, `StreamReceiver`, `JitterBuffer` — see [RTC live streaming](rtc-streaming.md) |
 

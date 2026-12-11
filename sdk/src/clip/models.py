@@ -214,6 +214,82 @@ class RouterConnection:
 
 
 @dataclass(frozen=True)
+class SyncServer:
+    """The phone-less sync target (AT+UDP): a server on the LAN.
+
+    ``host`` is ``None`` when no server is named. ``auto`` on, the device
+    joins its saved router by itself to be synced -- after a recording stops,
+    at boot and after the router dropped it -- and keeps the Wi-Fi up for
+    ``window_seconds`` after the last transfer.
+    """
+
+    host: str | None
+    port: int
+    auto: bool
+    window_seconds: int
+
+    @classmethod
+    def from_response(cls, response: dict[str, Any]) -> "SyncServer":
+        data = _data(response)
+        return cls(
+            host=_str_or_none(data.get("host")) or None,
+            port=int(data.get("port", 0)),
+            auto=bool(data.get("auto", False)),
+            window_seconds=int(data.get("window_s", 0)),
+        )
+
+
+@dataclass(frozen=True)
+class CleanupResult:
+    """What one run of AT+GC removed: ``empty`` sessions that held no audio
+    and ``synced`` ones whose every file was downloaded."""
+
+    removed: int
+    empty: int
+    synced: int
+
+    @classmethod
+    def from_response(cls, response: dict[str, Any]) -> "CleanupResult":
+        data = _data(response)
+        return cls(
+            removed=int(data.get("removed", 0)),
+            empty=int(data.get("empty", 0)),
+            synced=int(data.get("synced", 0)),
+        )
+
+
+@dataclass(frozen=True)
+class PurgeResult:
+    """What one run of AT+PURGE did: ``purged`` sessions deleted, ``failed``
+    ones the device could not delete (the card is empty only while it is 0)."""
+
+    purged: int
+    failed: int
+
+    @classmethod
+    def from_response(cls, response: dict[str, Any]) -> "PurgeResult":
+        data = _data(response)
+        return cls(purged=int(data.get("purged", 0)), failed=int(data.get("failed", 0)))
+
+
+@dataclass(frozen=True)
+class DeviceIdentity:
+    """What a factory station reads before it writes the serial number
+    (AT+SN?): the BLE identity address and the product serial number."""
+
+    mac: str | None
+    serial_number: str | None
+
+    @classmethod
+    def from_response(cls, response: dict[str, Any]) -> "DeviceIdentity":
+        data = _data(response)
+        return cls(
+            mac=_str_or_none(data.get("mac")) or None,
+            serial_number=_str_or_none(data.get("sn")) or None,
+        )
+
+
+@dataclass(frozen=True)
 class PairingStatus:
     paired: bool
     peer_address: str | None

@@ -13,20 +13,34 @@ from .exceptions import CommandError, ProtocolError
 from .models import (
     Battery,
     Bookmark,
+    CleanupResult,
+    DeviceIdentity,
     DownloadResult,
     PairingStatus,
+    PurgeResult,
     RouterConnection,
     Session,
     SessionDetails,
     Status,
     Storage,
+    SyncServer,
     WifiAccessPoint,
     WifiNetwork,
 )
 from .stream import StreamReceiver, stream_session as _stream_session
 from .transfer import ProgressCallback, download_session as _download_session
 from .transports.base import BaseTransport
-from .validation import chunk_name, page, session_id, wifi_password, wifi_ssid
+from .validation import (
+    chunk_name,
+    ipv4_address,
+    mac_address,
+    page,
+    port_number,
+    serial_number,
+    session_id,
+    wifi_password,
+    wifi_ssid,
+)
 
 _PAIR_ADDRESS_RE = re.compile(r'"addr":"([^"]+)"')
 
@@ -144,6 +158,25 @@ class ClipClient:
         if not isinstance(echoed, int):
             raise ProtocolError("AT+TIME response did not contain its timestamp")
         return echoed
+
+    async def device_identity(self) -> DeviceIdentity:
+        """The BLE identity address and the product serial number (AT+SN?).
+
+        The serial number is ``None`` until a factory station writes it.
+        """
+        return DeviceIdentity.from_response(await self.request("AT+SN?"))
+
+    async def write_serial_number(self, value: str, *, mac: str | None = None) -> str:
+        """Write the product serial number (AT+SN=<sn>).
+
+        The first write takes the number alone. A device that already has
+        one accepts a new value only together with its own BLE address as
+        proof: pass ``mac`` as :meth:`device_identity` reports it.
+        """
+        command = f"AT+SN={serial_number(value)}"
+        if mac is not None:
+            command += f",{mac_address(mac)}"
+        return _required_str(_data(await self.request(command)), "sn")
 
     # Persistent configuration ---------------------------------------------
 
@@ -310,6 +343,33 @@ class ClipClient:
             raise ValueError("delete_session is destructive; pass confirm=True")
         await self.request(f"AT+DELETE={session_id(value)}")
 
+    async def cleanup_storage(self, *, confirm: bool = False, timeout: float = 300.0) -> CleanupResult:
+        """Remove what nothing needs anymore (AT+GC): sessions that hold no
+        audio, and sessions whose every file was downloaded.
+
+        A recording that was not downloaded completely is kept. The device
+        answers when it is done, about a quarter of a second per recording
+        on the card: raise ``timeout`` for a card that holds thousands.
+        """
+        if not confirm:
+            raise ValueError("cleanup_storage deletes the downloaded recordings; pass confirm=True")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        return CleanupResult.from_response(await self.request("AT+GC", timeout=timeout))
+
+    async def purge_sessions(self, *, confirm: bool = False, timeout: float = 300.0) -> PurgeResult:
+        """Delete every recording on the card, downloaded or not (AT+PURGE).
+
+        The device answers when the last one is gone, about a quarter of a
+        second per recording on the card: raise ``timeout`` for a card that
+        holds thousands.
+        """
+        if not confirm:
+            raise ValueError("purge_sessions deletes every recording; pass confirm=True")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        return PurgeResult.from_response(await self.request("AT+PURGE", timeout=timeout))
+
     async def format_storage(self, *, confirm: bool = False) -> None:
         if not confirm:
             raise ValueError("format_storage is destructive; pass confirm=True")
@@ -382,6 +442,38 @@ class ClipClient:
             raise ValueError("country must be a two-letter code")
         data = _data(await self.request(f"AT+WIFICFG={channel}:{country.upper()}"))
         return _required_int(data, "channel"), _required_str(data, "reg_domain")
+
+    # Phone-less sync: a server on the LAN pulls ..............................
+
+    async def sync_server(self) -> SyncServer:
+        """The server the device announces itself to (AT+UDP?)."""
+        return SyncServer.from_response(await self.request("AT+UDP?"))
+
+    async def set_sync_server(self, host: str, port: int = 8089) -> SyncServer:
+        """Name the LAN server the device announces itself to (AT+UDP=<ip>,<port>).
+
+        Whenever its Wi-Fi comes up -- its own access point or the router --
+        the device sends one announcement there; the server then pulls the
+        recordings over UDP with a ``UdpTransport`` pointed the other way.
+        Nothing is uploaded unless the server asks.
+        """
+        return SyncServer.from_response(
+            await self.request(f"AT+UDP={ipv4_address(host)},{port_number(port)}"))
+
+    async def set_unattended_sync(self, enabled: bool) -> SyncServer:
+        """Let the device join its saved router by itself to be synced (AT+UDP=auto,<0|1>).
+
+        It does so after a recording stops, at boot and after the router
+        dropped it, and only while the card holds recordings. A sync server
+        has to be named first; :meth:`clear_sync_server` switches this off.
+        """
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a bool")
+        return SyncServer.from_response(await self.request(f"AT+UDP=auto,{int(enabled)}"))
+
+    async def clear_sync_server(self) -> SyncServer:
+        """Forget the server, and switch unattended sync off (AT+UDP=off)."""
+        return SyncServer.from_response(await self.request("AT+UDP=off"))
 
     # Router mode: the Clip joins a network .................................
 

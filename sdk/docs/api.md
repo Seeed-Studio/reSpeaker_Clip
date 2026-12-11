@@ -34,6 +34,8 @@ as `CommandTimeoutError`; transfer failures as `TransferError` /
 | `await clip.firmware_version()` | `str` | `AT+VERSION` |
 | `await clip.get_time()` | `datetime` | `AT+TIME?` |
 | `await clip.set_time(value)` | `int` (unix ts) — accepts `int` or `datetime` | `AT+TIME=<ts>` |
+| `await clip.device_identity()` | `DeviceIdentity` — mac, serial_number (`None` until written) | `AT+SN?` |
+| `await clip.write_serial_number(sn, mac=None)` | `str` — the serial number the device kept. A device that already has one takes a new value only with its own `mac` | `AT+SN=<sn>[,<mac>]` |
 | `await clip.request("AT+...")` | raw response `dict` — escape hatch, one current-firmware command | any |
 
 ## Configuration
@@ -69,6 +71,14 @@ cannot be paused, only cancelled.
 | `await clip.list_files(session_id, page_number=1, per_page=20)` | `tuple[str]` — `NNNN.opus` names | `AT+LIST=<id>?page&per_page` |
 | `await clip.list_bookmarks(session_id, per_page=100)` | `tuple[Bookmark]` | `AT+MARKS=<id>` |
 | `await clip.delete_session(session_id, *, confirm=False)` | — raises without `confirm=True` | `AT+DELETE=<id>` |
+| `await clip.cleanup_storage(*, confirm=False, timeout=300.0)` | `CleanupResult` — removed, empty, synced. Deletes the sessions without audio and the ones downloaded completely; a recording that was not downloaded is kept | `AT+GC` |
+| `await clip.purge_sessions(*, confirm=False, timeout=300.0)` | `PurgeResult` — purged, failed. Deletes **every** recording, downloaded or not | `AT+PURGE` |
+
+`AT+GC` and `AT+PURGE` answer when the last session is gone — about a
+quarter of a second per recording on the card, more for long recordings
+(their files are deleted one by one) — so they wait longer than the default
+command timeout; pass a larger `timeout` for a card with more than about a
+thousand recordings. Both are refused while a recording or a transfer runs.
 
 ## Download
 
@@ -101,12 +111,27 @@ Router mode: the Clip joins the user's router instead of hosting an access point
 | `await clip.rejoin_router()` | `RouterConnection` | `AT+WSTA=on` |
 | `await clip.leave_router()` | — (the network stays saved) | `AT+WSTA=off` |
 
+Phone-less sync: a server on the LAN pulls, no phone involved.
+
+| Method | Returns | Command |
+|--------|---------|---------|
+| `await clip.sync_server()` | `SyncServer` — host (`None` = none), port, auto, window_seconds | `AT+UDP?` |
+| `await clip.set_sync_server(host, port=8089)` | `SyncServer` — the device announces itself to that server whenever its Wi-Fi comes up | `AT+UDP=<ip>,<port>` |
+| `await clip.set_unattended_sync(enabled)` | `SyncServer` — on, the device joins its saved router by itself after a recording | `AT+UDP=auto,<0\|1>` |
+| `await clip.clear_sync_server()` | `SyncServer` — forgets the server, unattended sync off | `AT+UDP=off` |
+
+The server side is a plain `UdpTransport` pointed at the device once the
+announcement has arrived; [wifi.md](wifi.md#phone-less-sync-a-server-on-the-lan)
+has the flow.
+
 ## Power & maintenance (confirm-gated)
 
 ```python
 await clip.reboot()                                # AT+REBOOT
 await clip.enter_dfu()                             # AT+DFU — MCUboot recovery
 await clip.power_off(confirm=True)                 # AT+POWEROFF
+await clip.cleanup_storage(confirm=True)           # AT+GC — empty and downloaded sessions
+await clip.purge_sessions(confirm=True)            # AT+PURGE — every recording
 await clip.format_storage(confirm=True)            # AT+FORMAT — wipes the SD card
 await clip.reset_pairing(confirm=True)             # AT+PAIR=reset — bonds + SD
 await clip.factory_reset(confirm=True)             # AT+FACTORY=confirm — settings + SD + bonds
@@ -119,6 +144,7 @@ passed explicitly.
 
 `Status`, `Battery`, `Storage`, `Session`, `SessionDetails`,
 `Bookmark`, `WifiAccessPoint`, `WifiNetwork`, `RouterConnection`,
+`SyncServer`, `CleanupResult`, `PurgeResult`, `DeviceIdentity`,
 `PairingStatus`, `DownloadedFile`, `DownloadResult` — immutable dataclasses;
 `DownloadResult.files` is the tuple of published local paths.
 `WifiNetwork` is one network of the scan list (its strongest BSS);

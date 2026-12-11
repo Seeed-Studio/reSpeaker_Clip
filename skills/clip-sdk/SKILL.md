@@ -16,7 +16,7 @@ tool collection retained for hardware and historical use.
 2. Treat `docs/protocol/` and firmware source as the protocol contract; update
    both SDK and protocol documentation when the firmware contract changes.
 3. Do not emulate removed legacy commands such as `BITRATE`, `COMPLEXITY`,
-   `NOISE`, `AGC`, `DEREVERB`, or `PURGE`.
+   `NOISE`, `AGC`, or `DEREVERB`.
 4. Preserve response semantics: failures use `msg`, successful payloads are
    usually under `data`, and the protocol has no request ID.
 

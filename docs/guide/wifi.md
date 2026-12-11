@@ -111,7 +111,8 @@ pulling with the regular protocol. A ready-made server is part of the
 listens for the announcements and downloads every recording of every device
 that shows up.
 
-1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>`.
+1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>` — in the
+   [Python SDK](../developers/python-sdk.md), `set_sync_server(host, port)`.
 2. Whenever its Wi-Fi comes up, the Clip sends its announcement to that
    address — three copies within about 0.7 s, each with its ID, its firmware,
    its address and the number of recordings.
@@ -119,15 +120,15 @@ that shows up.
 
 With `AT+UDP=auto,1` the Clip does this unattended: after a recording stops,
 at boot and after the router dropped it, it joins the saved router by itself —
-only while there are recordings on the card — and leaves again 90 seconds
-after the last transfer. `AT+UDP=off` clears the server, `AT+UDP?` shows the
-setting.
+only while the card holds recordings that were not downloaded — and leaves
+again 90 seconds after the last transfer. `AT+UDP=off` clears the server,
+`AT+UDP?` shows the setting.
 
-> **No authentication.** The Wi-Fi command port has no password of its own. As
-> long as no server is configured, anyone who knows the access-point password
-> can send commands. Once a server is set, the Clip accepts commands from that
-> host only — but in router mode the port is reachable from the whole network,
-> so use a network you trust.
+> **No authentication.** The Wi-Fi command port has no password of its own. On
+> the Clip's own access point, anyone who knows the access-point password can
+> send commands. In router mode the port is reachable from the whole network:
+> there the Clip takes commands from the configured server only — so use a
+> network you trust.
 
 ## Troubleshooting
 
