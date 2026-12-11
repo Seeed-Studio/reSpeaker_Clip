@@ -386,7 +386,7 @@ RTC sessions additionally report the mode:
 
 **Error Cases:**
 - `{"ok":false,"msg":"invalid mode (normal/enhanced/merge/rtc)"}` (bad mode argument)
-- `{"ok":false,"msg":"Battery too low, charge first"}` (critical-battery lockout; recording also refuses over the button — buzz + "Battery Low" screen). A recording already running stops gracefully when the raw SoC crosses 3% (or 3.45V); the lockout clears on charging/VBUS or recovery to >=8%
+- `{"ok":false,"msg":"Battery too low, charge first"}` (critical-battery lockout; recording also refuses over the button — alert vibration and *Cannot Record* / *Battery Low* on the screen). A recording already running stops gracefully when the raw SoC crosses 3% (or 3.45V); the lockout clears on charging/VBUS or recovery to >=8%
 - `{"ok":false,"msg":"Already recording or invalid state"}` / `"Audio module busy"` / `"Failed to start recording"`
 - `"WiFi active, cannot record"` / `"USB MSC active, disable USB first"` (recording blocked while WiFi/USB active)
 - `"RTC requires BLE connected and file data notify enabled"` (RTC preconditions not met)
@@ -1421,7 +1421,7 @@ AT+WSTA?
 - Same battery floor as `AT+WIFI=on` (15 % / 3500 mV unless charging).
 - **Recording is refused while a STA session is up**, exactly like the AP:
   `AT+START` answers `{"ok":false,"msg":"WiFi active, cannot record"}` (and
-  the button shows the WiFi-blocked screen). Send `AT+WSTA=off` first; the
+  the button shows *Cannot Record* / *WiFi Is On*). Send `AT+WSTA=off` first; the
   saved credentials reconnect with `AT+WSTA=on` afterwards.
 - The reverse holds too: `AT+WSTA` is refused (`"Cannot start WiFi in current
   state"`) while a recording runs or is paused.

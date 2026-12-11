@@ -518,8 +518,10 @@ that had just asked for the card. API: `storage_idle_poweroff()` /
 
 **Storage-Full Protection**: usage is tracked via `fs_statvfs`.
 `storage_is_full()` returns true when SD usage reaches
-`CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). On full, recording is refused,
-a "Storage Full" error is shown on the OLED, and a BLE event is posted.
+`CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). On full, recording is refused
+and *Cannot Record* / *Storage Full* is shown on the OLED; a write error
+while recording stops it with *Rec Stopped* / *Storage Full*. A BLE event is
+posted in both cases.
 
 **SD Card Log Persistence**: Logs persist to the SD card for field debugging.
 - Enabled by `CONFIG_LOG_BACKEND_FS=y`
@@ -782,7 +784,7 @@ enum ui_state {
     UI_STATE_USB_CONNECTED,    // USB plugged in
     UI_STATE_OTA,              // OTA in progress
     UI_STATE_OTA_PROGRESS,     // OTA with progress bar
-    UI_STATE_ERROR,            // Error message
+    UI_STATE_ERROR,            // Prompt: what happened, and why
     UI_STATE_LOW_BATTERY,      // Low battery (<=15%, discharging) fullscreen
     UI_STATE_WIFI_BLOCKED,     // WiFi active, cannot record
     UI_STATE_USB_BLOCKED,      // USB MSC active, cannot record
@@ -793,9 +795,22 @@ enum ui_state {
 - Recording: for the first 10 seconds a row of fourteen rounded bars in fixed
   positions that stretch and shrink with the log-scaled microphone level
   (`audio_get_energy_fine()`), each at its own phase — 2 px dashes in
-  silence, up to 45 px tall at the loudest; then the blinking record
-  indicator alone. The same screen in `normal` and `enhanced` (the modes
-  differ in the audio pipeline, not on the display)
+  silence, up to 45 px tall at the loudest; then the recording indicator:
+  a dot that blinks (a second on, a second off) beside the elapsed time in
+  8x16 digits (`00:12`, then `1:02:03`), read from the encoded frames
+  (`audio_recording_elapsed_sec()`). Paused, the pause bars stand in for the
+  dot and the time stands still. The same screens in `normal` and `enhanced`
+  (the modes differ in the audio pipeline, not on the display)
+- Prompts: two lines, the outcome and the reason, centred —
+  `display_post_error(headline, reason)` plays the alert vibration as well,
+  so a recording that did not start is felt; `display_post_notice()` is the
+  same screen without it (what the phone asked for, and the shutdown, which
+  buzzes on its own). Five seconds, three over a running recording. The
+  texts: *Cannot Record* / *Battery Low*, *WiFi Is On*, *USB Drive On*,
+  *SD Card Error*, *Storage Full*, *Try Again*; *Rec Stopped* / *Storage
+  Full*; *WiFi Error* / *Battery Low* or *Try Again*; *Powering Off* /
+  *Battery Empty*. The power-off screen reads *Release to Power Off*:
+  releasing there switches off, holding on resets
 - Bookmark: flash animation
 - Status: auto-timeout after 10 seconds (`CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS`, default 10000);
   3 seconds when a paired phone or computer connected while the screen was off
@@ -829,7 +844,7 @@ enum ui_state {
 | HAPTIC_LONG | Long pulse | 500ms |
 | HAPTIC_ALERT | Alert sequence | 150ms x2 + 400ms |
 
-**Usage**: Recording start and stop use HAPTIC_DOUBLE, a bookmark HAPTIC_SHORT, a critical battery HAPTIC_ALERT; the power-off confirmation buzz plays on the haptic thread while the device shuts down.
+**Usage**: a stop HAPTIC_DOUBLE; pause, resume and a bookmark HAPTIC_SHORT; the one-second mark while the button is held for a start HAPTIC_SHORT (button.c). Every error prompt (`display_post_error()`) plays HAPTIC_ALERT — a start refused by the battery, the card or a full storage, and a recording stopped by a write error. The power-off confirmation buzz plays on the haptic thread while the device shuts down.
 
 ## 4. Data Flow Architecture
 

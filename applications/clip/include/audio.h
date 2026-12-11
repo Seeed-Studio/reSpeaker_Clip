@@ -37,6 +37,14 @@ enum audio_mode {
 /**
  * @brief Audio statistics
  */
+/**
+ * @brief Seconds of audio encoded in the running recording
+ *
+ * Counted from the encoded frames, so it stands still while paused. For the
+ * OLED: read from the display thread.
+ */
+uint32_t audio_recording_elapsed_sec(void);
+
 struct audio_stats {
     uint32_t frames_encoded;
     uint32_t total_bytes;

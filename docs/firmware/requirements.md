@@ -748,13 +748,13 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 **UI-3.1**: Pairing guide screen: shown when BLE not bonded
 
-**UI-3.2**: Recording screen: wave/dot animation with real-time audio energy visualization
+**UI-3.2**: Recording screen: the bars follow the real-time audio energy for the first 10 s, then a blinking dot beside the elapsed time (`00:12`, `1:02:03`)
 
-**UI-3.3**: Paused screen: static paused indicator
+**UI-3.3**: Paused screen: the pause bars in place of the dot, the elapsed time standing still
 
 **UI-3.4**: Status bar: battery level (24x24 icons with 0/25/50/75/100% + charging), connection status (BLE/WiFi/client), mode, OTA. Shown for 3 s when a paired phone or computer connects while the screen is off (it was the full 10 s); a transfer does not wake the screen
 
-**UI-3.5**: Power-off confirmation screen
+**UI-3.5**: Power-off confirmation screen: *Release to Power Off* (releasing switches off)
 
 **UI-3.6**: USB connected screen: the cable icon for 3 s when VBUS arrives (it was the status bar's 10 s), then the status bar with the charging symbol
 

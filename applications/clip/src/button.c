@@ -149,8 +149,7 @@ static void button_event_callback(const struct device *dev, enum button_action a
 	    /* Critical battery: refuse the start with immediate feedback
 	     * (the event-layer guard is the backstop for other paths). */
 	    if (!battery_recording_allowed()) {
-		haptic_play_pattern(HAPTIC_ALERT);
-		display_post_error("Battery Low");
+		display_post_error("Cannot Record", "Battery Low");
 		break;
 	    }
 

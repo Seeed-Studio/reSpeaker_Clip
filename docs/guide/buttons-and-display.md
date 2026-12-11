@@ -29,7 +29,8 @@ How it feels in practice:
 - **Status.** Click while idle to see the battery and connection state.
 
 Starting a recording needs enough battery. At a critical battery level the
-device answers with an alert vibration and shows *Battery Low* instead.
+device answers with an alert vibration and shows *Cannot Record* / *Battery
+Low* instead.
 
 ## Turning it on
 
@@ -42,12 +43,26 @@ base and try again.
 | Screen | Meaning |
 |--------|---------|
 | **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds — after three when the paired phone or computer connected while the screen was off. |
-| **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a blinking recording indicator for as long as the recording runs. |
+| **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a blinking dot with the elapsed time (`00:12`) for as long as the recording runs. |
+| **Paused** | The pause symbol in place of the dot; the time stands still. |
 | **USB connected** | A cable icon for three seconds when the charger or a computer is plugged in, then the status bar with the charging symbol. |
 | **Pairing guide** | Shown when the device is on but not paired with a phone, so you can find it in the app. |
-| **Power-off screen** | Shown while you hold the button; release here to switch off. |
-| **Error text** | Short messages such as *Battery Low*. |
+| **Power-off screen** | *Release to Power Off* — shown from about three seconds of holding; releasing here switches the device off. |
 | **Update progress** | A progress bar while a firmware update is being installed. |
+
+When something does not work, the screen says what and why on two lines:
+
+| The screen says | When |
+|-----------------|------|
+| *Cannot Record* / *Battery Low* | The battery is too low to record. Charge the device. |
+| *Cannot Record* / *WiFi Is On* | Wi-Fi is on (a sync is running or waiting). Switch it off in the app, or wait until it switches itself off. |
+| *Cannot Record* / *USB Drive On* | The computer has the card as a drive. Eject it first. |
+| *Cannot Record* / *SD Card Error* | The card could not be read. Try again; if it stays, check or replace the card. |
+| *Cannot Record* / *Storage Full* | No room left. Delete recordings. |
+| *Cannot Record* / *Try Again* | The recording could not be started for another reason. |
+| *Rec Stopped* / *Storage Full* | The card ran full during a recording. What was recorded before is kept. |
+| *WiFi Error* / *Battery Low*, *WiFi Error* / *Try Again* | Wi-Fi could not be started from the app. |
+| *Powering Off* / *Battery Empty* | The battery is exhausted; the device switches itself off. |
 
 The display is off most of the time to save power. It lights up for what
 happens to the device — a button press, a recording starting or stopping, the
@@ -62,4 +77,4 @@ with `AT+BRIGHTNESS` (the default is 32).
 |-----------|---------|
 | One short pulse while holding | The one-second mark — release to start a recording |
 | Pulse when a recording stops, and when a bookmark is set | The gesture was accepted |
-| Alert pattern | The battery is too low to record |
+| Alert pattern | A recording could not be started, or one was stopped — the screen says why. Also while the button is held at a critical battery level. |

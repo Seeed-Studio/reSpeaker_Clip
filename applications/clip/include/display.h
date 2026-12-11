@@ -151,14 +151,30 @@ int display_turn_off(void);
 void display_set_ota_progress(uint8_t percent);
 
 /**
- * @brief Show error message on display
+ * @brief Show an error prompt and play the alert vibration
  *
- * Displays an error message for 5 seconds then returns to OFF state.
- * If already showing an error, replaces the message.
+ * Two lines on the OLED: what happened and why (13 characters each at most).
+ * Shown for 5 seconds, 3 while a recording runs, then the display returns to
+ * what was up before. A prompt that is showing is replaced.
  *
- * @param msg Error message string (max 23 chars)
+ * The vibration is the point of this variant: a recording that did not start
+ * must be felt, not only seen.
+ *
+ * @param headline What happened, e.g. "Cannot Record"
+ * @param reason Why, e.g. "Battery Low"
  */
-void display_post_error(const char *msg);
+void display_post_error(const char *headline, const char *reason);
+
+/**
+ * @brief The same prompt without the vibration
+ *
+ * For what was asked for from the phone (the phone shows the error) and for
+ * the shutdown (which buzzes on its own).
+ *
+ * @param headline What happened
+ * @param reason Why
+ */
+void display_post_notice(const char *headline, const char *reason);
 
 /**
  * @brief Set display brightness

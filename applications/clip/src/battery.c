@@ -778,7 +778,7 @@ static void read_and_update_locked(void)
 			LOG_WRN("battery shutdown: %dmV sustained %us",
 				shutdown_mv,
 				(unsigned int)((shutdown_now_ms - shutdown_low_since_ms) / 1000));
-			display_post_error("Battery Empty");
+			display_post_notice("Powering Off", "Battery Empty");
 			ble_notify_event("battery", "critical");
 			shutdown_requested = true;
 			/* Full graceful chain: stop recording, close files,

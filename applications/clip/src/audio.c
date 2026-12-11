@@ -606,6 +606,13 @@ int audio_add_bookmark(void)
     return storage_add_bookmark(current_session_id, recording_sec);
 }
 
+uint32_t audio_recording_elapsed_sec(void)
+{
+	/* Read the frame count, a single word, not the 64-bit time the audio
+	 * thread updates in two stores: this runs on the display thread. */
+	return (uint32_t)((uint64_t)stats.frames_encoded * AUDIO_FRAME_MS / 1000U);
+}
+
 int audio_get_stats(struct audio_stats *stats_out)
 {
     if (!stats_out) {
@@ -951,7 +958,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
              * staying in RECORDING with nothing recording refused every
              * later START ("already recording") and STOP ("not recording")
              * until reboot. */
-            display_post_error("Rec Fail");
+            display_post_error("Cannot Record", "Try Again");
             clip_post_event(CLIP_EVENT_STOP);
             /* A STOP that is waiting for this start to unwind (see
              * audio_stop_recording) must not sit out its timeout. Every
@@ -1165,7 +1172,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                     memset(&current_storage_file, 0, sizeof(current_storage_file));
                     /* Card full: stop recording cleanly + show on screen */
                     stop_requested = true;
-                    display_post_error("Storage Full");
+                    display_post_error("Rec Stopped", "Storage Full");
                     ble_notify_event("storage", "full");
                 }
             }

@@ -30,16 +30,21 @@ button once to show the status. Its brightness can be raised with
 
 ## A recording does not start
 
-- **Battery low.** The device vibrates an alert and shows *Battery Low*. Charge
-  it first.
-- **Storage full.** Recordings are refused when the storage is nearly full.
+- **Battery low.** The device vibrates an alert and shows *Cannot Record* /
+  *Battery Low*. Charge it first.
+- **Storage full.** The screen says *Cannot Record* / *Storage Full*: recordings
+  are refused when the storage is nearly full.
   Sync the recordings to the phone — the app deletes them from the Clip once
   they are on the phone — or delete some with the SDK.
 - **USB mass storage is on.** While the storage is mounted on a computer, the
-  device cannot record. Switch USB off with `AT+USB=off`.
-- **Wi-Fi is on.** The device refuses a recording while its Wi-Fi is up. Switch
-  Wi-Fi off with `AT+WIFI=off`, or wait five minutes for it to switch itself
-  off.
+  device cannot record and shows *Cannot Record* / *USB Drive On*. Switch USB
+  off with `AT+USB=off`.
+- **Wi-Fi is on.** The device refuses a recording while its Wi-Fi is up and
+  shows *Cannot Record* / *WiFi Is On*. Switch Wi-Fi off with `AT+WIFI=off`,
+  or wait five minutes for it to switch itself off.
+- **SD card error.** The screen says *Cannot Record* / *SD Card Error*. Try
+  again; if it stays, format the card (`AT+FORMAT` deletes every recording
+  on it) or replace it.
 
 ## Wi-Fi does not switch on
 

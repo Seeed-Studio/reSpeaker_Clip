@@ -661,6 +661,7 @@ void clip_event_process(void)
 
         if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START && !sta_up) {
             LOG_INF("Recording blocked: WiFi active");
+            haptic_play_pattern(HAPTIC_ALERT);
             display_post_event(UI_EVENT_WIFI_BLOCKED);
             if (item.result) {
                 item.result->result = CLIP_EVENT_INVALID;
@@ -674,6 +675,7 @@ void clip_event_process(void)
 		if (usb_cdc_is_enabled() && item.event == CLIP_EVENT_START &&
 		    !current_start_rtc) {
             LOG_INF("Recording blocked: USB MSC active");
+            haptic_play_pattern(HAPTIC_ALERT);
             display_post_event(UI_EVENT_USB_BLOCKED);
             if (item.result) {
                 item.result->result = CLIP_EVENT_INVALID;
@@ -879,7 +881,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * external power feeds the system). */
         if (!battery_recording_allowed()) {
             LOG_DBG("START refused: battery critical");
-            display_post_error("Battery Low");
+            display_post_error("Cannot Record", "Battery Low");
             return CLIP_EVENT_ERROR;
         }
 
@@ -902,7 +904,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
                     return CLIP_EVENT_BUSY;
                 }
                 LOG_ERR("audio_start_rtc failed: %d", err);
-                display_post_error("Rec Fail");
+                display_post_error("Cannot Record", "Try Again");
                 return CLIP_EVENT_ERROR;
             }
 
@@ -917,7 +919,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
         err = storage_ensure_mounted();
         if (err) {
             LOG_ERR("storage_ensure_mounted failed: %d", err);
-            display_post_error("SD Error");
+            display_post_error("Cannot Record", "SD Card Error");
             return CLIP_EVENT_ERROR;
         }
 
@@ -926,7 +928,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
         storage_get_stats(&st);   /* refresh free/total */
         if (storage_is_full()) {
             LOG_DBG("Storage full, refusing recording");
-            display_post_error("Storage Full");
+            display_post_error("Cannot Record", "Storage Full");
             ble_notify_event("storage", "full");
             return CLIP_EVENT_ERROR;
         }
@@ -937,7 +939,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
                 return CLIP_EVENT_BUSY;
             }
             LOG_ERR("audio_start_recording failed: %d", err);
-            display_post_error("Rec Fail");
+            display_post_error("Cannot Record", "Try Again");
             return CLIP_EVENT_ERROR;
         }
         display_post_event(UI_EVENT_REC_START);
@@ -1095,7 +1097,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * alone (idempotent re-issue). */
         if (!wifi_ap_is_running() && !battery_wifi_allowed()) {
             LOG_DBG("WiFi start refused: battery too low");
-            display_post_error("Battery Low");
+            display_post_notice("WiFi Error", "Battery Low");
             return CLIP_EVENT_INVALID;
         }
 
@@ -1116,7 +1118,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
         err = wifi_request_async(true);
         if (err) {
             LOG_ERR("wifi on request failed: %d", err);
-            display_post_error("WiFi Fail");
+            display_post_notice("WiFi Error", "Try Again");
             return CLIP_EVENT_ERROR;
         }
         return CLIP_EVENT_OK;

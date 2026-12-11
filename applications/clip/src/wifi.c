@@ -1545,7 +1545,7 @@ static void wifi_worker_fn(void *p1, void *p2, void *p3)
 			 * (8-deep event queue full at just the wrong moment)
 			 * would wedge the machine in WIFI_SYNC, where recording
 			 * is refused. */
-			display_post_error("WiFi Fail");
+			display_post_notice("WiFi Error", "Try Again");
 			while (clip_post_event(CLIP_EVENT_WIFI_OFF) != 0) {
 				k_sleep(K_MSEC(100));
 			}
