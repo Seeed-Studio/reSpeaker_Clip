@@ -348,8 +348,8 @@ class ClipClient:
         audio, and sessions whose every file was downloaded.
 
         A recording that was not downloaded completely is kept. The device
-        answers when it is done, about a quarter of a second per recording
-        on the card: raise ``timeout`` for a card that holds thousands.
+        answers when it is done -- 0.14 s per recording on the card, measured
+        -- so raise ``timeout`` for a card that holds thousands.
         """
         if not confirm:
             raise ValueError("cleanup_storage deletes the downloaded recordings; pass confirm=True")
@@ -360,9 +360,9 @@ class ClipClient:
     async def purge_sessions(self, *, confirm: bool = False, timeout: float = 300.0) -> PurgeResult:
         """Delete every recording on the card, downloaded or not (AT+PURGE).
 
-        The device answers when the last one is gone, about a quarter of a
-        second per recording on the card: raise ``timeout`` for a card that
-        holds thousands.
+        The device answers when the last one is gone -- 0.14 s per recording
+        on the card, measured: 47 of them in 6.4 s. Raise ``timeout`` for a
+        card that holds thousands.
         """
         if not confirm:
             raise ValueError("purge_sessions deletes every recording; pass confirm=True")

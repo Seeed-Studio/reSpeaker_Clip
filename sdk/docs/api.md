@@ -74,11 +74,11 @@ cannot be paused, only cancelled.
 | `await clip.cleanup_storage(*, confirm=False, timeout=300.0)` | `CleanupResult` — removed, empty, synced. Deletes the sessions without audio and the ones downloaded completely; a recording that was not downloaded is kept | `AT+GC` |
 | `await clip.purge_sessions(*, confirm=False, timeout=300.0)` | `PurgeResult` — purged, failed. Deletes **every** recording, downloaded or not | `AT+PURGE` |
 
-`AT+GC` and `AT+PURGE` answer when the last session is gone — about a
-quarter of a second per recording on the card, more for long recordings
-(their files are deleted one by one) — so they wait longer than the default
-command timeout; pass a larger `timeout` for a card with more than about a
-thousand recordings. Both are refused while a recording or a transfer runs.
+`AT+GC` and `AT+PURGE` answer when the last session is gone — about 0.14 s
+per recording on the card (47 of them in 6.4 s on the bench) — so they wait
+longer than the default command timeout; pass a larger `timeout` for a card
+with more than about two thousand recordings. Both are refused while a
+recording or a transfer runs.
 
 ## Download
 

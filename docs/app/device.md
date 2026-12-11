@@ -76,8 +76,8 @@ recording on the device** — sync what you want to keep first.
 ## Purge recordings
 
 **Purge Device Sessions** deletes all recordings on the device. This cannot
-be undone. The device answers when the last one is gone — about a quarter of
-a second per recording, so a card with many takes a while.
+be undone. The device answers when the last one is gone: about 0.14 s per
+recording (47 of them in 6.4 s), so a card with many takes a little while.
 
 ## Refresh
 

@@ -1894,11 +1894,10 @@ AT+GC
 Deletes every session on the card, synced or not — what the app's *Purge*
 sends. (`AT+GC` keeps the unsynced ones; `AT+FORMAT` also recreates the
 filesystem.) There is no confirm argument, so nothing else may ever be
-named like it. The device answers when the last session is gone: about a
-quarter of a second per recording on the card (0.22–0.30 s per session of
-one or two five-minute files, measured over Bluetooth), so a card with a
-hundred of them keeps the command busy for some 25 s — wait longer than a
-default command timeout.
+named like it. The device answers when the last session is gone — on the
+bench 47 recordings took 6.4 s, about 0.14 s each — so a card with many
+keeps the command busy for a while: wait longer than a default command
+timeout. While it runs the card is not switched off for idling.
 
 Refused by the same rules as `AT+GC`: while a recording runs, is paused or
 is still starting, while a transfer is active, USB MSC is enabled, an OTA is
