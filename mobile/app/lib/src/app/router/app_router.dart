@@ -7,6 +7,7 @@ import '../../features/home/presentation/home_shell_page.dart';
 import '../../features/device/presentation/device_page.dart';
 import '../../features/device/presentation/device_details_page.dart';
 import '../../features/device/presentation/firmware_update_page.dart';
+import '../../features/device/presentation/wifi_router_page.dart';
 import '../../features/device/presentation/wifi_transfer_page.dart';
 import '../../features/recordings/presentation/recordings_page.dart';
 import '../../features/recordings/presentation/recordings_search_page.dart';
@@ -308,6 +309,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 sessionId: sessionId,
                 recordingId: recordingId,
               );
+            },
+          ),
+          GoRoute(
+            path: '/device/:id/wifi-router',
+            builder: (context, state) {
+              final id = state.pathParameters['id'] ?? '';
+              return WifiRouterPage(deviceId: id);
             },
           ),
           GoRoute(

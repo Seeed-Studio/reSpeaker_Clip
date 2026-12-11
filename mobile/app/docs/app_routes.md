@@ -31,6 +31,7 @@
 | `/device/:id` | `DeviceDetailsPage` | Device detail |
 | `/device/:id/firmware` | `FirmwareUpdatePage` | OTA firmware |
 | `/device/:id/wifi-transfer` | `WifiTransferPage` | WiFi fast transfer (query: `session`, `recording`) |
+| `/device/:id/wifi-router` | `WifiRouterPage` | Router mode: the Clip joins the user's router (`AT+WSCAN`, `AT+WSTA`) |
 
 ### Recordings / files
 

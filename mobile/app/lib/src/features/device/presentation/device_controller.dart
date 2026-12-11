@@ -6614,6 +6614,28 @@ class DeviceController extends Notifier<DeviceUiState> {
     }
   }
 
+  /// Router mode (firmware 1.0.0): the Clip joins the user's router
+  /// (`AT+WSCAN`, `AT+WSTA`) instead of hosting an access point, so phone and
+  /// Clip share the LAN. Null while no device is connected.
+  RouterConnector? wifiRouterConnector() {
+    final at = _at;
+    if (state.connection == null || at == null) return null;
+    return RouterConnector(at: at);
+  }
+
+  /// The router session of the connected device (`AT+WSTA?`): the saved
+  /// network and, while it runs, the LAN address. Null when it cannot be
+  /// read (no device connected, or the device did not answer).
+  Future<RouterConnection?> readWifiRouter() async {
+    final connector = wifiRouterConnector();
+    if (connector == null) return null;
+    try {
+      return await connector.status();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Outcome of [applyDeviceName].
   ///
   /// - [ok]: name was persisted on the device (or just locally when

@@ -62,6 +62,10 @@ In router mode the Clip joins a network instead of creating one. Phones,
 computers and servers on that network can then reach it at the address the
 router gives it — which is what a sync server needs, see below.
 
+**In the app:** device page → **Wi-Fi Router** → the app lists the networks
+in range, you tap one and type its password ([Device Management](
+../app/device.md)). The rest of this section is the same without the app.
+
 1. Store the network and join it:
 
    ```
@@ -95,8 +99,8 @@ Notes:
   other networks.
   `AT+WSTA=diag` reports the connection state, counters, free memory and the
   reason of the last reset.
-- The SenseCraft Voice app uses the access-point mode for its fast sync; it
-  does not configure router mode.
+- The SenseCraft Voice app sets router mode on its **Wi-Fi Router** page;
+  its fast sync still goes over the access-point mode.
 
 ## Sync without a phone
 

@@ -41,6 +41,23 @@ the foreground until the device has restarted with the new firmware.
 The other update methods — USB without a phone, a programmer — are described
 in [Firmware Upgrade](../guide/firmware-update.md).
 
+## Wi-Fi router
+
+Tap **Wi-Fi Router** to put the Clip on your own Wi-Fi, so that it is on the
+same network as the phone and as a computer or a sync server on that network.
+The page lists the networks in range, strongest first; tap one, type its
+password and the Clip joins it. The page then shows the address the router
+gave it and offers to leave the network again. The network stays saved on the
+Clip.
+
+A few networks cannot be used and are marked as such: ones with WPA3 only,
+old WEP ones and ones that need a username. The phone must be connected to
+the Clip by Bluetooth to set this up, and the Clip must not be recording.
+
+This is not needed for the app's own sync, which goes over the Clip's
+access point. What router mode is for is described in
+[Wi-Fi](../guide/wifi.md).
+
 ## Unbind
 
 **Unbind Device** disconnects the Clip, clears the pairing on the device and

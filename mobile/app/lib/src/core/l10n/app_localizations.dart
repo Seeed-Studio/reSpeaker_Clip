@@ -2898,6 +2898,71 @@ class AppLocalizations {
   String get wifiTransferTitle =>
       _localizedValues[locale.languageCode]?['wifiTransferTitle'] ??
       'WiFi Transfer';
+
+  // Device - Wi-Fi router (the Clip joins the user's router)
+  String get wifiRouterTitle =>
+      _localizedValues[locale.languageCode]?['wifiRouterTitle'] ??
+      'Wi-Fi Router';
+  String get wifiRouterIntro =>
+      _localizedValues[locale.languageCode]?['wifiRouterIntro'] ??
+      'Let the Clip join your Wi-Fi router. It is then on the same network as this phone, which keeps its internet connection.';
+  String get wifiRouterConnectFirst =>
+      _localizedValues[locale.languageCode]?['wifiRouterConnectFirst'] ??
+      'Connect the device first to set up its Wi-Fi router.';
+  String get wifiRouterNetwork =>
+      _localizedValues[locale.languageCode]?['wifiRouterNetwork'] ??
+      'Network';
+  String get wifiRouterAddress =>
+      _localizedValues[locale.languageCode]?['wifiRouterAddress'] ??
+      'Address';
+  String get wifiRouterSavedNetwork =>
+      _localizedValues[locale.languageCode]?['wifiRouterSavedNetwork'] ??
+      'Saved network';
+  String get wifiRouterScan =>
+      _localizedValues[locale.languageCode]?['wifiRouterScan'] ??
+      'Scan for networks';
+  String get wifiRouterRescan =>
+      _localizedValues[locale.languageCode]?['wifiRouterRescan'] ??
+      'Rescan';
+  String get wifiRouterScanning =>
+      _localizedValues[locale.languageCode]?['wifiRouterScanning'] ??
+      'Scanning, this takes a few seconds…';
+  String get wifiRouterNoNetworks =>
+      _localizedValues[locale.languageCode]?['wifiRouterNoNetworks'] ??
+      'No network found. Move closer to the router and scan again.';
+  String get wifiRouterNotJoinable =>
+      _localizedValues[locale.languageCode]?['wifiRouterNotJoinable'] ??
+      'The Clip cannot join this network';
+  String get wifiRouterOpen =>
+      _localizedValues[locale.languageCode]?['wifiRouterOpen'] ??
+      'Open network, no password needed';
+  String get wifiRouterPassword =>
+      _localizedValues[locale.languageCode]?['wifiRouterPassword'] ??
+      'Wi-Fi password';
+  String get wifiRouterPasswordHint =>
+      _localizedValues[locale.languageCode]?['wifiRouterPasswordHint'] ??
+      'At least 8 characters';
+  String get wifiRouterJoin =>
+      _localizedValues[locale.languageCode]?['wifiRouterJoin'] ??
+      'Join';
+  String get wifiRouterJoining =>
+      _localizedValues[locale.languageCode]?['wifiRouterJoining'] ??
+      'Joining the network…';
+  String get wifiRouterLeaving =>
+      _localizedValues[locale.languageCode]?['wifiRouterLeaving'] ??
+      'Leaving the network…';
+  String get wifiRouterLeave =>
+      _localizedValues[locale.languageCode]?['wifiRouterLeave'] ??
+      'Leave this network';
+  String get wifiRouter5GHzHint =>
+      _localizedValues[locale.languageCode]?['wifiRouter5GHzHint'] ??
+      'A 5 GHz network keeps the Clip\'s Bluetooth fast while it is connected.';
+  String get wifiRouterPickHint =>
+      _localizedValues[locale.languageCode]?['wifiRouterPickHint'] ??
+      'Tap a network to join it.';
+  String get wifiRouterNotSet =>
+      _localizedValues[locale.languageCode]?['wifiRouterNotSet'] ??
+      'Not set';
   String get wifiTransferStart =>
       _localizedValues[locale.languageCode]?['wifiTransferStart'] ??
       'Start WiFi Transfer';
@@ -4543,6 +4608,27 @@ class AppLocalizations {
       'oauthPermManageHwTitle': 'Manage hardware config files',
       'oauthPermManageHwSubtitle': '',
       'wifiTransferTitle': 'WiFi Transfer',
+      'wifiRouterTitle': 'Wi-Fi Router',
+      'wifiRouterIntro': 'Let the Clip join your Wi-Fi router. It is then on the same network as this phone, which keeps its internet connection.',
+      'wifiRouterConnectFirst': 'Connect the device first to set up its Wi-Fi router.',
+      'wifiRouterNetwork': 'Network',
+      'wifiRouterAddress': 'Address',
+      'wifiRouterSavedNetwork': 'Saved network',
+      'wifiRouterScan': 'Scan for networks',
+      'wifiRouterRescan': 'Rescan',
+      'wifiRouterScanning': 'Scanning, this takes a few seconds…',
+      'wifiRouterNoNetworks': 'No network found. Move closer to the router and scan again.',
+      'wifiRouterNotJoinable': 'The Clip cannot join this network',
+      'wifiRouterOpen': 'Open network, no password needed',
+      'wifiRouterPassword': 'Wi-Fi password',
+      'wifiRouterPasswordHint': 'At least 8 characters',
+      'wifiRouterJoin': 'Join',
+      'wifiRouterJoining': 'Joining the network…',
+      'wifiRouterLeaving': 'Leaving the network…',
+      'wifiRouterLeave': 'Leave this network',
+      'wifiRouter5GHzHint': 'A 5 GHz network keeps the Clip\'s Bluetooth fast while it is connected.',
+      'wifiRouterPickHint': 'Tap a network to join it.',
+      'wifiRouterNotSet': 'Not set',
       'wifiTransferStart': 'Start WiFi Transfer',
       'syncedFileEntriesCount': 'Synced {n} file index entries',
       'sttConfigDeleteFailed': 'Delete failed: {error}',
@@ -5737,6 +5823,27 @@ class AppLocalizations {
       'oauthPermManageHwTitle': '管理硬件配置文件',
       'oauthPermManageHwSubtitle': '',
       'wifiTransferTitle': 'WiFi 快传',
+      'wifiRouterTitle': 'Wi-Fi 路由器',
+      'wifiRouterIntro': '让 Clip 连接你的 Wi-Fi 路由器。之后它与手机在同一个网络里，手机也保留上网。',
+      'wifiRouterConnectFirst': '请先连接设备，再设置 Wi-Fi 路由器。',
+      'wifiRouterNetwork': '网络',
+      'wifiRouterAddress': '地址',
+      'wifiRouterSavedNetwork': '已保存的网络',
+      'wifiRouterScan': '扫描网络',
+      'wifiRouterRescan': '重新扫描',
+      'wifiRouterScanning': '正在扫描，需要几秒钟…',
+      'wifiRouterNoNetworks': '没有找到网络。请靠近路由器后重新扫描。',
+      'wifiRouterNotJoinable': 'Clip 无法连接此网络',
+      'wifiRouterOpen': '开放网络，无需密码',
+      'wifiRouterPassword': 'Wi-Fi 密码',
+      'wifiRouterPasswordHint': '至少 8 个字符',
+      'wifiRouterJoin': '连接',
+      'wifiRouterJoining': '正在连接网络…',
+      'wifiRouterLeaving': '正在离开网络…',
+      'wifiRouterLeave': '离开此网络',
+      'wifiRouter5GHzHint': '连接 5 GHz 网络时，Clip 的蓝牙保持流畅。',
+      'wifiRouterPickHint': '点按一个网络进行连接。',
+      'wifiRouterNotSet': '未设置',
       'wifiTransferStart': '开始 WiFi 传输',
       'syncedFileEntriesCount': '已同步 {n} 个文件索引条目',
       'sttConfigDeleteFailed': '删除失败：{error}',

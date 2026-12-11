@@ -131,6 +131,7 @@ class _DeviceDetailsScaffold extends ConsumerStatefulWidget {
 class _DeviceDetailsScaffoldState extends ConsumerState<_DeviceDetailsScaffold> {
   DeviceRuntimeInfo? _runtimeInfo;
   bool _loadingRuntime = false;
+  RouterConnection? _router;
 
   @override
   void initState() {
@@ -167,6 +168,7 @@ class _DeviceDetailsScaffoldState extends ConsumerState<_DeviceDetailsScaffold> 
       final notifier = ref.read(deviceControllerProvider.notifier);
       await notifier.syncDeviceTimeOnDetailsEntry();
       fresh = await notifier.readRuntimeInfo();
+      _router = await notifier.readWifiRouter();
     }
     final merged = _mergeRuntimeInfo(previous, fresh);
     if (!mounted) return;
@@ -197,6 +199,11 @@ class _DeviceDetailsScaffoldState extends ConsumerState<_DeviceDetailsScaffold> 
     final isCurrentConnected =
         effectivelyOnline &&
         deviceState.connection?.device.remoteId.toString() == device.id;
+    // '--' when the session could not be read (offline, or no answer).
+    final savedNetwork = _router?.ssid;
+    final routerText = _router == null
+        ? '--'
+        : (savedNetwork == null || savedNetwork.isEmpty ? l10n.wifiRouterNotSet : savedNetwork);
 
     return Scaffold(
       backgroundColor: AppColors.appBackground,
@@ -317,6 +324,18 @@ class _DeviceDetailsScaffoldState extends ConsumerState<_DeviceDetailsScaffold> 
                       ],
                     ),
                     onTap: () => context.push('/device/${device.id}/firmware'),
+                  ),
+                  const _Divider(),
+                  _RowItem(
+                    label: l10n.wifiRouterTitle,
+                    value: routerText,
+                    valueColor: AppColors.textTertiary,
+                    // Back from the page: the saved network may have changed.
+                    onTap: isCurrentConnected
+                        ? () => context
+                            .push('/device/${device.id}/wifi-router')
+                            .then((_) => _maybeLoadRuntimeInfo())
+                        : null,
                   ),
                 ],
               ),
