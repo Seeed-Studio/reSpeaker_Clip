@@ -40,6 +40,20 @@ static bool sd_powered = false;
  * set on the AT thread, read on the workqueue. */
 static volatile bool card_walk_active = false;
 
+/* Holders of the card, and how long the last mount counts as a use: the idle
+ * power-off leaves the card alone while either says so. An AT command holds
+ * the card for its whole run (at_server). The lease covers the callers that
+ * only mount (storage_ensure_mounted) and then work without a state of their
+ * own: a recording start between the mount and the moment the machine says
+ * RECORDING. Both are read under sd_lifecycle_mutex. */
+static atomic_t sd_holds;
+#define SD_USE_LEASE_MS 3000
+static int64_t sd_lease_until_ms;
+
+/* Attempts of one resume (storage_resume); after the first, each starts from a
+ * real power cycle. */
+#define SD_RESUME_ATTEMPTS 2
+
 /* Runtime SD recovery: a mid-op storm (transfer dying during a stop,
  * bus glitch) can wedge the card/stack into permanent EIO with ~20-30 s
  * timeouts per operation until reboot. Count consecutive EIO on the hot
@@ -412,12 +426,13 @@ int storage_init(void)
      * main() is skipped entirely (the UI then misses existing
      * recordings until the next reboot). Retry with a growing delay. */
     for (int attempt = 1;; attempt++) {
-        /* Initialize SD card. -ENOTSUP = already initialized (same
-         * tolerance as storage_resume/storage_ensure_mounted below):
-         * without it, a first-attempt init success + mount failure
-         * would exit every later attempt at the init step and the
-         * fs_mount retry would never run — recreating the exact
-         * boot degradation this loop exists to fix. */
+        /* Initialize SD card. -ENOTSUP = already initialized (the
+         * tolerance of an older disk layer; the current one answers 0
+         * and only counts the reference): without it, a first-attempt
+         * init success + mount failure would exit every later attempt
+         * at the init step and the fs_mount retry would never run —
+         * recreating the exact boot degradation this loop exists to
+         * fix. */
         rc = disk_access_init("SD");
         if (rc != 0 && rc != -ENOTSUP) {
             LOG_WRN("SD init failed: %d (attempt %d)", rc, attempt);
@@ -597,6 +612,64 @@ int storage_cleanup(void)
     return rc;
 }
 
+/* Power the card up: LDO2 with its settle time, SPI4 out of its sleep pinctrl,
+ * CS deselected. The caller holds sd_lifecycle_mutex. */
+static void sd_power_up(void)
+{
+    if (device_is_ready(sd_ldo2)) {
+        (void)regulator_enable(sd_ldo2);
+        k_msleep(100);
+    }
+    if (device_is_ready(sd_spi4)) {
+        (void)pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_RESUME);
+    }
+    if (device_is_ready(sd_gpio0)) {
+        /* CS restored deselected (physical HIGH); GPIO_ACTIVE_LOW preserved */
+        (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
+                                 GPIO_OUTPUT_HIGH | GPIO_ACTIVE_LOW);
+    }
+}
+
+/* Power the card down all the way: unmount, release every reference the disk
+ * layer holds, cut the rail. The forced DEINIT is what makes it final. Without
+ * it the release is a count: FatFs takes one disk reference per real mount and
+ * gives it back at unmount, but f_mkfs() takes one that nothing balances (after
+ * AT+FORMAT the count stood at 3 where 2 is normal), a boot mount retry and
+ * the auto-format of a blank card leave it high too. The unmount and a plain
+ * DEINIT then only decremented, LDO2 was cut on a card the driver still
+ * believed initialised, and every later mount read an uninitialised card and
+ * failed until a reboot. The caller holds sd_lifecycle_mutex. */
+static void sd_power_down(void)
+{
+    bool force = true;
+
+    if (sd_mounted) {
+        (void)fs_unmount(&mp);
+        sd_mounted = false;
+    }
+    (void)disk_access_ioctl("SD", DISK_IOCTL_CTRL_DEINIT, &force);
+
+    /* Park CS low and cut the rail. ORDER: SPI4 suspend (its sleep pinctrl
+     * pulls SCK/MOSI/MISO low) -> park CS low -> cut LDO2, so the unpowered
+     * card never sees a high level on any pin. SCK/MOSI/MISO are NOT touched
+     * here — the SPI4 sleep pinctrl handles them; reconfiguring them raises
+     * leakage (matches samples/suspend_to_ram spi4_suspend()). */
+    if (device_is_ready(sd_spi4)) {
+        /* Usually already suspended by runtime PM (-EALREADY); explicit call
+         * is a safety net guaranteeing the sleep pinctrl is applied. */
+        (void)pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_SUSPEND);
+    }
+    if (device_is_ready(sd_gpio0)) {
+        (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
+                                 GPIO_INPUT | GPIO_PULL_DOWN);
+    }
+    if (device_is_ready(sd_ldo2)) {
+        (void)regulator_disable(sd_ldo2);
+    }
+
+    sd_powered = false;
+}
+
 int storage_idle_poweroff(void)
 {
     char ws[STORAGE_SESSION_ID_LEN], wf[STORAGE_FILENAME_MAX_LEN];
@@ -607,7 +680,14 @@ int storage_idle_poweroff(void)
         k_mutex_unlock(&sd_lifecycle_mutex);
         return 0;                       /* idempotent */
     }
-    if (card_walk_active) {
+    /* A card walk, a holder or a use inside the lease: re-evaluated on the
+     * next tick. The holder and the lease close the race with a mount that
+     * lands on this very tick: this handler was already running and waiting
+     * for the lock the resume held, so the resume's own re-arm of the timer
+     * could not stop it, and it cut the rail from under the list or the
+     * recording start that had just asked for the card. */
+    if (card_walk_active || atomic_get(&sd_holds) > 0 ||
+        k_uptime_get() < sd_lease_until_ms) {
         k_mutex_unlock(&sd_lifecycle_mutex);
         return -EBUSY;                  /* re-evaluated on the next tick */
     }
@@ -623,38 +703,27 @@ int storage_idle_poweroff(void)
         return -EBUSY;
     }
 
-    /* Park CS low and cut the rail. ORDER: SPI4 suspend (its sleep pinctrl
-     * pulls SCK/MOSI/MISO low) -> park CS low -> cut LDO2, so the unpowered
-     * card never sees a high level on any pin. SCK/MOSI/MISO are NOT touched
-     * here — the SPI4 sleep pinctrl handles them; reconfiguring them raises
-     * leakage (matches samples/suspend_to_ram spi4_suspend()). */
     if (sd_mounted) {
         /* Refresh the cached free/total right before unmount so status
          * queries while idle report post-write values (e.g. after a
          * recording), not the pre-write cache. */
         (void)update_free_space();
-        (void)fs_unmount(&mp);
-        sd_mounted = false;
     }
-    (void)disk_access_ioctl("SD", DISK_IOCTL_CTRL_DEINIT, NULL);
+    sd_power_down();
 
-    if (device_is_ready(sd_spi4)) {
-        /* Usually already suspended by runtime PM (-EALREADY); explicit call
-         * is a safety net guaranteeing the sleep pinctrl is applied. */
-        (void)pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_SUSPEND);
-    }
-    if (device_is_ready(sd_gpio0)) {
-        (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
-                                 GPIO_INPUT | GPIO_PULL_DOWN);
-    }
-    if (device_is_ready(sd_ldo2)) {
-        (void)regulator_disable(sd_ldo2);
-    }
-
-    sd_powered = false;
     LOG_DBG("SD idle power-off (LDO2 off, CS low)");
     k_mutex_unlock(&sd_lifecycle_mutex);
     return 0;
+}
+
+void storage_card_hold(void)
+{
+    atomic_inc(&sd_holds);
+}
+
+void storage_card_release(void)
+{
+    atomic_dec(&sd_holds);
 }
 
 int storage_remount(void)
@@ -693,39 +762,47 @@ int storage_resume(void)
     k_mutex_lock(&sd_lifecycle_mutex, K_FOREVER);
 
     if (sd_mounted && sd_powered) {
+        sd_lease_until_ms = k_uptime_get() + SD_USE_LEASE_MS;
         k_mutex_unlock(&sd_lifecycle_mutex);
         return 0;                       /* idempotent, stale-safe */
     }
 
     LOG_INF("SD resume start");
-    if (device_is_ready(sd_ldo2)) {
-        (void)regulator_enable(sd_ldo2);
-        k_msleep(100);
-    }
-    if (device_is_ready(sd_spi4)) {
-        (void)pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_RESUME);
-    }
-    if (device_is_ready(sd_gpio0)) {
-        /* CS restored deselected (physical HIGH); GPIO_ACTIVE_LOW preserved */
-        (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
-                                 GPIO_OUTPUT_HIGH | GPIO_ACTIVE_LOW);
-    }
+    for (int attempt = 1; ; attempt++) {
+        /* A card that is still up but not mounted (an attempt that failed,
+         * the EIO recovery) is in an unknown state: every attempt starts from
+         * a real power cycle. */
+        if (sd_powered) {
+            sd_power_down();
+            k_msleep(20);
+        }
 
-    rc = disk_access_init("SD");
-    if (rc != 0 && rc != -ENOTSUP) {
-        LOG_ERR("SD disk init failed: %d", rc);
-        k_mutex_unlock(&sd_lifecycle_mutex);
-        return rc;
-    }
-    rc = fs_mount(&mp);
-    if (rc != 0) {
-        LOG_ERR("SD remount failed: %d", rc);
-        k_mutex_unlock(&sd_lifecycle_mutex);
-        return rc;
+        sd_power_up();
+
+        rc = disk_access_init("SD");
+        if (rc == 0) {
+            rc = fs_mount(&mp);
+        }
+        if (rc == 0) {
+            break;
+        }
+
+        /* Leave nothing half up. A failed resume used to keep the card
+         * powered with the disk layer still holding its reference, so no later
+         * attempt ever reached the card again. */
+        sd_power_down();
+        if (attempt >= SD_RESUME_ATTEMPTS) {
+            LOG_ERR("SD resume failed: %d", rc);
+            k_mutex_unlock(&sd_lifecycle_mutex);
+            return rc;
+        }
+        LOG_WRN("SD resume: %d, power-cycling and retrying", rc);
+        k_msleep(100 * attempt);
     }
 
     sd_mounted = true;
     sd_powered = true;
+    sd_lease_until_ms = k_uptime_get() + SD_USE_LEASE_MS;
     update_free_space();
     k_mutex_unlock(&sd_lifecycle_mutex);
     LOG_DBG("SD resumed (mounted)");
@@ -2408,6 +2485,21 @@ int storage_format_card(void)
         }
         k_mutex_unlock(&sd_lifecycle_mutex);
         return -EIO;
+    }
+
+    /* f_mkfs() counts as one more mount in the disk layer (disk_initialize
+     * takes a disk reference) and nothing gives it back. Release everything
+     * here and mount from a clean slate, or the count stays one high for the
+     * rest of the boot (sd_power_down() would still recover at the next idle
+     * power-off). */
+    bool force = true;
+
+    (void)disk_access_ioctl("SD", DISK_IOCTL_CTRL_DEINIT, &force);
+    rc = disk_access_init("SD");
+    if (rc != 0) {
+        LOG_ERR("Disk init failed after format: %d", rc);
+        k_mutex_unlock(&sd_lifecycle_mutex);
+        return rc;
     }
 
     /* 3. Remount */

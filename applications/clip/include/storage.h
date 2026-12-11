@@ -90,14 +90,31 @@ bool storage_is_mounted(void);
 /**
  * @brief Power-gate the SD card for idle (unmount + LDO2 off + SPI4 suspend + CS park)
  *
- * Refuses (-EBUSY) if a file is mid-write. Idempotent. Thread-safe.
+ * Refuses (-EBUSY) while a file is mid-write, a card walk is running, a
+ * holder exists (storage_card_hold) or a mount was made inside the last
+ * 3 s. Idempotent. Thread-safe.
  *
- * @return 0 on success, -EBUSY if a file is writing, or negative error code
+ * @return 0 on success, -EBUSY while busy, or negative error code
  */
 int storage_idle_poweroff(void);
 
 /**
+ * @brief Hold the card: the idle power-off leaves it alone until the matching
+ * release (calls nest).
+ *
+ * For work that runs on the card between a storage_ensure_mounted() and a
+ * state of its own (an AT command: a listing, a delete, a download start).
+ */
+void storage_card_hold(void);
+
+/** @brief Give back a card taken with storage_card_hold() */
+void storage_card_release(void);
+
+/**
  * @brief Power on and remount the SD card (undo storage_idle_poweroff)
+ *
+ * Every attempt starts from a real power cycle, and one that fails leaves the
+ * card powered off, so the next one is clean too.
  *
  * @return 0 on success, negative error code on failure
  */
@@ -107,7 +124,8 @@ int storage_resume(void);
  * @brief Ensure the SD card is mounted (resume if it was idle-powered-off)
  *
  * Single on-demand chokepoint for any SD access. Also re-arms the idle
- * power-off timer via the registered activity callback.
+ * power-off timer via the registered activity callback, and counts as a use
+ * of the card for 3 s (the idle power-off refuses inside that window).
  *
  * @return 0 when mounted, negative error code otherwise
  */

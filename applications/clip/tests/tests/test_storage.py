@@ -21,7 +21,7 @@ from clip import ClipCommands, ClipDevice, FileTransfer
 from clip.exceptions import CommandError
 from clip.utils import validate_session_id
 
-from .at_reply import back_advertising, data, ok, refused
+from .at_reply import IDLE_POWEROFF_S, back_advertising, data, ok, refused
 
 
 async def total(device: ClipDevice) -> int:
@@ -344,3 +344,37 @@ class TestInterruptedRecording:
                 await commands.delete_session(session_id)
             except Exception:  # noqa: BLE001
                 pass
+
+
+class TestIdlePowerOff:
+    """Without an access for CONFIG_CLIP_SD_IDLE_DELAY_MS (45 s) the card is
+    powered down, and the next command brings it back. The SD log keeps the
+    card awake (its writes go to the card), so the test switches it off for its
+    duration and puts it back."""
+
+    @pytest.mark.slow
+    async def test_the_card_comes_back_after_an_idle_power_off(
+            self, device: ClipDevice, commands: ClipCommands):
+        was = data(await device.send_command("AT+LOG?"))["log"]
+        session_id = None
+        try:
+            if was != "off":
+                ok(await device.send_command("AT+LOG=off"))
+            await asyncio.sleep(IDLE_POWEROFF_S)
+
+            assert "total" in data(await device.send_command("AT+LIST?1&5", timeout=30))
+            session_id = await commands.start_recording("normal")
+            assert await commands.wait_for_recording_to_start(8)
+            await asyncio.sleep(0.5)
+            await commands.stop_recording()
+            assert await commands.wait_for_recording_to_stop(10)
+            ids = [s["id"] for s in data(await device.send_command("AT+LIST?1&5"))["sessions"]]
+            assert session_id in ids
+        finally:
+            if session_id is not None:
+                try:
+                    await commands.delete_session(session_id)
+                except Exception:  # noqa: BLE001
+                    pass
+            if was != "off":
+                await device.send_command(f"AT+LOG={was}", timeout=20)

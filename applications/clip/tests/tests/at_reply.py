@@ -14,6 +14,10 @@ import struct
 MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
+# The card is powered down after CONFIG_CLIP_SD_IDLE_DELAY_MS (45 s) without an
+# access. A sleep this long guarantees that it happened.
+IDLE_POWEROFF_S = 50
+
 FILE_START, DATA, FILE_END, TRANSFER_DONE = 0x10, 0x01, 0x11, 0x12
 STREAM_START, STREAM_DATA, STREAM_END = 0x13, 0x14, 0x15
 

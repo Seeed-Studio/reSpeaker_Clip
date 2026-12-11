@@ -492,16 +492,29 @@ session ID; old `/SD:/REC/<session_id>/` directories are not read.
 **Bookmarks**: Binary format (`marks.bin`): 4-byte magic "BMRK", 2-byte count, then N x 4-byte offset entries (uint32 seconds from session start).
 
 **SD Card Idle Power-Gating** (low power): when no recording / transfer / AT / USB /
-log activity occurs for 45s (`SD_IDLE_POWEROFF_DELAY_MS`), the SD stack is torn
-down to recover idle current — `fs_unmount` → `disk deinit` → SPI4 runtime-PM
-suspend → CS parked low → LDO2 off. The next access lazily remounts via
-`storage_ensure_mounted()` (a no-op if already mounted). Safety: the filesystem is
-flushed (unmount) before LDO2 is removed, and an active write/transfer cancels the
-power-off (`storage_set_busy_cb`). So does a delete walk over the whole card
-(`AT+GC`, `AT+PURGE`): at about a quarter of a second per session it outlasts
-the delay on a full card. API: `storage_idle_poweroff()` /
+log activity occurs for 45s (`CONFIG_CLIP_SD_IDLE_DELAY_MS`), the SD stack is torn
+down to recover idle current — `fs_unmount` → disk release → SPI4 runtime-PM
+suspend → CS parked low → LDO2 off. The release is a forced de-init
+(`DISK_IOCTL_CTRL_DEINIT` with `force`), not the plain reference-count
+decrement: the disk layer counts one reference per real mount, `f_mkfs()` takes
+one that nothing balances, and with the count one high the power-off cut the
+rail on a card the driver still believed initialised — every later mount failed
+until a reboot. The next access mounts the card again through
+`storage_ensure_mounted()`: every attempt is a real power cycle, and one that
+fails leaves the card off, so the next one is clean too. Safety: the
+filesystem is flushed (unmount) before LDO2 is removed, and the power-off is
+refused while a file is being written, while the busy callback says so
+(recording, transfer, OTA, USB, the SD log), during a delete walk over the
+whole card (`AT+GC`, `AT+PURGE`: at about 0.14 s per session it outlasts the
+delay on a card of more than about 320 recordings), while an AT command holds
+the card (`storage_card_hold()`: every command, for its whole run) and for 3 s
+after any mount (the lease — a recording start works on the card before the
+machine says RECORDING). The holder and the lease close the race with a mount
+that lands on the very tick of the timer: the handler was already waiting for
+the lock the resume held, and it cut the rail from under the list or the start
+that had just asked for the card. API: `storage_idle_poweroff()` /
 `storage_resume()` / `storage_ensure_mounted()` / `storage_is_sd_powered()` /
-`storage_set_busy_cb()`.
+`storage_card_hold()` / `storage_card_release()` / `storage_set_busy_cb()`.
 
 **Storage-Full Protection**: usage is tracked via `fs_statvfs`.
 `storage_is_full()` returns true when SD usage reaches

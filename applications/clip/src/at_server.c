@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include "at_server.h"
+#include "storage.h"
 #include "transport.h"
 #include "transport_udp.h"
 #include "usb_cdc.h"
@@ -273,8 +274,12 @@ static void process_command(struct at_queue_item *item)
                 break;
             }
 
-            /* Call handler */
+            /* The handler owns the card for its whole run: one that has just
+             * mounted an idle card (a listing, a delete, a download start)
+             * must not have the idle power-off cut the rail under it. */
+            storage_card_hold();
             ret = cmd->handler(&ctx, at_ctx.response_buffer, sizeof(at_ctx.response_buffer));
+            storage_card_release();
 
             if (ret < 0) {
                 /* Handler returned error, create error response */

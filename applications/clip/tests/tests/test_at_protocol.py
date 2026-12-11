@@ -23,7 +23,16 @@ import pytest
 from clip import ClipCommands, ClipDevice
 from clip.utils import validate_session_id
 
-from .at_reply import ISO_RE, MAC_RE, back_advertising, data, ok, refused, refused_saying
+from .at_reply import (
+    IDLE_POWEROFF_S,
+    ISO_RE,
+    MAC_RE,
+    back_advertising,
+    data,
+    ok,
+    refused,
+    refused_saying,
+)
 
 # Bench only: a script that pairs this computer with the device again after a
 # reset cleared the bonds (the verified bluetoothctl recipe).
@@ -916,6 +925,30 @@ class TestDestructive:
         await commands.ensure_idle()
 
         assert data(await device.send_command("AT+PURGE", timeout=60)) == {"purged": 0, "failed": 0}
+
+    async def test_the_card_comes_back_after_a_format_and_an_idle_power_off(
+            self, device: ClipDevice, commands: ClipCommands):
+        """AT+FORMAT, then long enough without an access for the idle power-off
+        (the format has just switched the SD log off, which is what lets it
+        happen), and the card must mount again. It used not to: the format left
+        the disk layer's reference count one high, the power-off never really
+        released the card, and every later mount failed until a reboot -- "SD
+        Error" on the next recording."""
+        await commands.ensure_idle()
+        assert ok(await device.send_command("AT+FORMAT", timeout=60)) == {"ok": True}
+
+        await asyncio.sleep(IDLE_POWEROFF_S)
+
+        assert data(await device.send_command("AT+LIST", timeout=30))["total"] == 0
+        session_id = await commands.start_recording("normal")
+        assert await commands.wait_for_recording_to_start(8)
+        await asyncio.sleep(1)
+        await commands.stop_recording()
+        assert await commands.wait_for_recording_to_stop(10)
+        listing = data(await device.send_command("AT+LIST", timeout=30))
+        assert [s["id"] for s in listing["sessions"]] == [session_id]
+        await commands.delete_session(session_id)
+        assert data(await device.send_command("AT+LIST"))["total"] == 0
 
     async def test_factory_reset_then_reboot(self, device: ClipDevice, commands: ClipCommands):
         """AT+FACTORY=confirm runs the whole reset inside the command -- the

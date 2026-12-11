@@ -25,9 +25,10 @@ All measurements are on the **3V3 rail** (firmware 1.0.0 baseline).
   console + UART log backend, which is what brings production to ~350µA at 3.7V
   (170µA steady baseline plus BLE/OLED wakeups).
 - **SD card idle power-gating** — after `CLIP_SD_IDLE_DELAY_MS` (default 45s,
-  `applications/clip/Kconfig`) of no SD access: unmount → disk deinit → SPI4
-  runtime-PM suspend → CS pin parked low → LDO2 off. Remount is lazy on the
-  next access via `storage_ensure_mounted()`.
+  `applications/clip/Kconfig`) of no SD access: unmount → disk release → SPI4
+  runtime-PM suspend → CS pin parked low → LDO2 off. The next access mounts the
+  card again through `storage_ensure_mounted()`; the power-off then waits at
+  least 3 s, and as long as an AT command is running (architecture.md §3.6).
 - **nRF70 (WiFi) QSPI low power** — `CONFIG_NRF70_QSPI_LOW_POWER` is `n`: the
   low-power mode raced the per-transaction re-initialisation of the bus, so
   QSPI is not parked when WiFi is off.
