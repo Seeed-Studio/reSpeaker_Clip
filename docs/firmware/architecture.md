@@ -113,7 +113,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |  | AT Server     |  | Transport      |  | Transfer    |  |
 |  | (dedicated    |  | Abstraction    |  | Manager     |  |
 |  |  thread)      |  | Layer          |  | (dedicated  |  |
-|  | 33 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
+|  | 34 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
 |  +---------------+  +----------------+  +-------------+  |
 |                                                         |
 |  +---------------------------------------------------+ |
@@ -326,6 +326,7 @@ struct at_command {
 | USB | SET, QUERY, EXEC | Enable/disable USB CDC+MSC, query status (default: off) |
 | LOG | SET, QUERY, EXEC | SD log backend level: off \| info \| debug |
 | WSTA | SET, QUERY, EXEC | Router mode: `AT+WSTA=<ssid>,<psk>`, on / off / scan / diag, status |
+| WSCAN | SET, QUERY, EXEC | Networks in range, to choose a router from a list: `AT+WSCAN` scans, `AT+WSCAN?<page>` reads a page |
 | UDP | SET, QUERY, EXEC | Sync server for phone-less LAN sync: `AT+UDP=<ip>,<port>`, `auto,<0\|1>` |
 | GC | EXEC | Remove empty session leftovers on demand |
 

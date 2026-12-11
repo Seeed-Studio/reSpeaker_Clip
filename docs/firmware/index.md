@@ -20,8 +20,8 @@ protocol, the power behaviour.
 | **Audio** | PDM microphones → delay-aligned merge → high-pass → integer AGC → limiter → noise suppression and dereverberation in enhanced mode → Opus, 32 kbps mono at 16 kHz | `audio.c` |
 | **Storage** | One session per recording on the microSD card: five-minute files, `session.json`, `marks.bin`; the card is powered down when idle | `storage.c` |
 | **Transfer** | Download over Bluetooth LE or Wi-Fi UDP, with CRC32 checks, resume from a file and, on UDP, repair of lost frames | `transfer.c`, `transport*.c` |
-| **Wi-Fi** | Its own access point `ClipAP_XXXX`, or router mode with `AT+WSTA`; a sync server can be told with `AT+UDP` | `wifi.c`, `wifi_udp.c`, `udp_push.c` |
-| **Commands** | 33 AT commands with JSON answers, the same on BLE, UDP and USB | `at_server.c`, `at_commands.c` |
+| **Wi-Fi** | Its own access point `ClipAP_XXXX`, or router mode with `AT+WSTA` (the networks in range with `AT+WSCAN`); a sync server can be told with `AT+UDP` | `wifi.c`, `wifi_udp.c`, `udp_push.c` |
+| **Commands** | 34 AT commands with JSON answers, the same on BLE, UDP and USB | `at_server.c`, `at_commands.c` |
 | **Display and haptics** | OLED status bar, recording animation, pairing guide, power-off screen, error text, update progress; vibration patterns | `display.c`, `haptic.c` |
 | **Live stream** | RTC: encoded audio goes straight to BLE instead of the card (`AT+START=rtc`) | `rtc_stream.c` |
 | **Power** | DCDC regulators, idle gating, a production image without the console: about 350 µA idle at 3.7 V; fuel gauge and automatic power-off | `battery.c`, `config.c` |

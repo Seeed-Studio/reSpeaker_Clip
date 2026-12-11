@@ -32,6 +32,7 @@ Execute an operation or retrieve status:
 - `AT+BATT` - Battery status (same as `AT+BATT?`)
 - `AT+STORAGE` - SD card storage statistics
 - `AT+GC` - Clean up empty session leftovers (on demand)
+- `AT+WSCAN` - Scan both bands and list the strongest networks (page 1)
 
 #### SET Commands (With Parameters)
 Format: `AT+XX=<value>`
@@ -78,6 +79,7 @@ Query current configuration:
 - `AT+LIST?<page>&<per_page>` - List sessions, paginated
 - `AT+MARKS=<session>?<page>&<per_page>` - Bookmarks of a session, paginated
 - `AT+WIFICFG?` - Wi-Fi channel and regulatory domain
+- `AT+WSCAN?<page>` - A page of the networks found by the last `AT+WSCAN`
 
 ### 3.2 JSON Message Format
 
@@ -1339,7 +1341,9 @@ and ask `AT+WIFI?`. The same holds for `AT+WSTA=on` and `AT+WSTA=<ssid>,<psk>`.
 alternative: **the Clip joins the user's router** as a station, phone and Clip
 share the LAN, and the phone keeps its internet connection (phones drop an AP
 that has no internet). The UDP protocol is unchanged — same port (8089), same
-frames — only the device address differs (leased by the router).
+frames — only the device address differs (leased by the router). To pick the
+network from a list instead of typing its name, [`AT+WSCAN`](#atwscan---networks-in-range-choose-a-router-from-a-list)
+lists what is in range.
 
 **Request (connect with credentials):**
 ```
@@ -1440,7 +1444,9 @@ AT+WSTA?
   `{"ok":true,"data":{"scan":"done n=57 best=-25 st=0 | ASUS rssi=-61 band=0 ch=4 sec=1 mfp=0 | 4096ms"}}`
   — `n` BSSes found, strongest RSSI seen, scan status; then the configured
   SSID's strongest BSS (`band` 0 = 2.4 GHz / 1 = 5 GHz, `ch`, `sec` 1 = WPA2-PSK,
-  `mfp` 0/1/2) or `-` when the SSID is not visible.
+  `mfp` 0/1/2) or `-` when the SSID is not visible. With the Wi-Fi up it does
+  not scan and answers `{"scan":"busy: WiFi is running"}`.
+  For a list to choose a network from, use [`AT+WSCAN`](#atwscan---networks-in-range-choose-a-router-from-a-list).
 - `AT+WSTA=diag` — supplicant state, event counters (`ev` = association results /
   disconnect results / DHCP leases seen since boot), `conn_ms` (request →
   association result), `calls` (`wifi_on`/`wifi_off`/connect), `idle_offs`
@@ -1458,6 +1464,78 @@ AT+WSTA?
 not halt until power-cycled); the fault is recorded as above. If the device
 simply restarts with `fault` empty, the reset was external — check
 `resetreas` (brown-out, pin reset, lock-up).
+
+##### AT+WSCAN - Networks in Range (choose a router from a list)
+
+`AT+WSTA=<ssid>,<psk>` needs the network's name typed in. `AT+WSCAN` lists
+what is in range, so a phone can offer a list instead: it scans both bands and
+returns the strongest networks — one entry per SSID, strongest first — in
+pages.
+
+**Request (scan, page 1):**
+```
+AT+WSCAN
+```
+
+**Request (a page of that scan, without scanning again):**
+```
+AT+WSCAN?<page>
+```
+
+`AT+WSCAN?` and `AT+WSCAN=?` are page 1 of the last scan.
+
+**Response:**
+```json
+{
+  "ok": true,
+  "data": {
+    "total": 14,
+    "page": 1,
+    "per_page": 7,
+    "age_s": 0,
+    "networks": [
+      {"ssid": "ASUS_5G", "band": "5", "ch": 149, "rssi": -37, "sec": "wpa2"},
+      {"ssid": "Guest", "band": "2.4", "ch": 6, "rssi": -61, "sec": "open"}
+    ]
+  }
+}
+```
+
+**Fields:**
+- `total`: networks in the list. The 14 strongest are kept.
+- `page`, `per_page`: as with `AT+LIST` — a client increments `page` until it
+  has `total` networks; a page beyond the end is empty.
+- `age_s`: seconds since that scan.
+- `ssid`: the name to send back in `AT+WSTA=<ssid>,<psk>`
+- `band`: `"2.4"`, `"5"` or `"6"`, `ch` and `rssi` (dBm): of the network's
+  strongest BSS. A network that broadcasts on both bands appears once, as
+  the stronger BSS
+- `sec`: `"open"` — join with an empty password; `"wpa2"` — join with the
+  password (a WPA2/WPA3 network is reported here: the Clip joins it as WPA2);
+  `"wpa3"` — WPA3-only, which this firmware cannot join; `"wpa"`, `"wep"`,
+  `"enterprise"` — not joinable either; `"other"`
+
+**Semantics:**
+- A scan powers the radio for a few seconds and parks it again: 4–8 s, the
+  first one after a boot being the slowest. Allow 20 s for the command.
+- Hidden networks are not listed, nor a name that is not text a phone can
+  show.
+- The list stays until the next scan; `AT+WSCAN?<page>` answers at once.
+- The scan is refused while a recording runs or is paused and below the
+  Wi-Fi battery floor, and cannot run while the Wi-Fi is up: turn it off
+  first (`AT+WSTA=off` or `AT+WIFI=off`).
+- Choosing a network changes nothing by itself; joining stays
+  `AT+WSTA=<ssid>,<psk>`. **Prefer a 5 GHz network** (`band` is `"5"`): while
+  the Clip is connected to a 2.4 GHz network its Bluetooth is slow. The Clip
+  asks for a network by name, without a band, so on a network that is on both
+  bands the list does not say which one it will associate on.
+
+**Error Cases:**
+- `"Usage: AT+WSCAN | AT+WSCAN?<page>"` — anything else after the `=`
+- `"Recording active, stop first"`, `"Battery too low, charge first"`,
+  `"WiFi is running, turn it off first"`
+- `"Scan failed: <stage>"` — the radio did not come up (`ifup=<n>`, `req=<n>`)
+  or the scan did not end (`timeout …`), the stages `AT+WSTA=scan` reports
 
 ---
 
@@ -2012,6 +2090,7 @@ AT+WIFICFG?
 | AT+NAME | SET/QUERY | User-defined device name | 3.3.7 |
 | AT+WIFI | SET/QUERY | Access-point mode (`<on|off>`); bare `AT+WIFI` asks for the argument | 3.3.7 |
 | AT+WSTA | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` | 3.3.7 |
+| AT+WSCAN | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) | 3.3.8 |
 | AT+UDP | SET/QUERY/EXEC | Sync server for phone-less LAN sync | 3.3.7 |
 | AT+WIFICFG | SET/QUERY | Wi-Fi channel and regulatory domain | 3.3.7 |
 | AT+USB | SET/QUERY | USB CDC and mass storage (`<on|off>`); bare `AT+USB` asks for the argument | 3.3.7 |

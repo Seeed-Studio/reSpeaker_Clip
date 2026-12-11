@@ -93,7 +93,7 @@ All three transports carry the same commands
 |-----------|-----------------|
 | BLE | Advertises as `Clip XXXX` (last 4 hex of the chip id); pairing is Just Works. Also the BLE OTA channel |
 | Wi-Fi access point | SSID `ClipAP_XXXX`, password generated per device at first boot (read it with `AT+WIFI?`), IP `192.168.4.1`, UDP port `8089` |
-| Wi-Fi router mode | `AT+WSTA=<ssid>,<psk>` joins a router; the UDP port then sits on the router-leased address |
+| Wi-Fi router mode | `AT+WSTA=<ssid>,<psk>` joins a router; the UDP port then sits on the router-leased address. `AT+WSCAN` lists the networks in range, in pages |
 | USB | CDC ACM serial AT channel (off until `AT+USB=on`) and the SD card as mass storage |
 
 Large recordings download much faster over Wi-Fi

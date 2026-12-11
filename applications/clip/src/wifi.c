@@ -106,6 +106,107 @@ static uint8_t scan_hit_ch;
 static uint8_t scan_hit_sec;
 static uint8_t scan_hit_mfp;
 
+/* The networks AT+WSCAN lists, one entry per SSID and strongest first. An
+ * entry is the network's strongest BSS: a network that broadcasts on both
+ * bands appears once, as the stronger BSS. */
+#define WIFI_SCAN_MAX_NETS 14
+static struct wifi_scan_net scan_nets[WIFI_SCAN_MAX_NETS];
+static uint8_t scan_net_count;
+static volatile bool scan_list_want;   /* set by the AT thread, read in the event handler */
+static int64_t scan_list_at = -1;      /* when the last scan that filled the list ended */
+
+/* An SSID is any 32 bytes. The list carries only what a phone can show and
+ * send back as JSON text: printable, with no quote or backslash to escape,
+ * and valid UTF-8. */
+static bool ssid_text_ok(const uint8_t *s, uint8_t len)
+{
+	for (uint8_t i = 0; i < len; i++) {
+		uint8_t c = s[i];
+		uint8_t follow;
+
+		if (c < 0x80) {
+			if (c < 0x20 || c > 0x7e || c == '"' || c == '\\') {
+				return false;
+			}
+			continue;
+		}
+		if (c < 0xc2 || c > 0xf4) {
+			return false;
+		}
+		follow = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+		if (i + follow >= len) {
+			return false;
+		}
+		/* Overlong forms, UTF-16 surrogates and anything past U+10FFFF. */
+		if ((c == 0xe0 && s[i + 1] < 0xa0) || (c == 0xed && s[i + 1] >= 0xa0) ||
+		    (c == 0xf0 && s[i + 1] < 0x90) || (c == 0xf4 && s[i + 1] >= 0x90)) {
+			return false;
+		}
+		while (follow-- > 0) {
+			if ((s[++i] & 0xc0) != 0x80) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static void scan_net_fill(struct wifi_scan_net *e, const struct wifi_scan_result *r,
+			  uint8_t len)
+{
+	memcpy(e->ssid, r->ssid, len);
+	e->ssid[len] = '\0';
+	e->rssi = r->rssi;
+	e->band = r->band;
+	e->channel = r->channel;
+	e->security = (uint8_t)r->security;
+	e->mfp = (uint8_t)r->mfp;
+}
+
+/* Entry i may be stronger than the ones above it: move it up. */
+static void scan_list_raise(uint8_t i)
+{
+	while (i > 0 && scan_nets[i - 1].rssi < scan_nets[i].rssi) {
+		struct wifi_scan_net above = scan_nets[i - 1];
+
+		scan_nets[i - 1] = scan_nets[i];
+		scan_nets[i] = above;
+		i--;
+	}
+}
+
+static void scan_list_add(const struct wifi_scan_result *r)
+{
+	uint8_t len = MIN(r->ssid_length, WIFI_SSID_MAX_LEN);
+	uint8_t i;
+
+	if (len == 0 || !ssid_text_ok(r->ssid, len)) {
+		return;   /* hidden, or not text a phone can show */
+	}
+	for (i = 0; i < scan_net_count; i++) {
+		struct wifi_scan_net *e = &scan_nets[i];
+
+		if (strlen(e->ssid) != len || memcmp(e->ssid, r->ssid, len) != 0) {
+			continue;
+		}
+		/* Another BSS of a listed network, its other band included: the
+		 * entry describes the stronger one. */
+		if (r->rssi > e->rssi) {
+			scan_net_fill(e, r, len);
+			scan_list_raise(i);
+		}
+		return;
+	}
+	if (scan_net_count == WIFI_SCAN_MAX_NETS) {
+		if (scan_nets[scan_net_count - 1].rssi >= r->rssi) {
+			return;   /* weaker than everything kept */
+		}
+		scan_net_count--;
+	}
+	scan_net_fill(&scan_nets[scan_net_count++], r, len);
+	scan_list_raise(scan_net_count - 1);
+}
+
 /* Set when an AP request timed out or a disable never answered: the RPU
  * is then in an unknown state and the next bring-up must cold-boot it
  * instead of trusting the interface. Without this, an AP_ENABLE sent to
@@ -359,7 +460,13 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 			(const struct wifi_scan_result *)cb->info;
 		const char *want = config_get_wifi_sta_ssid();
 
-		if (!scan_probe_on || r == NULL) {
+		if (r == NULL) {
+			break;
+		}
+		if (scan_list_want) {
+			scan_list_add(r);
+		}
+		if (!scan_probe_on) {
 			break;
 		}
 		scan_probe_cnt++;
@@ -1552,7 +1659,8 @@ void wifi_heap_stats(size_t *free_bytes, size_t *max_used)
  * like wifi_on() does, scans both bands and reports how many BSSes the
  * driver delivered and whether the configured STA SSID is among them.
  * The RPU is powered down again if this call brought it up. Runs on the
- * caller's thread (AT server); returns 0 when the scan completed. */
+ * caller's thread (AT server); returns 0 when the scan completed and
+ * -EBUSY, out[] saying so, while the Wi-Fi is up. */
 int wifi_scan_probe(char *out, size_t out_len)
 {
 	struct net_if *iface = net_if_get_first_wifi();
@@ -1565,10 +1673,13 @@ int wifi_scan_probe(char *out, size_t out_len)
 	if (!iface) {
 		return -ENODEV;
 	}
-	if (ap_running) {
+	was_up = net_if_is_admin_up(iface);
+	if (ap_running || was_up) {
+		/* Only with the Wi-Fi off: a scan on a running session would end
+		 * with the BLE timing that session runs on reset (below). */
+		snprintf(out, out_len, "busy: WiFi is running");
 		return -EBUSY;
 	}
-	was_up = net_if_is_admin_up(iface);
 	ble_set_wifi_busy(true);
 	if (!was_up) {
 		if (rpu_state_suspect) {
@@ -1629,6 +1740,79 @@ out:
 	}
 	ble_set_wifi_busy(false);
 	return ret;
+}
+
+int wifi_scan_networks(char *out, size_t out_len)
+{
+	struct net_if *iface = net_if_get_first_wifi();
+	int ret;
+
+	/* The scan runs only with the Wi-Fi off (wifi_scan_probe). One that is
+	 * refused leaves the list of the last scan as it was. */
+	if (!ap_running && (iface == NULL || !net_if_is_admin_up(iface))) {
+		scan_net_count = 0;
+	}
+	scan_list_want = true;
+	ret = wifi_scan_probe(out, out_len);
+	scan_list_want = false;
+	if (ret == 0) {
+		scan_list_at = k_uptime_get();
+	}
+	return ret;
+}
+
+int wifi_scan_network_count(void)
+{
+	return scan_net_count;
+}
+
+const char *wifi_band_name(uint8_t band)
+{
+	switch (band) {
+	case WIFI_FREQ_BAND_5_GHZ:
+		return "5";
+	case WIFI_FREQ_BAND_6_GHZ:
+		return "6";
+	default:
+		return "2.4";
+	}
+}
+
+const char *wifi_sec_name(uint8_t security, uint8_t mfp)
+{
+	switch (security) {
+	case WIFI_SECURITY_TYPE_NONE:
+		return "open";
+	/* What AT+WSTA=<ssid>,<psk> joins: nothing, or WPA2 with a password. */
+	case WIFI_SECURITY_TYPE_PSK:
+	case WIFI_SECURITY_TYPE_PSK_SHA256:
+		return "wpa2";
+	case WIFI_SECURITY_TYPE_SAE:
+	case WIFI_SECURITY_TYPE_SAE_H2E:
+	case WIFI_SECURITY_TYPE_SAE_AUTO:
+		/* A WPA2/WPA3 network is reported here as well, with frame
+		 * protection only capable: the station joins it as WPA2. Required
+		 * means WPA3-only, for which this build has no SAE. */
+		return mfp == WIFI_MFP_REQUIRED ? "wpa3" : "wpa2";
+	case WIFI_SECURITY_TYPE_WPA_PSK:
+		return "wpa";
+	case WIFI_SECURITY_TYPE_WEP:
+		return "wep";
+	case WIFI_SECURITY_TYPE_EAP:
+		return "enterprise";
+	default:
+		return "other";
+	}
+}
+
+const struct wifi_scan_net *wifi_scan_network(int index)
+{
+	return index < scan_net_count ? &scan_nets[index] : NULL;
+}
+
+int wifi_scan_age_s(void)
+{
+	return scan_list_at < 0 ? -1 : (int)((k_uptime_get() - scan_list_at) / MSEC_PER_SEC);
 }
 
 int wifi_wait_ops_done(k_timeout_t timeout)

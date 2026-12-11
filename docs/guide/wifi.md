@@ -69,7 +69,10 @@ router gives it — which is what a sync server needs, see below.
    ```
 
    The answer contains the address the router gave the Clip. Connecting takes
-   up to about 45 seconds, plus the address assignment.
+   up to about 45 seconds, plus the address assignment. To pick the network
+   from a list instead of typing its name, `AT+WSCAN` shows what is in range
+   — the strongest first, with their security — and the chosen name goes into
+   the command above.
 2. Ask for the state at any time with `AT+WSTA?` — running or not, the
    network, the address and the port.
 3. Leave with `AT+WSTA=off`.

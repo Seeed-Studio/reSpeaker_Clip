@@ -999,8 +999,11 @@ static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             snprintf(data, sizeof(data), "{\"scan\":\"%s\"}", out);
             return create_json_response(true, NULL, data, response, len);
         }
-        if (strncmp(arg, "ps", 2) == 0 && arg[2] != '\0') {
-            /* ps<ms>: 0 disables power save, otherwise the stay-awake time
+        /* ps<ms>, digits only: a network whose name starts with "ps"
+         * (AT+WSTA=ps-home,<psk>) is still a network. */
+        if (strncmp(arg, "ps", 2) == 0 && arg[2] != '\0' &&
+            strspn(args + 2, "0123456789") == strlen(args + 2)) {
+            /* 0 disables power save, otherwise the stay-awake time
              * after a TX. Takes effect at the next association. */
             char data[96];
             long v = strtol(arg + 2, NULL, 10);
@@ -1183,6 +1186,116 @@ static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                  wifi_supp_state_name(), wifi_get_last_error());
     }
     return create_json_response(true, NULL, data, response, len);
+}
+
+/*
+ * AT+WSCAN          Scan both bands, list the strongest networks (page 1)
+ * AT+WSCAN?<page>   A page of that scan, without scanning again
+ * AT+WSCAN?         Page 1 of that scan
+ *
+ * What a phone needs to set router mode (AT+WSTA=<ssid>,<psk>) from a list
+ * instead of a typed name: per network the name, the band, the channel, the
+ * signal and the security of its strongest BSS. A network on both bands is
+ * one entry, as the stronger BSS. Hidden networks are not listed. "wpa2" is
+ * what AT+WSTA joins with a password, a WPA2/WPA3 network included; "wpa3"
+ * is WPA3-only, which this build cannot join, as it cannot "wpa", "wep" or
+ * "enterprise".
+ *
+ * A scan powers the radio for a few seconds: it is refused while a recording
+ * runs or is paused and below the Wi-Fi battery floor, and it cannot run
+ * while the Wi-Fi is up.
+ */
+static int cmd_wscan_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    int page = 1;
+    /* A page must fit the response buffer even with 32-byte SSIDs: about
+     * 128 bytes per network and 96 for the frame around them. */
+    int per_page = (int)((len - 96) / 128);
+    int64_t offset;
+    int total, end, i, n;
+    char *p = response;
+    size_t rem = len;
+    bool first = true;
+
+    if (per_page < 1) {
+        per_page = 1;
+    }
+
+    if (ctx->type == AT_CMD_TYPE_EXEC) {
+        enum clip_state state = clip_event_get_state();
+        char why[24];
+        int ret;
+
+        if (state == CLIP_STATE_RECORDING || state == CLIP_STATE_PAUSED) {
+            return create_json_response(false, "Recording active, stop first",
+                                        NULL, response, len);
+        }
+        if (!battery_wifi_allowed()) {
+            return create_json_response(false, "Battery too low, charge first",
+                                        NULL, response, len);
+        }
+        ret = wifi_scan_networks(why, sizeof(why));
+        if (ret == -EBUSY) {
+            return create_json_response(false, "WiFi is running, turn it off first",
+                                        NULL, response, len);
+        }
+        if (ret != 0) {
+            char msg[48];
+
+            /* why[] names the stage, as AT+WSTA=scan reports it. */
+            snprintf(msg, sizeof(msg), "Scan failed: %s", why);
+            return create_json_response(false, msg, NULL, response, len);
+        }
+    } else if (ctx->type == AT_CMD_TYPE_SET) {        /* AT+WSCAN?<page> */
+        if (ctx->args[0] != '?') {
+            return create_json_response(false, "Usage: AT+WSCAN | AT+WSCAN?<page>",
+                                        NULL, response, len);
+        }
+        page = parse_int_clamped(ctx->args + 1, 1, INT_MAX, 1);
+    }
+    /* AT+WSCAN? and AT+WSCAN=? read page 1 of the last scan. */
+
+    total = wifi_scan_network_count();
+    offset = (int64_t)(page - 1) * per_page;
+    if (offset > total) {
+        offset = total;   /* a page far beyond the end: no overflow below */
+    }
+    end = offset + per_page < total ? (int)(offset + per_page) : total;
+
+    n = snprintf(p, rem,
+                 "{\"ok\":true,\"data\":{\"total\":%d,\"page\":%d,\"per_page\":%d,"
+                 "\"age_s\":%d,\"networks\":[",
+                 total, page, per_page, wifi_scan_age_s());
+    if (n < 0 || n >= rem) {
+        return AT_ERR_NOMEM;
+    }
+    p += n;
+    rem -= n;
+
+    for (i = (int)offset; i < end; i++) {
+        const struct wifi_scan_net *net = wifi_scan_network(i);
+
+        if (net == NULL) {
+            break;
+        }
+        n = snprintf(p, rem,
+                     "%s{\"ssid\":\"%s\",\"band\":\"%s\",\"ch\":%u,\"rssi\":%d,\"sec\":\"%s\"}",
+                     first ? "" : ",", net->ssid, wifi_band_name(net->band),
+                     (unsigned)net->channel, (int)net->rssi,
+                     wifi_sec_name(net->security, net->mfp));
+        if (n < 0 || n >= rem) {
+            break;   /* a short page, never a broken frame */
+        }
+        p += n;
+        rem -= n;
+        first = false;
+    }
+
+    n = snprintf(p, rem, "]}}\n");
+    if (n < 0 || n >= rem) {
+        return AT_ERR_NOMEM;
+    }
+    return (int)(p + n - response);
 }
 
 /* UDP - sync server for phone-less LAN sync (see udp_push.c):
@@ -3189,6 +3302,15 @@ int at_commands_register(void)
         .handler = cmd_wsta_handler,
     };
     err = at_server_register_cmd(&wsta_cmd);
+    if (err) return err;
+
+    /* WSCAN - the networks in range, to choose a router from a list */
+    static const struct at_command wscan_cmd = {
+        .name = "WSCAN",
+        .flags = AT_CMD_SET | AT_CMD_QUERY | AT_CMD_EXEC,
+        .handler = cmd_wscan_handler,
+    };
+    err = at_server_register_cmd(&wscan_cmd);
     if (err) return err;
 
     /* UDP - sync server (phone-less LAN sync) */

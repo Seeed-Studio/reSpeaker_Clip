@@ -249,6 +249,8 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.3.7**: WiFi driver shall use WiFi/BLE coexistence (MPSL_CX + NRF70_SR_COEX)
 
+**FR-3.3.8**: The device shall list the networks in range for choosing a router (`AT+WSCAN`): both bands, the strongest first, one entry per SSID, in pages, with name, band, channel, signal and security of the network's strongest BSS (a network on both bands is one entry, as the stronger BSS). `open` and `wpa2` are joinable with `AT+WSTA`, WPA3-only and enterprise networks are marked as such. The scan is refused while a recording runs or is paused, below the Wi-Fi battery floor and while the Wi-Fi is up
+
 #### 3.3.4 AT Command Protocol
 
 **FR-3.4.1**: The system shall support EXEC commands: `AT+XX`
@@ -267,7 +269,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.3.5 AT Command Set
 
-The device has 33 commands in 1.0.0, each specified in the
+The device has 34 commands in 1.0.0, each specified in the
 [AT Command Reference](../protocol/at-commands.md):
 
 | Area | Commands |
@@ -275,7 +277,7 @@ The device has 33 commands in 1.0.0, each specified in the
 | Status | `AT+GSTAT`, `AT+BATT`, `AT+STORAGE`, `AT+DEVICE`, `AT+VERSION`, `AT+TIME`, `AT+SN` |
 | Recording | `AT+START`, `AT+STOP`, `AT+PAUSE`, `AT+RESUME`, `AT+MARK`, `AT+LIST`, `AT+MARKS`, `AT+GC` |
 | Recordings and transfer | `AT+DOWNLOAD`, `AT+CANCEL`, `AT+DELETE`, `AT+FORMAT` |
-| Connectivity | `AT+WIFI`, `AT+WSTA`, `AT+WIFICFG`, `AT+UDP`, `AT+USB`, `AT+NAME` |
+| Connectivity | `AT+WIFI`, `AT+WSTA`, `AT+WSCAN`, `AT+WIFICFG`, `AT+UDP`, `AT+USB`, `AT+NAME` |
 | Configuration | `AT+MODE`, `AT+BRIGHTNESS`, `AT+LOG` |
 | Maintenance | `AT+DFU`, `AT+POWEROFF`, `AT+FACTORY`, `AT+PAIR`, `AT+REBOOT` |
 

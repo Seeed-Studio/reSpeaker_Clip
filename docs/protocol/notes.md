@@ -81,6 +81,7 @@ a client sees them, and the order of magnitude is what matters:
 | `AT+LIST` / `AT+LIST?<page>&<per_page>` / `AT+LIST=<id>` | 0.1–1.3 s (the card) |
 | `AT+STOP` | up to about 3 s (the audio thread flushes the last buffers) |
 | `AT+WIFI=on`, `AT+WSTA=<ssid>,<psk>` | up to 40 s |
+| `AT+WSCAN` | 4–8 s (the radio is powered up for it and parked again) |
 | Anything sent into a running BLE download | as fast as otherwise (the transfer thread steps aside for the reply) |
 
 A setter answers as soon as the value is in memory. Its write to the settings

@@ -164,6 +164,35 @@ void wifi_heap_stats(size_t *free_bytes, size_t *max_used);
  * when the scan completed. -EBUSY while WiFi is up. Blocks up to ~30 s. */
 int wifi_scan_probe(char *out, size_t out_len);
 
+/* One network of the list AT+WSCAN reads: its strongest BSS. A network that
+ * broadcasts on both bands is one entry, the stronger BSS. */
+struct wifi_scan_net {
+	char ssid[33];         /* NUL-terminated */
+	int8_t rssi;
+	uint8_t band;          /* enum wifi_frequency_band */
+	uint8_t channel;
+	uint8_t security;      /* enum wifi_security_type */
+	uint8_t mfp;           /* enum wifi_mfp_options */
+};
+
+/* Scan both bands for AT+WSCAN and fill the list the pages are read from:
+ * the strongest networks, one entry per SSID, strongest first. Returns 0
+ * when the scan completed; out[] says why not otherwise (-EBUSY: WiFi is
+ * up). The radio is powered down again if this call brought it up. */
+int wifi_scan_networks(char *out, size_t out_len);
+
+int wifi_scan_network_count(void);
+const struct wifi_scan_net *wifi_scan_network(int index);
+
+/* "2.4", "5" or "6" for the band of a BSS. */
+const char *wifi_band_name(uint8_t band);
+/* "open", "wpa2" (what AT+WSTA joins with a password), "wpa3", "wpa",
+ * "wep", "enterprise" or "other". */
+const char *wifi_sec_name(uint8_t security, uint8_t mfp);
+
+/* Seconds since the scan that filled the list; -1 when there was none. */
+int wifi_scan_age_s(void);
+
 /* Operating mode: AP (device hosts ClipAP_xxxx) or STA (device joins the
  * user's router; phone and device share the LAN). Set BEFORE WIFI_ON. */
 void wifi_set_mode_sta(bool sta);

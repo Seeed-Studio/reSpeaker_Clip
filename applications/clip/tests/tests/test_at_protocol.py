@@ -64,6 +64,7 @@ COMMANDS = {
     "FORMAT": "E",
     "WIFI": "SQE",
     "WSTA": "SQE",
+    "WSCAN": "SQE",
     "UDP": "SQE",
     "WIFICFG": "SQ",
     "NAME": "SQ",
@@ -86,6 +87,7 @@ EXERCISED_ELSEWHERE = {
     "DELETE": "storage tests (test_storage.py)",
     "WIFI": "Wi-Fi tests (test_combinations.py)",
     "WSTA": "Wi-Fi tests (test_combinations.py)",
+    "WSCAN": "Wi-Fi tests (test_combinations.py)",
     "USB": "test_combinations.py (USB)",
 }
 

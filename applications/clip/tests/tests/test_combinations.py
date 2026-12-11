@@ -184,6 +184,7 @@ class TestWhileRecording:
             refused(await device.send_command("AT+CANCEL"), "No active transfer")
             refused(await device.send_command("AT+WIFI=on", timeout=30),
                     "Cannot start WiFi in current state")
+            refused(await device.send_command("AT+WSCAN", timeout=30), "Recording active")
             refused(await device.send_command("AT+USB=on"), "recording active")
             refused(await device.send_command(f"AT+DELETE={session_id}"),
                     "cannot delete active session")
@@ -265,6 +266,7 @@ class TestWhilePaused:
                     "Cannot start WiFi in current state")
             refused(await device.send_command("AT+WSTA=on", timeout=30),
                     "Cannot start WiFi in current state")
+            refused(await device.send_command("AT+WSCAN", timeout=30), "Recording active")
             refused(await device.send_command("AT+USB=on"), "recording active")
             for command in DESTRUCTIVE_GUARDED:
                 refused(await device.send_command(command, timeout=15))
@@ -347,6 +349,9 @@ class TestWhileWifiIsOn:
             # whose earlier recordings were deleted again.
             refused_saying(await device.send_command("AT+MARK"), "No active session", "Not recording")
             refused(await device.send_command("AT+CANCEL"), "No active transfer")
+            refused(await device.send_command("AT+WSCAN", timeout=15), "WiFi is running")
+            # What was listed before stays readable.
+            ok(await device.send_command("AT+WSCAN?", timeout=15))
 
             status = data(await device.send_command("AT+WIFI?"))
             assert status["running"] is True and status["ssid"] == ap["ssid"]
@@ -368,6 +373,112 @@ class TestWhileWifiIsOn:
         await commands.delete_session(session_id)
 
 
+@pytest.mark.slow
+class TestWifiScan:
+    """AT+WSCAN: the networks in range, the strongest first and one per SSID,
+    in pages. It is what a phone lists to set router mode
+    (AT+WSTA=<ssid>,<psk>) from a choice instead of a typed name.
+
+    A scan powers the radio for a few seconds and parks it again; the list is
+    read back with AT+WSCAN?<page>. The battery floor cannot be put on the
+    bench from pytest (a scan is then refused like AT+WIFI=on)."""
+
+    FIELDS = {"ssid", "band", "ch", "rssi", "sec"}
+    SECURITY = {"open", "wpa2", "wpa3", "wpa", "wep", "enterprise", "other"}
+
+    async def every_network(self, device: ClipDevice) -> tuple[list[dict], dict]:
+        """A fresh scan, then its pages until the list is complete."""
+        first = data(await device.send_command("AT+WSCAN", timeout=40))
+        assert {"total", "page", "per_page", "age_s", "networks"} <= set(first)
+        assert first["page"] == 1 and first["age_s"] in (0, 1)
+        networks = list(first["networks"])
+        pages = 1
+        while len(networks) < first["total"]:
+            pages += 1
+            page = data(await device.send_command(f"AT+WSCAN?{pages}", timeout=15))
+            assert page["page"] == pages and page["total"] == first["total"]
+            assert page["per_page"] == first["per_page"]
+            networks += page["networks"]
+        assert len(networks) == first["total"] > 0, "no network in range"
+        return networks, first
+
+    async def test_the_strongest_networks_come_in_pages(self, device: ClipDevice):
+        networks, first = await self.every_network(device)
+
+        names = [n["ssid"] for n in networks]
+        assert len(set(names)) == len(names), "an SSID listed twice"
+        signals = [n["rssi"] for n in networks]
+        assert signals == sorted(signals, reverse=True)
+        assert 1 <= first["per_page"] <= 7
+        assert first["total"] <= 14, "the device keeps the 14 strongest"
+        for net in networks:
+            assert set(net) == self.FIELDS
+            assert 0 < len(net["ssid"]) <= 32
+            assert net["band"] in ("2.4", "5", "6")
+            assert 1 <= net["ch"] <= 165
+            assert -128 <= net["rssi"] <= 0
+            assert net["sec"] in self.SECURITY
+
+        # A list that is not full holds every network in range, the configured
+        # router included. A full one keeps the strongest 14 only.
+        router = data(await device.send_command("AT+WSTA?"))["ssid"]
+        if router and first["total"] < 14:
+            assert router in names
+
+    async def test_a_page_rereads_the_last_scan(self, device: ClipDevice):
+        sent = time.monotonic()
+        await device.send_command("AT+WSCAN", timeout=40)
+        scan_took = time.monotonic() - sent
+
+        sent = time.monotonic()
+        page = data(await device.send_command("AT+WSCAN?", timeout=15))
+        reread_took = time.monotonic() - sent
+        # No new scan: a scan brings the radio up first (seconds).
+        assert reread_took < scan_took and reread_took < 3.0
+        assert page["page"] == 1
+        assert page["age_s"] >= 0
+
+        # The other two readings of page 1, and the pages beyond, agree.
+        for command in ("AT+WSCAN=?", "AT+WSCAN?1"):
+            again = data(await device.send_command(command, timeout=15))
+            assert again["networks"] == page["networks"] and again["total"] == page["total"]
+        beyond = data(await device.send_command(f"AT+WSCAN?{page['total'] + 5}", timeout=15))
+        assert beyond["networks"] == [] and beyond["total"] == page["total"]
+        # The largest page number there is: still an answer, not a reset.
+        far = data(await device.send_command("AT+WSCAN?2147483647", timeout=15))
+        assert far["networks"] == [] and far["page"] == 2147483647
+
+    async def test_only_a_page_number_is_accepted_after_the_question_mark(self, device: ClipDevice):
+        for command in ("AT+WSCAN=", "AT+WSCAN=1", "AT+WSCAN=abc"):
+            refused(await device.send_command(command, timeout=15), "Usage")
+        # Not a number: page 1, as AT+LIST does with its page argument.
+        ok(await device.send_command("AT+WSCAN?later", timeout=15))
+
+    async def test_the_radio_is_parked_again_after_a_scan(self, device: ClipDevice,
+                                                          commands: ClipCommands):
+        await self.every_network(device)
+        assert (await commands.get_state()).state == "IDLE"
+        assert data(await device.send_command("AT+WIFI?"))["running"] is False
+        assert data(await device.send_command("AT+WSTA?"))["running"] is False
+
+    async def test_the_next_wifi_on_works_after_a_scan(self, device: ClipDevice,
+                                                        commands: ClipCommands):
+        """A scan ends with the radio down, as AT+WSTA=scan does; the next
+        AT+WIFI=on brings it up as usual."""
+        await self.every_network(device)
+        async with access_point(device, commands):
+            assert (await commands.get_state()).state == "WIFI_SYNC"
+
+    async def test_a_network_whose_name_starts_with_ps_is_still_a_network(self, device: ClipDevice):
+        """AT+WSTA=ps<ms> is its power-save command; a listed network whose
+        name starts with "ps" must still be joinable. The password is too
+        short on purpose: the device refuses before it saves anything."""
+        refused(await device.send_command("AT+WSTA=psHome,short", timeout=15), "Invalid PSK")
+        power_save = ok(await device.send_command("AT+WSTA=ps600", timeout=15))
+        assert power_save["data"]["ps_timeout_ms"] == 600
+
+
+@pytest.mark.slow
 class TestWifiIdleOff:
     """The Wi-Fi closes by itself after five idle minutes on battery — one
     rule for the access point and for the router link
