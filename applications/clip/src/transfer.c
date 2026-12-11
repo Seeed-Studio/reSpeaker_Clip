@@ -298,7 +298,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
 
     /* Close any leaked file handle from interrupted transfer */
     if (transfer_file_open) {
-        LOG_WRN("Closing leaked file handle");
+        LOG_DBG("Closing leaked file handle");
         fs_close(&transfer_file);
         transfer_file_open = false;
     }
@@ -446,7 +446,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
 
     /* Close any leaked file handle from interrupted transfer */
     if (transfer_file_open) {
-        LOG_WRN("Closing leaked file handle");
+        LOG_DBG("Closing leaked file handle");
         fs_close(&transfer_file);
         transfer_file_open = false;
     }
@@ -865,7 +865,7 @@ process_next_file:
                                 repair_pace >>= 1;
                             }
 
-                            LOG_WRN("file NACK, retry (%d/%d)", file_retry,
+                            LOG_DBG("file NACK, retry (%d/%d)", file_retry,
                                     TRANSFER_MAX_FILE_RETRIES);
 
                             /* Backoff: let WiFi channel settle before retransmit */
@@ -1098,7 +1098,7 @@ static int transfer_next_file(void)
                 wait_count++;
             }
 
-            LOG_WRN("Timeout waiting for file");
+            LOG_DBG("Timeout waiting for file");
             return -ENOENT;
         }
 
@@ -1272,7 +1272,7 @@ static int transfer_send_chunk(void)
 static void send_file_ready_event(const char *session_id, const char *filename, uint64_t size)
 {
     if (!session_id || session_id[0] == '\0') {
-        LOG_WRN("file_ready: empty sid");
+        LOG_DBG("file_ready: empty sid");
         return;
     }
 
@@ -1281,7 +1281,7 @@ static void send_file_ready_event(const char *session_id, const char *filename, 
     }
 
     if (!current_transport || !current_transport->ops) {
-        LOG_WRN("No transport for file_ready event");
+        LOG_DBG("No transport for file_ready event");
         return;
     }
 
@@ -1293,12 +1293,12 @@ static void send_file_ready_event(const char *session_id, const char *filename, 
 static int send_file_complete_event(const char *filename)
 {
     if (!filename || filename[0] == '\0') {
-        LOG_WRN("file_complete: empty filename");
+        LOG_DBG("file_complete: empty filename");
         return -EINVAL;
     }
 
     if (!current_transport || !current_transport->ops) {
-        LOG_WRN("No transport for file_complete event");
+        LOG_DBG("No transport for file_complete event");
         return -ENOTCONN;
     }
 
@@ -1318,7 +1318,7 @@ static void send_transfer_complete_once(const char *session_id, int file_count)
 	}
 
 	if (!session_id || session_id[0] == '\0') {
-		LOG_WRN("transfer_complete: empty sid");
+		LOG_DBG("transfer_complete: empty sid");
 		return;
 	}
 

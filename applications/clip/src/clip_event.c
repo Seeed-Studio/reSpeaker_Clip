@@ -180,7 +180,7 @@ static void adv_restart_work_fn(struct k_work *work)
 
 	int64_t dt = k_uptime_get() - t0;
 	if (dt > 100) {
-		LOG_WRN("adv restart took %lld ms (net core busy?)",
+		LOG_DBG("adv restart took %lld ms (net core busy?)",
 			(long long)dt);
 	}
 }
@@ -1065,7 +1065,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
         /* RTC sessions have no on-card session to bookmark (button path;
          * AT+MARK is rejected earlier in the AT layer). */
         if (rtc_stream_session_active()) {
-            LOG_WRN("MARK not supported in RTC mode");
+            LOG_DBG("MARK not supported in RTC mode");
             haptic_play_pattern(HAPTIC_SHORT);
             return CLIP_EVENT_OK;
         }

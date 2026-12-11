@@ -447,11 +447,11 @@ static int udp_send_file_end_impl(const char *filename)
             return 0;  /* CRC OK */
         }
         if (ack_ret == -EAGAIN) {
-            LOG_WRN("FILE_ACK NACK (retry %d/%d)", retry + 1, FILE_END_RETRIES);
+            LOG_DBG("FILE_ACK NACK (retry %d/%d)", retry + 1, FILE_END_RETRIES);
             return -EAGAIN;  /* Let caller retransmit entire file */
         }
         /* Timeout — retry FILE_END */
-        LOG_WRN("FILE_ACK timeout (retry %d/%d)", retry + 1, FILE_END_RETRIES);
+        LOG_DBG("FILE_ACK timeout (retry %d/%d)", retry + 1, FILE_END_RETRIES);
     }
 
     LOG_ERR("FILE_ACK timeout after %d retries", FILE_END_RETRIES);

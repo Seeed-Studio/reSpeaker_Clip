@@ -371,7 +371,7 @@ static bool le_param_req(struct bt_conn *conn, struct bt_le_conn_param *param)
      * RPU cold-boot recovery path, which can hold the radio for 10 s+)
      * can't supervise the link out. */
     if (param->timeout < 1600) {
-        LOG_WRN("Clamping conn params: timeout %u", param->timeout);
+        LOG_DBG("Clamping conn params: timeout %u", param->timeout);
         param->timeout = 1600;
         param->interval_min = 30;
         param->interval_max = 50;

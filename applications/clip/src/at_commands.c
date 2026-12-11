@@ -109,9 +109,9 @@ static void pair_reset_work_handler(struct k_work *work)
      * that was already gone, and no BLE client ever saw it. */
     err = ble_clear_bonds();
     if (err != 0) {
-        LOG_WRN("pair reset: clear bonds %d", err);
+        LOG_DBG("pair reset: clear bonds %d", err);
     } else if (settings_save() != 0) {
-        LOG_WRN("pair reset: persist cleared bonds");
+        LOG_DBG("pair reset: persist cleared bonds");
     }
     int64_t bonds_ms = k_uptime_get() - start;
 
@@ -129,9 +129,9 @@ static void pair_reset_work_handler(struct k_work *work)
     int64_t settings_ms = k_uptime_get() - start - bonds_ms;
     err = storage_format_card();
     if (err != 0 && err != -ENODEV) {
-        LOG_WRN("SD erase (pair reset) %d", err);
+        LOG_DBG("SD erase (pair reset) %d", err);
     }
-    LOG_WRN("pair reset: bonds %d ms, settings rebuilt %d ms, card erased %d ms (%d)",
+    LOG_DBG("pair reset: bonds %d ms, settings rebuilt %d ms, card erased %d ms (%d)",
             (int)bonds_ms, (int)settings_ms,
             (int)(k_uptime_get() - start - bonds_ms - settings_ms), err);
 

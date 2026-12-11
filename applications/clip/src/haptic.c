@@ -107,7 +107,7 @@ int haptic_init(void)
 	k_thread_name_set(&haptic_thread, "haptic");
 	return 0;
 #else
-	LOG_WRN("Haptic motor disabled via Kconfig");
+	LOG_DBG("Haptic motor disabled via Kconfig");
 	return -ENOTSUP;
 #endif
 }

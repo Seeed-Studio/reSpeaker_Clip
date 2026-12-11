@@ -39,7 +39,7 @@ int transport_register(struct transport *tp)
 
     if (transports[tp->type] != NULL) {
         k_mutex_unlock(&transport_lock);
-        LOG_WRN("Transport type %d already registered", tp->type);
+        LOG_DBG("Transport type %d already registered", tp->type);
         return -EEXIST;
     }
 

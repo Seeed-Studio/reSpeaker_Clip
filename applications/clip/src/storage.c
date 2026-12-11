@@ -1556,7 +1556,7 @@ static void settle_interrupted_session(const char *session_id,
                                  info->total_bytes);
 
     if (rc != 0) {
-        LOG_WRN("settle %s: %d", session_id, rc);
+        LOG_DBG("settle %s: %d", session_id, rc);
     }
 }
 

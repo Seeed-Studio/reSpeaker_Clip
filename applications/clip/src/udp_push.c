@@ -247,7 +247,7 @@ static void window_work_fn(struct k_work *work)
 		k_work_reschedule(&window_work, K_SECONDS(30));
 		return;
 	}
-	LOG_WRN("auto sync: window over, leaving the router");
+	LOG_DBG("auto sync: window over, leaving the router");
 	window_expected = false;
 	(void)clip_post_event(CLIP_EVENT_WIFI_OFF);
 }
