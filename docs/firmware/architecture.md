@@ -56,7 +56,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |                   Application Layer                      |
 |  +-------------+  +-------------+  +-----------------+  |
 |  | Event       |  | AT Server   |  | Button          |  |
-|  | Dispatcher  |  | (30 cmds)   |  | Handler         |  |
+|  | Dispatcher  |  | (34 cmds)   |  | Handler         |  |
 |  +-------------+  +-------------+  +-----------------+  |
 +---------------------------------------------------------+
 |                    Service Layer                         |

@@ -13,7 +13,7 @@ reSpeaker Clip is a Zephyr RTOS firmware project for the Seeed reSpeaker Clip bo
 
 The same repository carries the clients that talk to that AT protocol: the Python SDK (`sdk/`), the older Python library and tools (`applications/clip/tests/`), and the SenseCraft Voice app with the Flutter, Android and iOS SDKs (`mobile/`).
 
-- **RTOS**: Zephyr RTOS v3.3.0 (via Nordic nRF Connect SDK) — active on `main`. v3.2.1 is no longer supported (`main` requires v3.3.0-only Kconfig).
+- **RTOS**: Zephyr 4.3 through Nordic nRF Connect SDK (NCS) v3.3.0 — active on `main`. NCS v3.2.1 is no longer supported (`main` requires v3.3.0-only Kconfig).
 - **Hardware**: nRF5340 (dual-core: Application core + Network core)
 - **Key Features**: PDM microphone array, OLED display (CH1115), SD card, WiFi (nRF7002), external SPI flash, haptic motor, battery monitoring (NPM1300 + nRF Fuel Gauge, custom "240"/HSZ 362123 model), USB CDC serial + USB MSC (SD card mass storage), hardware watchdog
 
