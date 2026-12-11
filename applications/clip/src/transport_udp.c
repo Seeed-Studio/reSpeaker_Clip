@@ -21,6 +21,7 @@
 #include "transport.h"
 #include "transport_udp.h"
 #include "wifi_udp.h"
+#include "wifi.h"
 
 LOG_MODULE_REGISTER(transport_udp, LOG_LEVEL_WRN); /* chatty plumbing logs */
 
@@ -269,6 +270,7 @@ static int udp_send_file_data_impl(const uint8_t *data, uint16_t len)
     if (!udp_ready) {
         return -ENOTCONN;
     }
+    wifi_activity_touch();   /* a transfer in progress keeps the Wi-Fi up */
 
     uint16_t offset = 0;
     while (offset < len) {

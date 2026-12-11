@@ -18,12 +18,12 @@
 <rect x="224.9" y="152.2" width="44.1" height="16.5" rx="4" class="card"/>
 <text x="247.0" y="164.0" font-size="12.5" text-anchor="middle" class="t">Wi-Fi</text>
 <text x="372.0" y="276.0" font-size="12.5" text-anchor="middle" font-style="italic" class="t2">password: generated per device</text>
-<rect x="36.0" y="300.0" width="127.2" height="26.0" rx="13.0" class="soft"/>
-<text x="99.6" y="317.4" font-size="12.5" text-anchor="middle" class="t">3-minute timeout</text>
-<rect x="171.2" y="300.0" width="80.8" height="26.0" rx="13.0" class="soft"/>
-<text x="211.6" y="317.4" font-size="12.5" text-anchor="middle" class="t">one client</text>
-<rect x="260.0" y="300.0" width="97.4" height="26.0" rx="13.0" class="soft"/>
-<text x="308.7" y="317.4" font-size="12.5" text-anchor="middle" class="t">15 % battery</text>
+<rect x="36.0" y="300.0" width="154.4" height="26.0" rx="13.0" class="soft"/>
+<text x="113.2" y="317.4" font-size="12.5" text-anchor="middle" class="t">5-minute idle timeout</text>
+<rect x="198.4" y="300.0" width="80.8" height="26.0" rx="13.0" class="soft"/>
+<text x="238.8" y="317.4" font-size="12.5" text-anchor="middle" class="t">one client</text>
+<rect x="287.1" y="300.0" width="97.4" height="26.0" rx="13.0" class="soft"/>
+<text x="335.8" y="317.4" font-size="12.5" text-anchor="middle" class="t">15 % battery</text>
 <text x="36.0" y="358.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Used by the phone app&#x27;s Fast Sync and by tools that join the Clip.</text>
 <rect x="486.0" y="14.0" width="460.0" height="360.0" rx="14" class="grp"/>
 <text x="506.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Router mode — firmware 1.0.0 and later</text>
@@ -42,10 +42,10 @@
 <path d="M756.0 141.0 L822.0 217.0" fill="none" class="lnb" marker-end="url(#wifi-modes-mkb-e)" marker-start="url(#wifi-modes-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="539.4" y="164.2" width="114.6" height="16.5" rx="4" class="card"/>
 <text x="650.0" y="176.0" font-size="12.5" text-anchor="end" class="t2">joins (AT+WSTA)</text>
-<rect x="508.0" y="336.0" width="84.9" height="26.0" rx="13.0" class="soft"/>
-<text x="550.4" y="353.4" font-size="12.5" text-anchor="middle" class="t">no timeout</text>
-<rect x="600.9" y="336.0" width="96.0" height="26.0" rx="13.0" class="soft"/>
-<text x="648.9" y="353.4" font-size="12.5" text-anchor="middle" class="t">prefer 5 GHz</text>
+<rect x="508.0" y="336.0" width="165.0" height="26.0" rx="13.0" class="soft"/>
+<text x="590.5" y="353.4" font-size="12.5" text-anchor="middle" class="t">same 5-minute timeout</text>
+<rect x="681.0" y="336.0" width="96.0" height="26.0" rx="13.0" class="soft"/>
+<text x="729.0" y="353.4" font-size="12.5" text-anchor="middle" class="t">prefer 5 GHz</text>
 <text x="508.0" y="372.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">For servers and your own clients: nothing has to leave its network.</text>
 <text x="480.0" y="412.0" font-size="13" text-anchor="middle" font-style="italic" class="t2">Same protocol and same port in both modes — only the address changes.</text>
 </svg>

@@ -243,7 +243,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.3.6**: WiFi shall be started manually (not auto-start) to save power when not in use
 
-**FR-3.3.6a**: WiFi AP shall automatically disable after a configurable timeout (`CONFIG_CLIP_WIFI_TIMEOUT_MS`, default 3 minutes) to prevent unnecessary power drain when left enabled but unused. Timer restarts on client disconnect. Set to 0 to disable.
+**FR-3.3.6a**: On battery the Wi-Fi shall switch itself off after a configurable idle time (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S`, 300 s), in AP and in STA mode alike, with or without a client: the count restarts at every command or file frame over UDP and when a client joins or leaves. While VBUS is present it stays up. Below the Wi-Fi battery floor an open session closes after 30 s without a transfer; a transfer in progress finishes first. Set to 0 to disable
 
 **FR-3.3.6b**: WiFi start shall be refused while discharging below `CONFIG_CLIP_WIFI_MIN_BATTERY_PERCENT` (default 15%) or `CONFIG_CLIP_WIFI_MIN_BATTERY_MV` (default 3500 mV); charging or VBUS bypasses both. `AT+WIFI=on` returns `Battery too low, charge first`.
 
@@ -586,7 +586,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 - Transfer: < 40mA
 - Sleep: < 1mA
 
-**HC-3.5**: WiFi AP shall auto-disable after 3 minutes of inactivity (`CONFIG_CLIP_WIFI_TIMEOUT_MS=180000`) to maintain idle power targets when WiFi is left on but unused.
+**HC-3.5**: Wi-Fi shall switch itself off after 5 minutes without a command or a transfer on battery (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S=300`) to maintain idle power targets when it is left on but unused (about 60 mA while the access point is up)
 
 ### 6.4 Peripheral Utilization
 

@@ -29,6 +29,8 @@
 #include "display.h"
 #include "transfer.h"
 #include "udp_push.h"
+#include "battery.h"
+#include <zephyr/sys/atomic.h>
 
 
 #ifdef CONFIG_NRF70_SR_COEX
@@ -139,16 +141,104 @@ static K_SEM_DEFINE(sta_connected_sem, 0, 1);
 static K_SEM_DEFINE(sta_disconnected_sem, 0, 1);
 static K_SEM_DEFINE(sta_addr_sem, 0, 1);
 
-static void wifi_timeout_handler(struct k_work *work)
+/* ---- Switching the Wi-Fi off when nobody uses it ----
+ *
+ * One rule for both modes: on battery the Wi-Fi goes off
+ * CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S after the last thing that used it — a
+ * command or a file frame over UDP (a heartbeat does not count), a client
+ * joining or leaving the access point — whether
+ * or not a station is associated (an access point that nobody talks to is
+ * wasted power with a phone on it too, and a STA session used to stay up
+ * until the router or the user ended it). While the charger supplies the
+ * device it stays up. Below the floor that refuses AT+WIFI=on an open session
+ * closes after WIFI_LOW_BATT_IDLE_S without a transfer; a transfer in
+ * progress finishes first.
+ *
+ * It used to be an AP-only 3-minute timer that a connected client cancelled. */
+#define WIFI_LOW_BATT_IDLE_S 30
+#define WIFI_BUSY_RECHECK    K_SECONDS(2)
+
+static atomic_t wifi_idle_mark;    /* k_uptime_get_32() of the last use */
+static uint16_t wifi_idle_offs;    /* switched off for idling so far */
+
+static void wifi_idle_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(wifi_idle_work, wifi_idle_handler);
+
+static void cancel_wifi_timeout(void)
 {
-	ARG_UNUSED(work);
-	if (wifi_mode == CLIP_WIFI_MODE_AP && ap_running && !sta_connected) {
-		LOG_WRN("WiFi timeout, auto-off");
-		clip_post_event(CLIP_EVENT_WIFI_OFF);
+	k_work_cancel_delayable(&wifi_idle_work);
+	/* No session, no last use: the next session starts its own count even
+	 * when it comes within the throttle of wifi_activity_touch(). */
+	atomic_set(&wifi_idle_mark, 0);
+}
+
+void wifi_activity_touch(void)
+{
+	int32_t now = (int32_t)k_uptime_get_32();
+
+	if (!ap_running || CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S <= 0) {
+		return;
+	}
+	/* Once a second is often enough: this runs for every frame of a transfer. */
+	if ((int32_t)(now - atomic_get(&wifi_idle_mark)) < MSEC_PER_SEC) {
+		return;
+	}
+	atomic_set(&wifi_idle_mark, now);
+	k_work_reschedule(&wifi_idle_work,
+			  K_SECONDS(battery_wifi_allowed() ? CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S
+							   : WIFI_LOW_BATT_IDLE_S));
+}
+
+uint16_t wifi_idle_off_count(void)
+{
+	return wifi_idle_offs;
+}
+
+void wifi_battery_changed(void)
+{
+	/* The poll that saw the battery fall below the floor: look again now
+	 * instead of at the end of the (much longer) idle period. */
+	if (ap_running && !battery_wifi_allowed()) {
+		k_work_reschedule(&wifi_idle_work, K_NO_WAIT);
 	}
 }
 
-static K_WORK_DELAYABLE_DEFINE(wifi_timeout_work, wifi_timeout_handler);
+static void wifi_idle_handler(struct k_work *work)
+{
+	int32_t idle_ms;
+	uint32_t limit_ms;
+	bool low;
+
+	ARG_UNUSED(work);
+	if (!ap_running || CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S <= 0) {
+		return;
+	}
+
+	if (battery_vbus_present()) {
+		/* On the charger it stays up for as long as it is wanted; the
+		 * count starts afresh when the cable is pulled. */
+		atomic_set(&wifi_idle_mark, (int32_t)k_uptime_get_32());
+		k_work_reschedule(&wifi_idle_work, K_SECONDS(CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S));
+		return;
+	}
+	if (transfer_is_active()) {
+		k_work_reschedule(&wifi_idle_work, WIFI_BUSY_RECHECK);
+		return;
+	}
+
+	idle_ms = (int32_t)k_uptime_get_32() - atomic_get(&wifi_idle_mark);
+	low = !battery_wifi_allowed();
+	limit_ms = (low ? WIFI_LOW_BATT_IDLE_S : CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S) * MSEC_PER_SEC;
+	if ((uint32_t)idle_ms < limit_ms) {
+		k_work_reschedule(&wifi_idle_work, K_MSEC(limit_ms - idle_ms));
+		return;
+	}
+
+	LOG_WRN("Wi-Fi off after %d s idle%s", idle_ms / MSEC_PER_SEC,
+		low ? " (low battery)" : "");
+	wifi_idle_offs++;
+	clip_post_event(CLIP_EVENT_WIFI_OFF);
+}
 
 /* Work for transfer cancel on STA disconnect (deferred to avoid stack issues) */
 static void wifi_transfer_cancel_work_handler(struct k_work *work);
@@ -160,18 +250,6 @@ static void wifi_transfer_cancel_work_handler(struct k_work *work)
 	if (transfer_is_active()) {
 		transfer_cancel();
 	}
-}
-
-static void schedule_wifi_timeout(void)
-{
-	if (CONFIG_CLIP_WIFI_TIMEOUT_MS > 0) {
-		k_work_reschedule(&wifi_timeout_work, K_MSEC(CONFIG_CLIP_WIFI_TIMEOUT_MS));
-	}
-}
-
-static void cancel_wifi_timeout(void)
-{
-	k_work_cancel_delayable(&wifi_timeout_work);
 }
 
 #ifdef CONFIG_NRF70_SR_COEX
@@ -262,7 +340,7 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 	{
 		LOG_DBG("AP: client connected");
 		sta_connected = true;
-		cancel_wifi_timeout();
+		wifi_activity_touch();
 		transport_udp_update_active(false); /* Reset, waiting for new client */
 		break;
 	}
@@ -270,7 +348,7 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 	{
 		LOG_DBG("AP: client left");
 		sta_connected = false;
-		schedule_wifi_timeout();
+		wifi_activity_touch();
 		transport_udp_update_active(false); /* Notify transport of disconnect */
 		k_work_submit(&wifi_transfer_cancel_work);
 		break;
@@ -413,7 +491,7 @@ static void wifi_sta_ipv4_event_handler(struct net_mgmt_event_callback *cb,
 		sta_ev_addr++;
 		ap_running = true;   /* the "WiFi is up" flag the rest of the app reads */
 		ap_run_mark = 1;
-		cancel_wifi_timeout();   /* STA has no client-join to cancel it */
+		wifi_activity_touch();
 		k_sem_give(&sta_addr_sem);
 	}
 }
@@ -843,7 +921,7 @@ static int wifi_sta_connect(struct net_if *iface)
 				leased = true;
 				ap_running = true;   /* same bookkeeping as the event */
 				ap_run_mark = 5;
-				cancel_wifi_timeout();
+				wifi_activity_touch();
 				LOG_WRN("STA lease %s without a lease event", sta_ip);
 			}
 		}
@@ -1133,15 +1211,8 @@ static int wifi_on(void)
 		/* Continue anyway - UDP is optional */
 	}
 
-	/* Auto-off is an AP-mode idea (an AP nobody joined is wasted power
-	 * and gets dropped by phones without internet). A STA session is the
-	 * device's own LAN access: keep it up until it is turned off or the
-	 * router drops it. */
-	if (wifi_mode == CLIP_WIFI_MODE_STA) {
-		cancel_wifi_timeout();
-	} else {
-		schedule_wifi_timeout();
-	}
+	/* The idle count (wifi_activity_touch) starts with the session. */
+	wifi_activity_touch();
 
 	/* The BLE link keeps its relaxed cadence for as long as Wi-Fi is up
 	 * (wifi_off() restores it, radio quiet). Putting it back here, right

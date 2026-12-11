@@ -38,7 +38,7 @@ button once to show the status. Its brightness can be raised with
 - **USB mass storage is on.** While the storage is mounted on a computer, the
   device cannot record. Switch USB off with `AT+USB=off`.
 - **Wi-Fi is on.** The device refuses a recording while its Wi-Fi is up. Switch
-  Wi-Fi off with `AT+WIFI=off`, or wait three minutes for it to switch itself
+  Wi-Fi off with `AT+WIFI=off`, or wait five minutes for it to switch itself
   off.
 
 ## Wi-Fi does not switch on
@@ -81,8 +81,9 @@ protect the battery. Charge it.
 
 - Wi-Fi needs at least 15 % battery, or 3.5 V. On the charger this limit does
   not apply.
-- The Clip's access point switches itself off after three minutes without a
-  client. Switch it on again from the app or with `AT+WIFI=on`.
+- The Wi-Fi switches itself off five minutes after the last sync or command,
+  also with a phone still connected. Switch it on again from the app, with
+  `AT+WIFI=on`, or — in router mode — `AT+WSTA=on`.
 - In router mode, check the network name and password with `AT+WSTA?`, and
   prefer a 5 GHz network. Diagnostics: `AT+WSTA=diag`.
 

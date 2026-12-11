@@ -1291,10 +1291,15 @@ All fields are additive: a host written for the pre-STA firmware can ignore
 - Cannot start recording while WiFi is active
 - `AT+WIFI=on` always means **AP mode**: a running STA session is torn down first
 
-**Auto-off:** WiFi AP automatically stops after 3 minutes
-(`CONFIG_CLIP_WIFI_TIMEOUT_MS`; 0 disables) — the timer runs from AP start or
-the last client disconnect; **an associated client keeps the AP up**, even when idle.
-STA sessions ([AT+WSTA](#atwsta---wifi-sta-join-a-router)) are not auto-off.
+**Auto-off:** on battery the WiFi closes 5 minutes after the last thing that
+used it (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S`, 300; 0 disables) — a command or a
+file frame over UDP, a client joining or leaving the access point. It is the
+same rule with a client associated and in STA mode
+([AT+WSTA](#atwsta---wifi-sta-join-a-router)). While the charger supplies the
+device the WiFi stays up. Below the battery floor that refuses `AT+WIFI=on`,
+an open session closes 30 s after its last use; a transfer in progress
+finishes first. `AT+WSTA=diag` counts these switch-offs as `idle_offs`. The
+device sends `{"event":"wifi","status":"off"}` when it closes by itself.
 
 **Bring-up robustness:** every WiFi start power-cycles the nRF7002. The first
 power-on after a long idle can miss the bus driver's fixed handshake windows;
@@ -1397,7 +1402,9 @@ AT+WSTA?
   Both are stored in settings and survive a reboot.
 - A connect typically takes ~10 s (dual-band scan + association + DHCP); the
   command blocks until it succeeds or definitively fails (budget ~40 s).
-- **No auto-off**: a STA session stays up until `AT+WSTA=off`, until an
+- A STA session closes by the same rule as the access point: 5 minutes
+  after the last command or transfer on battery (`AT+WIFI=on` below), not on
+  the charger. Otherwise it stays up until `AT+WSTA=off`, until an
   `AT+WIFI=on|off` switches back to AP mode, or until the router drops the
   device (the device then sends `{"event":"wifi","status":"off"}` and returns
   to IDLE).
@@ -1436,7 +1443,8 @@ AT+WSTA?
   `mfp` 0/1/2) or `-` when the SSID is not visible.
 - `AT+WSTA=diag` — supplicant state, event counters (`ev` = association results /
   disconnect results / DHCP leases seen since boot), `conn_ms` (request →
-  association result), `calls` (`wifi_on`/`wifi_off`/connect), system-heap
+  association result), `calls` (`wifi_on`/`wifi_off`/connect), `idle_offs`
+  (how often the Wi-Fi closed itself for idling), system-heap
   free bytes and high-water mark, audio thread stack head-room, plus reset
   forensics: `resetreas` (nRF `RESETREAS` of the current boot, decimal — why
   the previous run ended: 1 pin reset, 2 watchdog, 4 software request,

@@ -178,6 +178,11 @@ static void udp_server_thread(void *p1, void *p2, void *p3)
                 transport_udp_update_active(true);
                 client_active = true;
             }
+            /* A heartbeat alone does not count: a client that only holds its
+             * socket open does not keep the radio on. */
+            if (udp_recv_buf[0] != UDP_FRAME_HEARTBEAT) {
+                wifi_activity_touch();   /* the idle count starts again */
+            }
             handle_packet(udp_recv_buf, ret);
         }
     }

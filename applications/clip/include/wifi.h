@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <zephyr/kernel.h>   /* k_timeout_t for wifi_wait_ops_done */
+#include <stdint.h>
 
 /**
  * @brief WiFi AP configuration
@@ -87,6 +88,19 @@ bool wifi_is_interface_up(void);
  * @return true if AP is running, false otherwise
  */
 bool wifi_ap_is_running(void);
+
+/* The Wi-Fi closes itself CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S after the last
+ * thing that used it (on battery; see wifi.c). Anything that uses it calls
+ * wifi_activity_touch(): every datagram received over UDP, every frame sent
+ * in a transfer, a client joining or leaving. Cheap enough per frame. */
+void wifi_activity_touch(void);
+
+/* How many times the Wi-Fi was switched off for idling (AT+WSTA=diag). */
+uint16_t wifi_idle_off_count(void);
+
+/* Called by the battery poll: below the Wi-Fi battery floor an open session
+ * is looked at again at once instead of at the end of the idle period. */
+void wifi_battery_changed(void);
 
 /**
  * @brief Get AP SSID

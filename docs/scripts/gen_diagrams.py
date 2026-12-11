@@ -468,7 +468,7 @@ def wifi_modes(c):
     c.link(209, 206, 285, 206, "lnb", tail=True, dash="5 4")
     c.label(247, 164, "Wi-Fi", cls="t")
     c.text(372, 276, "password: generated per device", 12.5, "middle", "t2", italic=True)
-    c.chips(36, 300, ["3-minute timeout", "one client", "15 % battery"], size=12.5)
+    c.chips(36, 300, ["5-minute idle timeout", "one client", "15 % battery"], size=12.5)
     c.text(36, 358, "Used by the phone app's Fast Sync and by tools that join the Clip.", 12.5,
            "start", "t2", italic=True)
 
@@ -482,7 +482,7 @@ def wifi_modes(c):
     c.link(676, 141, 612, 217, "lnb", tail=True)
     c.link(756, 141, 822, 217, "lnb", tail=True)
     c.label(650, 176, "joins (AT+WSTA)", anchor="end")
-    c.chips(508, 336, ["no timeout", "prefer 5 GHz"], size=12.5)
+    c.chips(508, 336, ["same 5-minute timeout", "prefer 5 GHz"], size=12.5)
     c.text(508, 372, "For servers and your own clients: nothing has to leave its network.", 12.5,
            "start", "t2", italic=True)
     c.text(c.w / 2, 412, "Same protocol and same port in both modes — only the address changes.",

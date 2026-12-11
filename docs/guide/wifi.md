@@ -19,7 +19,7 @@ The Clip has two Wi-Fi modes.
 | Address of the Clip | `192.168.4.1` | Assigned by the router |
 | Who reaches it | One client that has joined the Clip's network | Anything on the same network |
 | Who uses it | The phone app's Fast Sync; computers and tools that join the Clip | Computers, servers and your own clients — nothing has to leave its network |
-| Switches itself off | Three minutes after the last client disconnected | No — until `AT+WSTA=off`, or when the router is gone |
+| Switches itself off | Five minutes after the last sync or command — not on the charger | The same rule; otherwise until `AT+WSTA=off`, or when the router is gone |
 | Firmware | Always | 1.0.0 and later |
 
 The UDP port is `8089` in both modes and the transfer protocol is the same —
@@ -40,9 +40,9 @@ see [UDP File Transfer](../protocol/udp.md).
 - **Recording.** Wi-Fi and recording are mutually exclusive: `AT+START` is
   refused while Wi-Fi is up, and `AT+WIFI=on` (or `AT+WSTA`) while a recording
   runs or is paused. Stop the recording first.
-- **Timeout.** The access point stops itself three minutes after it started
-  or after the last client disconnected. A client that stays connected keeps
-  it up.
+- **Timeout.** The Wi-Fi switches itself off five minutes after the last
+  sync or command — also with a phone still connected. On the charger it stays
+  on. Switch it on again from the app or with `AT+WIFI=on`.
 - **Bluetooth during a Wi-Fi start.** The Clip slows its Bluetooth link down
   while Wi-Fi is up. In a few starts out of a hundred the Bluetooth link is
   lost when the Wi-Fi radio is switched on, although the Wi-Fi itself comes
@@ -82,6 +82,8 @@ Notes:
 - **The credentials are saved.** `AT+WSTA=on` reconnects with the stored
   network. `AT+FACTORY` clears them.
 - **Recording is refused** while the Clip is connected to a router.
+- **Timeout.** The same rule as the access point: five minutes without a
+  command or a transfer switch it off on battery. `AT+WSTA=on` brings it back.
 - `AT+WIFI` keeps meaning the access point: it ends a router session first.
 - `AT+WSTA=off` and `AT+WIFI=off` sent over the Wi-Fi are answered first and
   carried out right after; the reply confirms the request, not the result.

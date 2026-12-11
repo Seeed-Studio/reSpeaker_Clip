@@ -382,12 +382,17 @@ config CLIP_UDP_NACK_BACKOFF_MS
 # WiFi Configuration
 # =============================================================================
 
-config CLIP_WIFI_TIMEOUT_MS
-	int "WiFi AP auto-off timeout (ms), 0 to disable"
-	default 180000
+config CLIP_WIFI_IDLE_TIMEOUT_S
+	int "Wi-Fi auto-off: idle seconds before the Wi-Fi is switched off, 0 to disable"
+	default 300
+	range 0 3600
 	help
-	  Time in milliseconds before WiFi AP is automatically disabled.
-	  Timer starts after AP is enabled, restarts on client disconnect.
+	  On battery the Wi-Fi closes this many seconds after the last thing
+	  that used it (a command or a file frame over UDP, a client joining
+	  or leaving the access point), in AP mode and in STA mode alike,
+	  whether or not a station is associated. It stays up while the
+	  charger supplies the device. Below the battery floor that refuses
+	  AT+WIFI=on an open session closes after 30 s without a transfer.
 	  Set to 0 to disable auto-off.
 
 config CLIP_STA_RECORDING

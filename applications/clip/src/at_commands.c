@@ -1025,12 +1025,13 @@ static int cmd_wsta_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             wifi_call_stats(&c_on, &c_off, &c_conn);
             snprintf(data, sizeof(data),
                      "{\"supp\":\"%s\",\"ev\":\"%u/%u/%u\",\"conn_ms\":%d,"
-                     "\"calls\":\"%u/%u/%u\",\"heap_free\":%u,"
+                     "\"calls\":\"%u/%u/%u\",\"idle_offs\":%u,\"heap_free\":%u,"
                      "\"heap_max_used\":%u,\"audio_stack_free\":%u,"
                      "\"resetreas\":%u,\"fault\":\"%s\"}",
                      wifi_supp_state_name(), (unsigned)ev_conn, (unsigned)ev_disc,
                      (unsigned)ev_addr, conn_ms, (unsigned)c_on, (unsigned)c_off,
-                     (unsigned)c_conn, (unsigned)heap_free, (unsigned)heap_max,
+                     (unsigned)c_conn, (unsigned)wifi_idle_off_count(),
+                     (unsigned)heap_free, (unsigned)heap_max,
                      (unsigned)audio_thread_stack_free(),
                      (unsigned)fault_record_resetreas(), fault_record_get());
             return create_json_response(true, NULL, data, response, len);

@@ -368,6 +368,59 @@ class TestWhileWifiIsOn:
         await commands.delete_session(session_id)
 
 
+class TestWifiIdleOff:
+    """The Wi-Fi closes by itself after five idle minutes on battery — one
+    rule for the access point and for the router link
+    (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S`, with or without a client).
+
+    Asking the state over BLE is not "using the Wi-Fi": these tests poll
+    that way and send nothing over UDP. Not covered here, neither can be put
+    on the bench from pytest: the session stays up on the charger, and
+    closes after 30 s once the battery is below the Wi-Fi floor."""
+
+    IDLE_S = 300
+
+    async def closes_by_itself(self, device: ClipDevice, commands: ClipCommands):
+        before = data(await device.send_command("AT+WSTA=diag", timeout=15))["idle_offs"]
+        started = time.monotonic()
+
+        for _ in range(40):                          # up to 400 s
+            if (await commands.get_state()).state == "IDLE":
+                break
+            await asyncio.sleep(10)
+        elapsed = time.monotonic() - started
+
+        assert (await commands.get_state()).state == "IDLE", f"still up after {elapsed:.0f} s"
+        # Polled every 10 s: the switch-off came about 300 s after the last use.
+        assert self.IDLE_S - 2 <= elapsed <= self.IDLE_S + 25, f"after {elapsed:.0f} s"
+        assert data(await device.send_command("AT+WIFI?"))["running"] is False
+        assert data(await device.send_command("AT+WSTA=diag"))["idle_offs"] == before + 1
+
+    async def test_the_access_point_closes_after_five_idle_minutes(self, device: ClipDevice,
+                                                                  commands: ClipCommands):
+        if data(await device.send_command("AT+BATT?", timeout=15))["vbus"]:
+            pytest.skip("on the charger the Wi-Fi stays up")
+        async with access_point(device, commands):
+            await self.closes_by_itself(device, commands)
+
+    async def test_the_router_link_closes_after_five_idle_minutes(self, device: ClipDevice,
+                                                                 commands: ClipCommands):
+        if not data(await device.send_command("AT+WSTA?", timeout=15))["ssid"]:
+            pytest.skip("the device has no STA credentials (AT+WSTA=<ssid>,<psk>)")
+        if data(await device.send_command("AT+BATT?", timeout=15))["vbus"]:
+            pytest.skip("on the charger the Wi-Fi stays up")
+        await commands.ensure_idle()
+        assert data(await device.send_command("AT+WSTA=on", timeout=60))["mode"] == "sta"
+        try:
+            await self.closes_by_itself(device, commands)
+        finally:
+            try:
+                await device.send_command("AT+WSTA=off", timeout=30)
+            except Exception:  # noqa: BLE001
+                pass
+            await wait_idle(commands)
+
+
 @pytest.mark.slow
 class TestWhileTransferring:
     """A download is not a state (GSTAT says IDLE) and does not block a

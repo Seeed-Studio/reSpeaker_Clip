@@ -977,6 +977,9 @@ static void read_and_update(void)
 	k_mutex_lock(&battery_mutex, K_FOREVER);
 	read_and_update_locked();
 	k_mutex_unlock(&battery_mutex);
+	/* A reading can change what an open Wi-Fi session is allowed to do
+	 * (battery below its floor, charger plugged or pulled). */
+	wifi_battery_changed();
 }
 
 /* NPM1300 event callback — called from system work queue context */

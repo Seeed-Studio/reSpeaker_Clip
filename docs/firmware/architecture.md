@@ -554,7 +554,7 @@ enum transfer_state {
 
 **Low-battery start guard**: starting the AP is refused while discharging below `CONFIG_CLIP_WIFI_MIN_BATTERY_PERCENT` (default 15%) or `CONFIG_CLIP_WIFI_MIN_BATTERY_MV` (default 3500 mV); charging or VBUS bypasses both (external power feeds the system). `AT+WIFI=on` returns `{"ok":false,"msg":"Battery too low, charge first"}`; the `CLIP_EVENT_WIFI_ON` transition enforces the same guard for non-AT callers. An AP that is already running is left alone.
 
-**WiFi Auto-Off**: WiFi AP automatically disables after a configurable timeout (`CONFIG_CLIP_WIFI_TIMEOUT_MS`, default 180000ms = 3 minutes). The timeout timer starts when WiFi is enabled and restarts on client disconnect. Set to 0 to disable auto-off. This prevents unnecessary power drain when WiFi is left on but unused.
+**Wi-Fi Auto-Off**: one idle rule for both modes (`wifi_activity_touch()`, `wifi_idle_work`): on battery the Wi-Fi switches itself off `CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S` (300 s) after the last thing that used it — every datagram received over UDP, every data frame sent in a transfer, a client joining or leaving the access point. It no longer matters whether a station is associated. While VBUS is present it stays up; below the Wi-Fi battery floor an open session closes after 30 s without a transfer (`wifi_battery_changed()`, called from the battery poll, looks again at once). It replaced an AP-only 3-minute timer that a connected client cancelled for good.
 
 **BLE/WiFi Coexistence**: `CONFIG_NRF70_SR_COEX=y` with PTA configuration for 5GHz band.
 
@@ -1088,7 +1088,7 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | CLIP_UDP_HEARTBEAT_INTERVAL_MS | 5000 | Declared but unused: heartbeats are sent by the client |
 | CLIP_UDP_CONNECTION_TIMEOUT_MS | 30000 | UDP connection timeout |
 | CLIP_STORAGE_CHUNK_SIZE | 4096 | Storage write buffer size |
-| CLIP_WIFI_TIMEOUT_MS | 180000 | WiFi AP auto-off timeout (ms), 0 to disable |
+| CLIP_WIFI_IDLE_TIMEOUT_S | 300 | Wi-Fi auto-off: idle seconds before the Wi-Fi is switched off (both modes, on battery), 0 to disable |
 | CLIP_WIFI_MIN_BATTERY_PERCENT | 15 | Minimum displayed SoC (%) to start WiFi; 0 disables |
 | CLIP_WIFI_MIN_BATTERY_MV | 3500 | Minimum battery voltage (mV) to start WiFi; 0 disables |
 
