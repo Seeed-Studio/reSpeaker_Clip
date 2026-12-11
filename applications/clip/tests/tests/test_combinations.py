@@ -24,7 +24,7 @@ import pytest
 
 from clip import ClipCommands, ClipDevice, FileTransfer
 
-from .at_reply import data, ok, refused
+from .at_reply import data, ok, refused, refused_saying
 
 DESTRUCTIVE_GUARDED = ["AT+FACTORY", "AT+FACTORY=please", "AT+PAIR=foo"]
 
@@ -343,7 +343,9 @@ class TestWhileWifiIsOn:
                 refused(await device.send_command(command), "WiFi active, cannot record")
             refused(await device.send_command("AT+PAUSE"), "Not recording")
             refused(await device.send_command("AT+RESUME"), "Not paused")
-            refused(await device.send_command("AT+MARK"), "Not recording")
+            # MARK names the last recording: there is none after a fresh boot
+            # whose earlier recordings were deleted again.
+            refused_saying(await device.send_command("AT+MARK"), "No active session", "Not recording")
             refused(await device.send_command("AT+CANCEL"), "No active transfer")
 
             status = data(await device.send_command("AT+WIFI?"))
