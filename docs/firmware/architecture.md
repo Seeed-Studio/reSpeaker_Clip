@@ -56,7 +56,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |                   Application Layer                      |
 |  +-------------+  +-------------+  +-----------------+  |
 |  | Event       |  | AT Server   |  | Button          |  |
-|  | Dispatcher  |  | (35 cmds)   |  | Handler         |  |
+|  | Dispatcher  |  | (36 cmds)   |  | Handler         |  |
 |  +-------------+  +-------------+  +-----------------+  |
 +---------------------------------------------------------+
 |                    Service Layer                         |
@@ -113,7 +113,7 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 |  | AT Server     |  | Transport      |  | Transfer    |  |
 |  | (dedicated    |  | Abstraction    |  | Manager     |  |
 |  |  thread)      |  | Layer          |  | (dedicated  |  |
-|  | 35 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
+|  | 36 commands   |  | BLE/UDP/USB    |  |  thread)    |  |
 |  +---------------+  +----------------+  +-------------+  |
 |                                                         |
 |  +---------------------------------------------------+ |
@@ -304,7 +304,7 @@ struct at_command {
 };
 ```
 
-**Registered Commands (33):**
+**Registered Commands (36):**
 
 | Command | Operations | Description |
 |---------|-----------|-------------|
@@ -319,6 +319,7 @@ struct at_command {
 | POWEROFF | EXEC | Enter PMIC ship mode |
 | FACTORY | SET, EXEC | Factory reset (requires confirmation; formats SD + reboot) |
 | PAIR | SET, QUERY | Query pairing status, or `AT+PAIR=reset`: clear the bonds, erase the card, reboot |
+| AUTODEL | SET, QUERY, EXEC | Auto-delete policy, kept for the clients that still send it: stored and reported, nothing is deleted |
 | SN | SET, QUERY | Product serial number (write-once; rewrite requires the device MAC) |
 | REBOOT | EXEC | Reboot device (optionally clear bonds) |
 | DFU | EXEC | Reboot into MCUboot recovery mode |
@@ -342,6 +343,7 @@ struct at_command {
 | WSCAN | SET, QUERY, EXEC | Networks in range, to choose a router from a list: `AT+WSCAN` scans, `AT+WSCAN?<page>` reads a page |
 | UDP | SET, QUERY, EXEC | Sync server for phone-less LAN sync: `AT+UDP=<ip>,<port>`, `auto,<0\|1>` |
 | GC | EXEC | Remove empty session leftovers on demand |
+| PURGE | EXEC | Delete every recording on the card, synced or not |
 
 **Response Format**: JSON over the originating transport.
 ```json

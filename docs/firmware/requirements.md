@@ -271,7 +271,7 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 #### 3.3.5 AT Command Set
 
-The device has 35 commands in 1.0.0, each specified in the
+The device has 36 commands in 1.0.0, each specified in the
 [AT Command Reference](../protocol/at-commands.md):
 
 | Area | Commands |
@@ -280,7 +280,7 @@ The device has 35 commands in 1.0.0, each specified in the
 | Recording | `AT+START`, `AT+STOP`, `AT+PAUSE`, `AT+RESUME`, `AT+MARK`, `AT+LIST`, `AT+MARKS`, `AT+GC`, `AT+PURGE` |
 | Recordings and transfer | `AT+DOWNLOAD`, `AT+CANCEL`, `AT+DELETE`, `AT+FORMAT` |
 | Connectivity | `AT+WIFI`, `AT+WSTA`, `AT+WSCAN`, `AT+WIFICFG`, `AT+UDP`, `AT+USB`, `AT+NAME` |
-| Configuration | `AT+MODE`, `AT+BRIGHTNESS`, `AT+LOG` |
+| Configuration | `AT+MODE`, `AT+BRIGHTNESS`, `AT+LOG`, `AT+AUTODEL` |
 | Maintenance | `AT+DFU`, `AT+POWEROFF`, `AT+FACTORY`, `AT+PAIR`, `AT+REBOOT` |
 
 #### 3.3.6 File Transfer Protocol
