@@ -1834,7 +1834,7 @@ static int cmd_mark_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
      * audio thread may still be initialising — answering "Not recording"
      * there was misleading (bug report CLIP-015-001, note 8). */
     if (rtc_stream_session_active()) {
-        LOG_WRN("MARK not supported in RTC mode");
+        LOG_DBG("MARK not supported in RTC mode");
         return create_json_response(false, "MARK not supported in RTC mode",
                                    NULL, response, len);
     }
@@ -1885,7 +1885,7 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     }
 
     if (storage_ensure_mounted() != 0) {
-        LOG_WRN("SD card not mounted for AT+LIST");
+        LOG_DBG("SD card not mounted for AT+LIST");
         return create_json_response(false, "SD card not mounted", NULL, response, len);
     }
 

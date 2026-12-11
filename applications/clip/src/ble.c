@@ -792,12 +792,12 @@ static ssize_t cmd_recv_write(struct bt_conn *conn,
 
     /* Ignore offset for now */
     if (offset != 0) {
-        LOG_WRN("Unexpected offset: %u", offset);
+        LOG_DBG("Unexpected offset: %u", offset);
     }
 
     /* Validate length */
     if (len == 0 || len >= 256) {
-        LOG_WRN("Invalid command length: %u", len);
+        LOG_DBG("Invalid command length: %u", len);
         return BT_GATT_ERR(BT_ATT_ERR_INVALID_PDU);
     }
 

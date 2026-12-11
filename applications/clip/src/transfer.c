@@ -98,10 +98,10 @@ static int transfer_busy_check(const char *session_id, struct transport *tp)
         strcmp(current_transfer.session_id, session_id) == 0;
 
     if (same_leg) {
-        LOG_WRN("xfer reissue %s ignored", session_id);
+        LOG_DBG("xfer reissue %s ignored", session_id);
         return 0;
     }
-    LOG_WRN("Transfer already active");
+    LOG_DBG("Transfer already active");
     return -EBUSY;
 }
 static int send_file_complete_event(const char *filename);
@@ -487,7 +487,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
             generate_filename(current_transfer.total_files, last_transferred_file);
         }
     } else {
-        LOG_WRN("bad start file %s, from begin", start_file);
+        LOG_DBG("bad start file %s, from begin", start_file);
         current_transfer.file_index = 0;
     }
 

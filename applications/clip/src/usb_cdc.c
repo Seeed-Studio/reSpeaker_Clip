@@ -225,12 +225,12 @@ int usb_cdc_enable(void)
 	}
 
 	if (audio_is_recording()) {
-		LOG_WRN("USB blocked: recording");
+		LOG_DBG("USB blocked: recording");
 		return -EBUSY;
 	}
 
 	if (transfer_is_active()) {
-		LOG_WRN("USB blocked: transfer");
+		LOG_DBG("USB blocked: transfer");
 		return -EBUSY;
 	}
 

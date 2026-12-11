@@ -88,7 +88,7 @@ bool udp_push_source_ok(const struct sockaddr *addr)
 		return true;
 	}
 	if (++dropped % 20 == 1) {
-		LOG_WRN("UDP datagram from a host other than the sync server dropped");
+		LOG_DBG("UDP datagram from a host other than the sync server dropped");
 	}
 	return false;
 }

@@ -362,7 +362,7 @@ static enum mgmt_cb_return mcumgr_dfu_cb(uint32_t event, enum mgmt_cb_return pre
             }
             k_mutex_unlock(&ota_mutex);
         } else {
-            LOG_WRN("DFU: invalid data ptr");
+            LOG_DBG("DFU: invalid data ptr");
         }
     } else if (event == MGMT_EVT_OP_IMG_MGMT_DFU_PENDING) {
         k_mutex_lock(&ota_mutex, K_FOREVER);
@@ -640,7 +640,7 @@ void clip_event_process(void)
         }
 
         if (item.event >= CLIP_EVENT_COUNT) {
-            LOG_WRN("Invalid event: %d", item.event);
+            LOG_DBG("Invalid event: %d", item.event);
             goto notify;
         }
 
@@ -686,7 +686,7 @@ void clip_event_process(void)
          * ~10 s, and the button still started recordings in that window —
          * the format then pulled the card from under the microphone. */
         if (clip_data_reset_pending() && item.event == CLIP_EVENT_START) {
-            LOG_WRN("Recording blocked: data reset in progress");
+            LOG_DBG("Recording blocked: data reset in progress");
             if (item.result) {
                 item.result->result = CLIP_EVENT_INVALID;
             }
@@ -878,7 +878,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * refuse new recordings until charging/recovery (VBUS exempts —
          * external power feeds the system). */
         if (!battery_recording_allowed()) {
-            LOG_WRN("START refused: battery critical");
+            LOG_DBG("START refused: battery critical");
             display_post_error("Battery Low");
             return CLIP_EVENT_ERROR;
         }
@@ -887,7 +887,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
             /* RTC session: pipeline only — no SD session, works on a full
              * card, but requires a BLE consumer ready to subscribe. */
             if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
-                LOG_WRN("RTC refused: BLE link or data notify not ready");
+                LOG_DBG("RTC refused: BLE link or data notify not ready");
                 return CLIP_EVENT_INVALID;
             }
 
@@ -925,7 +925,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
         struct storage_stats st;
         storage_get_stats(&st);   /* refresh free/total */
         if (storage_is_full()) {
-            LOG_WRN("Storage full, refusing recording");
+            LOG_DBG("Storage full, refusing recording");
             display_post_error("Storage Full");
             ble_notify_event("storage", "full");
             return CLIP_EVENT_ERROR;
@@ -1094,7 +1094,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * covers any other future caller. An already-running AP is left
          * alone (idempotent re-issue). */
         if (!wifi_ap_is_running() && !battery_wifi_allowed()) {
-            LOG_WRN("WiFi start refused: battery too low");
+            LOG_DBG("WiFi start refused: battery too low");
             display_post_error("Battery Low");
             return CLIP_EVENT_INVALID;
         }
