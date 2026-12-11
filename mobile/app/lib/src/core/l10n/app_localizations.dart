@@ -1768,8 +1768,9 @@ class AppLocalizations {
   String get unpairDeviceMessage =>
       _localizedValues[locale.languageCode]?['unpairDeviceMessage'] ??
       'Required before this device can pair with another phone.\n\n'
-          'Clears pairing info on the device and disconnects. '
-          'Recordings on the device are not deleted.';
+          'Clears the pairing on the device and disconnects. For privacy, every '
+          'recording still on the device is deleted too. Sync what you want to '
+          'keep first.';
   String get unpairConfirm =>
       _localizedValues[locale.languageCode]?['unpairConfirm'] ?? 'Unpair';
   String get unpairDoneSnack =>
@@ -1836,7 +1837,8 @@ class AppLocalizations {
       'Reset Device';
   String get resetDeviceMessage =>
       _localizedValues[locale.languageCode]?['resetDeviceMessage'] ??
-      'This will reset all device parameters to factory defaults.';
+      'This will reset all device parameters to factory defaults and erase '
+          'every recording on the device. Sync what you want to keep first.';
   String get resetDoneSnack =>
       _localizedValues[locale.languageCode]?['resetDoneSnack'] ??
       'Reset initiated (Demo)';
@@ -1870,9 +1872,10 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['unbindConfirm'] ?? 'Unbind';
   String get unbindDeviceMessage =>
       _localizedValues[locale.languageCode]?['unbindDeviceMessage'] ??
-      'Disconnects if connected, clears pairing on the device when connected, '
-          'then removes this device from the app list. '
-          'Does not delete recordings on the device.';
+      'Disconnects and clears the pairing on the device, then removes it from '
+          'this app. For privacy, every recording still on the device is deleted '
+          'too. Sync what you want to keep first. If the device is not connected, '
+          'it is only removed from the list.';
   String get unbindIosForgetReminderTitle =>
       _localizedValues[locale.languageCode]?['unbindIosForgetReminderTitle'] ??
       'Device unbound';
@@ -4144,8 +4147,9 @@ class AppLocalizations {
       'unpairDeviceTitle': 'Unpair Device',
       'unpairDeviceMessage':
           'Required before this device can pair with another phone.\n\n'
-              'Clears pairing info on the device and disconnects. '
-              'Recordings on the device are not deleted.',
+              'Clears the pairing on the device and disconnects. For privacy, '
+              'every recording still on the device is deleted too. Sync what you '
+              'want to keep first.',
       'unpairConfirm': 'Unpair',
       'unpairDoneSnack': 'Pairing cleared',
       'unpairFailedSnack': 'Unpair failed, please try again later',
@@ -4176,7 +4180,8 @@ class AppLocalizations {
           'Disconnected. Device keeps running. You can reconnect anytime.',
       'resetDeviceTitle': 'Reset Device',
       'resetDeviceMessage':
-          'This will reset all device parameters to factory defaults.',
+          'This will reset all device parameters to factory defaults and erase '
+              'every recording on the device. Sync what you want to keep first.',
       'resetDoneSnack': 'Reset initiated (Demo)',
       'resetSentSnack':
           'Command sent. Device will factory reset and reboot. Connection closed.',
@@ -4192,9 +4197,10 @@ class AppLocalizations {
       'unbindDeviceTitle': 'Unbind Device',
       'unbindConfirm': 'Unbind',
       'unbindDeviceMessage':
-          'Disconnects if connected, clears pairing on the device when connected, '
-              'then removes this device from the app list. '
-              'Does not delete recordings on the device.',
+          'Disconnects and clears the pairing on the device, then removes it '
+              'from this app. For privacy, every recording still on the device is '
+              'deleted too. Sync what you want to keep first. If the device is not '
+              'connected, it is only removed from the list.',
       'unbindIosForgetReminderTitle': 'Device unbound',
       'unbindIosForgetReminderMessage':
           'Pairing on the device has been cleared, but the phone usually still keeps the old Bluetooth record.\n\n'
@@ -5415,7 +5421,7 @@ class AppLocalizations {
       'unpairDeviceAction': '取消配对',
       'unpairDeviceTitle': '取消配对',
       'unpairDeviceMessage': '需要先取消配对，本设备才能与其他手机配对。\n\n'
-          '将清除设备上的配对信息并断开连接，不会删除设备上的录音。',
+          '将清除设备上的配对信息并断开连接。为保护隐私，设备上剩余的全部录音也会被删除，需要保留的请先同步。',
       'unpairConfirm': '取消配对',
       'unpairDoneSnack': '已取消配对',
       'unpairFailedSnack': '取消配对失败，请稍后重试',
@@ -5437,7 +5443,7 @@ class AppLocalizations {
       'disconnectedSnack': '已断开连接',
       'disconnectSentSnack': '已断开连接，设备将保持运行，可随时重新连接。',
       'resetDeviceTitle': '重置设备',
-      'resetDeviceMessage': '将恢复设备所有参数为出厂设置。',
+      'resetDeviceMessage': '将恢复设备所有参数为出厂设置，并删除设备上的全部录音。需要保留的请先同步。',
       'resetDoneSnack': '已发起重置（演示）',
       'resetSentSnack': '已发送指令，设备将恢复出厂设置并重启，连接已断开。',
       'resetConfirm': '重置',
@@ -5450,7 +5456,7 @@ class AppLocalizations {
       'unbindDeviceTitle': '解绑设备',
       'unbindConfirm': '解绑',
       'unbindDeviceMessage':
-          '将断开连接；若当前已连接，会清除设备上的配对信息，并从本 App 设备列表中移除。不会删除设备上的录音。',
+          '断开连接并清除设备上的配对信息，然后将设备从本 App 移除。为保护隐私，设备上剩余的全部录音也会被删除，需要保留的请先同步。设备未连接时，仅从列表中移除。',
       'unbindIosForgetReminderTitle': '已解绑',
       'unbindIosForgetReminderMessage': '设备端配对信息已清除，但手机系统蓝牙里通常仍会保留该设备。\n\n'
           '重新连接前，请打开「设置 > 蓝牙」，找到该设备并选择「忽略此设备 / 取消配对」，再返回 App 重新添加。',

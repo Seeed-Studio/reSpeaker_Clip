@@ -61,8 +61,10 @@ access point. What router mode is for is described in
 ## Unbind
 
 **Unbind Device** disconnects the Clip, clears the pairing on the device and
-removes it from the app's list. The recordings on the device are kept. Use it
-before pairing the Clip with another phone. On iOS, also forget the Clip in
+removes it from the app's list. The Clip holds recordings, so for privacy
+this also **erases every recording on the device** — sync what you want to
+keep first. Use it before pairing the Clip with another phone. A Clip that is
+not connected is only removed from the list. On iOS, also forget the Clip in
 the phone's Bluetooth settings afterwards.
 
 ## Reset
