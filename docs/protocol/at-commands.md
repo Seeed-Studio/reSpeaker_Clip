@@ -1453,17 +1453,33 @@ AT+WSTA?
   (how often the Wi-Fi closed itself for idling), system-heap
   free bytes and high-water mark, audio thread stack head-room, plus reset
   forensics: `resetreas` (nRF `RESETREAS` of the current boot, decimal — why
-  the previous run ended: 1 pin reset, 2 watchdog, 4 software request,
-  8 lock-up, 0x10000 brown-out) and `fault` (the fatal error that rebooted
-  the previous run, e.g. `fault 3 thr wifi_worker pc 000c1234`; empty if none).
+  the previous run ended: 1 pin reset, 2 watchdog, 4 debugger, 8 software
+  request, 16 lock-up, 32 woken from off; a power cycle leaves 0; it is
+  cleared once read, so it names the last reset only) and
+  `fault` (what ended the previous run: `fatal <n>` for a recorded fatal
+  error — `<n>` is Zephyr's reason: 0 CPU exception, 1 spurious interrupt,
+  2 stack check failed, 3 kernel oops, 4 kernel panic, 16–21 memory
+  management fault, 22–28 bus fault, 29–36 usage fault (30 divide by zero,
+  31 unaligned access, 32 stack overflow, 36 undefined instruction), 37–44
+  secure fault — or the hardware watchdog's `wdt: main loop stalled` for a
+  main thread that hung; empty if none).
   Both are cleared by a power cycle. Treat `fault` as the verdict:
-  `resetreas` is only a hint - the bench unit also reads 8 after an
-  ordinary `AT+REBOOT`.
+  `resetreas` is only a hint — the device also reads 8 after an ordinary
+  `AT+REBOOT`. The record is one byte that the chip keeps across every
+  reset, so it holds the reason and not the thread or the program counter:
+  those are logged before the reboot (console, or the SD card when the log
+  is on).
 
 **Crash behaviour:** a CPU fault or stack overflow reboots the device (it does
 not halt until power-cycled); the fault is recorded as above. If the device
 simply restarts with `fault` empty, the reset was external — check
-`resetreas` (brown-out, pin reset, lock-up).
+`resetreas` (pin reset, lock-up, watchdog, power cut).
+
+**Watchdog:** a hang that is not a fault is caught by the hardware watchdog.
+A main thread that makes no progress for 120 s is left to the watchdog and
+the device restarts about 3 minutes after the hang began, with
+`fault` = `wdt: main loop stalled` and `resetreas` 2. A device whose
+interrupts stopped restarts with `resetreas` 2 and `fault` empty.
 
 ##### AT+WSCAN - Networks in Range (choose a router from a list)
 

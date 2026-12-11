@@ -103,6 +103,21 @@ config CLIP_SD_IDLE_DELAY_MS
 	int "SD card idle power-off delay (ms)"
 	default 45000
 
+config CLIP_WDT_TIMEOUT_S
+	int "Hardware watchdog timeout (s): a stuck device is reset after this"
+	default 60
+
+config CLIP_WDT_STALL_S
+	int "Seconds without progress of the main thread before the watchdog is left to expire"
+	default 120
+	range 45 600
+	help
+	  The main loop comes round at least this often when it is healthy. A
+	  longer time without a loop means it hangs in an event handler: the
+	  feeder stops and the watchdog resets the device CLIP_WDT_TIMEOUT_S
+	  later. Must leave room for a slow but legitimate handler (a recording
+	  stop on a busy card, a power-off).
+
 config CLIP_ADV_FAST_TIMEOUT_MS
 	int "BLE fast advertising timeout before dropping to slow (ms)"
 	default 30000

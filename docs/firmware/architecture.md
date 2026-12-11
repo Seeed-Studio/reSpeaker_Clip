@@ -178,17 +178,30 @@ The main thread runs a blocking event loop using `k_msgq` for events and `k_sem`
 **Main Loop** (`clip_main_loop()`):
 ```c
 while (true) {
-    /* K_FOREVER when idle (allows deep idle); 1s tick while recording
-     * to advance the recording-time counter. */
+    /* 1s tick while recording (the recording-time counter); otherwise a 30 s
+     * poll, so that the watchdog feeder sees this loop make progress. */
     k_timeout_t wait = (clip_event_get_state() == CLIP_STATE_RECORDING)
-                       ? K_MSEC(1000) : K_FOREVER;
-    clip_event_wait(wait);             // Wait for events (or 1s while recording)
+                       ? K_MSEC(1000) : K_SECONDS(WDT_POLL_S);
+    atomic_inc(&main_loops);           // The loop's progress, read by the feeder
+    clip_event_wait(wait);             // Wait for events (or the timeout)
     clip_event_process();              // Process all pending events
     if (clip_event_get_state() == CLIP_STATE_RECORDING) {
         g_ctx.status.recording_time++;
     }
 }
 ```
+
+**Hardware watchdog** (`clip_watchdog_start()`, `clip_wdt_feed()`): the nRF
+WDT (`CONFIG_WATCHDOG`) runs with a 60 s timeout (`CONFIG_CLIP_WDT_TIMEOUT_S`)
+and is fed from a 15 s timer, so a device whose interrupts or kernel stop is
+reset. The feed stops when the main loop has made no progress for 120 s
+(`CONFIG_CLIP_WDT_STALL_S`) — because the loop waits with a timeout instead
+of forever, that means it hangs in an event handler. The stall is noted in
+a retention register (`GPREGRET[1]`) — one byte the chip keeps across every reset, where a fatal
+error leaves its reason code too (`.noinit` RAM does not survive a reset on
+this board) — so the next boot answers `AT+WSTA=diag` with
+`fault: "wdt: main loop stalled"` and `resetreas: 2`. A halt on a debugger
+pauses the WDT; power-off is a PMIC ship mode, which removes the supply.
 
 ### 3.2 Event Dispatcher (clip_event.c)
 

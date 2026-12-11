@@ -9,6 +9,7 @@
 #include <zephyr/logging/log_backend.h>
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/drivers/regulator.h>
+#include <zephyr/drivers/watchdog.h>
 #include <app_version.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/sys/mem_stats.h>
@@ -365,16 +366,68 @@ static void thread_stack_stats_cb(const struct k_thread *thread, void *user_data
 #endif
 }
 
+/*
+ * Hardware watchdog. The nRF WDT is fed from a timer, so a device whose
+ * interrupts or kernel have stopped is reset CONFIG_CLIP_WDT_TIMEOUT_S later.
+ * The feed stops once the main thread has not come round its loop for
+ * CONFIG_CLIP_WDT_STALL_S: that loop waits with a timeout instead of
+ * forever, so not coming round means it hangs in an event handler. The
+ * stall is noted for the next boot (AT+WSTA=diag: fault, resetreas 2).
+ */
+#define WDT_FEED_S 15   /* four feeds per default timeout */
+#define WDT_POLL_S 30   /* the main loop comes round at least this often */
+
+static const struct device *const clip_wdt = DEVICE_DT_GET(DT_NODELABEL(wdt));
+static atomic_t main_loops;
+
+static void clip_wdt_feed(struct k_timer *timer)
+{
+    static uint32_t seen;     /* main_loops at the tick before */
+    static uint32_t stalled;  /* ticks in a row without progress */
+    uint32_t loops = atomic_get(&main_loops);
+
+    ARG_UNUSED(timer);
+    if (loops != seen) {
+        seen = loops;
+        stalled = 0;
+    } else if (++stalled * WDT_FEED_S >= CONFIG_CLIP_WDT_STALL_S) {
+        return;   /* not fed any more: the watchdog expires */
+    } else if ((stalled + 1) * WDT_FEED_S >= CONFIG_CLIP_WDT_STALL_S) {
+        fault_record_wdt_stall();   /* the last feed */
+    }
+    wdt_feed(clip_wdt, 0);
+}
+
+K_TIMER_DEFINE(clip_wdt_timer, clip_wdt_feed, NULL);
+
+static void clip_watchdog_start(void)
+{
+    struct wdt_timeout_cfg cfg = {
+        .window = {0, CONFIG_CLIP_WDT_TIMEOUT_S * MSEC_PER_SEC},
+        .callback = NULL,
+        .flags = WDT_FLAG_RESET_SOC,
+    };
+
+    if (!device_is_ready(clip_wdt) || wdt_install_timeout(clip_wdt, & cfg) < 0 ||
+        wdt_setup(clip_wdt, WDT_OPT_PAUSE_HALTED_BY_DBG) < 0) {
+        LOG_ERR("watchdog not armed");
+        return;
+    }
+    k_timer_start(&clip_wdt_timer, K_SECONDS(WDT_FEED_S), K_SECONDS(WDT_FEED_S));
+}
+
 void clip_main_loop(void)
 {
 
     int stats_counter = 0;
 
     while (true) {
-        /* Use K_FOREVER when not recording to allow deep idle;
-         * use 1s timeout during recording for time tracking */
+        /* 1 s during recording for time tracking; otherwise a slow poll, so
+         * that the watchdog feeder sees this loop make progress. The device
+         * idles between the wakes as it did with K_FOREVER. */
         k_timeout_t wait = (clip_event_get_state() == CLIP_STATE_RECORDING)
-                           ? K_MSEC(1000) : K_FOREVER;
+                           ? K_MSEC(1000) : K_SECONDS(WDT_POLL_S);
+        atomic_inc(&main_loops);
         clip_event_wait(wait);
 
         /* Process all pending events */
@@ -432,6 +485,7 @@ SYS_INIT(clip_xo_cap_init, POST_KERNEL, 0);
 int main(void)
 {
     fault_record_boot();
+    clip_watchdog_start();
 
     /* Print version and build info at startup */
     LOG_WRN("Clip Firmware v%s", CLIP_VERSION); /* WRN so it survives the module diet — boot evidence */

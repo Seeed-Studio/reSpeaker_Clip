@@ -139,16 +139,23 @@ void wifi_sta_event_stats(uint16_t *conn, uint16_t *disc, uint16_t *addr, int *c
 /* How many times wifi_on()/wifi_off()/wifi_sta_connect() ran (diag). */
 void wifi_call_stats(uint16_t *on, uint16_t *off, uint16_t *conn);
 
-/* One line describing the fatal error that rebooted the previous run of
- * this power cycle ("" if none). See fault_record.c. */
+/* What ended the previous run of this power cycle: "fatal <n>" (Zephyr's
+ * reason) for a recorded fatal error, "wdt: main loop stalled" for the
+ * watchdog, "" otherwise. See fault_record.c. */
 const char *fault_record_get(void);
 
 /* NRF_RESET->RESETREAS of the current boot: why the previous run ended
- * (bit 0 pin, 1 watchdog, 2 software request, 3 lock-up, 16 OFF wake...). */
+ * (bit 0 pin reset, 1 watchdog, 2 debugger, 3 software request, 4 lock-up,
+ * 5 woken from off; 0 after a power cycle). */
 uint32_t fault_record_resetreas(void);
 
-/* Call once at the very start of main(): captures RESETREAS. */
+/* Call once at the very start of main(): captures RESETREAS and reads the
+ * code the previous run left (fault_record_get()). */
 void fault_record_boot(void);
+
+/* The hardware watchdog says here why it stopped feeding: the next boot
+ * answers it in fault_record_get(). A register write, ISR-safe. */
+void fault_record_wdt_stall(void);
 
 /* Diag: id of the code that last wrote the "WiFi is up" flag (see wifi.c). */
 uint8_t wifi_ap_run_mark(void);

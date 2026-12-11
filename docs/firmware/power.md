@@ -13,6 +13,7 @@ All measurements are on the **3V3 rail** (firmware 1.0.0 baseline).
 | Debug build (UART console on) | ~350µA at 3.7V + ~570µA console leak |
 | BLE slow advertising (100–150 ms interval; see `ble.c`) | included in the ~350µA at 3.7V (not separately measured) |
 | Main/radio regulators on LDO instead of DCDC | add ~500–600µA |
+| Hardware watchdog (a 15 s feed timer and a 30 s poll of the main loop) | not measured; by estimate well under 1µA, a few hundred microseconds of run time per wake |
 
 ## Budget breakdown
 

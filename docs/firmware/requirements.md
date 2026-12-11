@@ -512,6 +512,8 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **NFR-2.5**: The system shall handle concurrent button and BLE/UDP commands
 
+**NFR-2.6**: The device shall reset itself when it hangs. The nRF hardware watchdog (`CONFIG_WATCHDOG`) is fed every 15 s with a 60 s timeout, so a device whose interrupts or kernel stop is reset; the feed stops when the main loop has made no progress for 120 s (`CONFIG_CLIP_WDT_STALL_S`), so an event handler that never returns is reset too. The next boot reports it: `resetreas` 2 and `fault` `wdt: main loop stalled`
+
 ### 5.3 Security Requirements
 
 **NFR-3.1**: BLE connection shall require LE Secure Connections pairing, Just Works association (see FR-3.2.5)
