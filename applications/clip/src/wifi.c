@@ -1553,9 +1553,12 @@ static void wifi_worker_fn(void *p1, void *p2, void *p3)
 	}
 }
 
-/* 4096: runs the net bring-up path (net_mgmt, DHCP server, coex config)
- * that previously lived on the 6K main stack alongside much more. */
-K_THREAD_DEFINE(wifi_worker_thread, 4096,
+/* Runs the net bring-up path (net_mgmt, DHCP server, coex config, a router
+ * join) that previously lived on the 6K main stack alongside much more.
+ * 6144: joined to a router the thread reached 4072 of its 4096 bytes on
+ * the bench (2026-12-11) -- 24 bytes from the stack guard. The 2 KB came
+ * from the AT server thread (CLIP_AT_SERVER_STACK_SIZE). */
+K_THREAD_DEFINE(wifi_worker_thread, 6144,
 		wifi_worker_fn, NULL, NULL, NULL,
 		5, 0, 0);
 

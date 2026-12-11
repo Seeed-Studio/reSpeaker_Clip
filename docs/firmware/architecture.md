@@ -285,7 +285,7 @@ int clip_post_event_sync(enum clip_event event, struct clip_event_result_info *i
 
 **Purpose**: Parse and dispatch AT commands from BLE and UDP transports.
 
-**Architecture**: The AT server runs on a dedicated thread (priority 7, stack 8192 in prj.conf). Commands arrive via a `k_msgq` queue (up to 10 items). Each queue item carries the raw command bytes, length, and transport type for response routing.
+**Architecture**: The AT server runs on a dedicated thread (priority 7, stack 6144 in prj.conf). Commands arrive via a `k_msgq` queue (up to 10 items). Each queue item carries the raw command bytes, length, and transport type for response routing.
 
 **Command Types:**
 ```c
@@ -931,22 +931,36 @@ Main thread: clip_event_process()
 
 *Effective values — `applications/clip/prj.conf` overrides several Kconfig defaults (noted below).*
 
-| Thread | Priority | Stack Size | Purpose |
-|--------|----------|------------|---------|
-| Main (event loop) | 0 | 6144 (CONFIG_MAIN_STACK_SIZE) | Event processing, state transitions |
-| WiFi worker | 5 | 4096 (wifi.c `K_THREAD_DEFINE`) | Blocking AP bring-up/teardown (queued from dispatcher) |
-| Audio recording | 0 | 32768 (CONFIG_CLIP_AUDIO_STACK_SIZE) | DMIC read, DSP, Opus encode, storage write |
-| AT Server | 7 | 8192 (CONFIG_CLIP_AT_SERVER_STACK_SIZE, prj.conf; Kconfig default 4096) | AT command parsing and dispatch |
-| Transfer | 5 | 4096 (CONFIG_CLIP_TRANSFER_STACK_SIZE, prj.conf; Kconfig default 16384) | File transfer (read + send chunks) |
-| UDP Server | 5 | 2048 (CONFIG_CLIP_UDP_THREAD_STACK_SIZE, prj.conf; Kconfig default 4096) | WiFi UDP packet handling |
-| Input driver | 5 | 512 (CONFIG_INPUT_GPIO_BUTTON_THREAD_STACK_SIZE) | Button debounce and event detection |
-| Display UI | 6 | 2048 (`K_THREAD_DEFINE` in display.c) | Status bar and animations |
-| RTC stream | 4 | 2048 (CONFIG_CLIP_RTC_STACK_SIZE) | Live Opus frames to BLE |
-| Shutdown | 1 | 4096 (static, clip_event.c) | Power-off sequence outside the event queue |
-| Shutdown failsafe | 1 | 2048 (static, clip_event.c) | Cuts power if the shutdown hangs |
-| Haptic | 4 | 1024 (haptic.c, only with the motor enabled) | Vibration patterns |
-| BLE stack | - | 4096 (CONFIG_BT_RX_STACK_SIZE) | Zephyr BLE internal |
-| WPA supplicant | - | 10240 (CONFIG_WIFI_NM_WPA_SUPPLICANT_THREAD_STACK_SIZE) | WiFi auth |
+| Thread | Priority | Stack Size | High-water mark | Purpose |
+|--------|----------|------------|-----------------|---------|
+| Main (event loop) | 0 | 6144 (CONFIG_MAIN_STACK_SIZE) | 3200 | Event processing, state transitions |
+| WiFi worker | 5 | 6144 (wifi.c `K_THREAD_DEFINE`) | 4072 | Blocking AP bring-up/teardown and router join (queued from dispatcher) |
+| Audio recording | 0 | 32768 (CONFIG_CLIP_AUDIO_STACK_SIZE) | 26432 | DMIC read, DSP, Opus encode, storage write |
+| AT Server | 7 | 6144 (CONFIG_CLIP_AT_SERVER_STACK_SIZE, prj.conf; Kconfig default 4096) | 4736 | AT command parsing and dispatch |
+| Transfer | 5 | 4096 (CONFIG_CLIP_TRANSFER_STACK_SIZE, prj.conf; Kconfig default 16384) | 2944 | File transfer (read + send chunks) |
+| UDP Server | 5 | 2048 (CONFIG_CLIP_UDP_THREAD_STACK_SIZE, prj.conf; Kconfig default 4096) | 416 | WiFi UDP packet handling |
+| Input driver | 5 | 512 (CONFIG_INPUT_GPIO_BUTTON_THREAD_STACK_SIZE) | 144 | Button debounce and event detection |
+| Display UI | 6 | 2048 (`K_THREAD_DEFINE` in display.c) | 488 | Status bar and animations |
+| RTC stream | 4 | 2048 (CONFIG_CLIP_RTC_STACK_SIZE) | — | Live Opus frames to BLE |
+| Shutdown | 1 | 4096 (static, clip_event.c) | — | Power-off sequence outside the event queue |
+| Shutdown failsafe | 1 | 2048 (static, clip_event.c) | 104 | Cuts power if the shutdown hangs |
+| Haptic | 4 | 1024 (haptic.c, only with the motor enabled) | 152 | Vibration patterns |
+| Logging | K_LOWEST_APPLICATION_THREAD_PRIO | 3072 (CONFIG_LOG_PROCESS_THREAD_STACK_SIZE, prj.conf; Zephyr default 2048) | 1656 | Formats the records and runs the backends, the SD card's FAT writes included |
+| System work queue | -1 | 3072 (CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE, prj.conf; Zephyr default 4096) | 1336 | Settings saves, the fuel-gauge state, the SD idle power-off |
+| BLE stack | - | 4096 (CONFIG_BT_RX_STACK_SIZE) | 1568 | Zephyr BLE internal |
+| WPA supplicant / hostapd | - | 10240 (CONFIG_WIFI_NM_WPA_SUPPLICANT_THREAD_STACK_SIZE) | 6888 | WiFi auth |
+| Network management | - | 4600 | 3448 | Zephyr net_mgmt events |
+
+The **high-water marks** are what each thread ever used of its stack, in
+bytes, measured on the bench (2026-12-11): stacks are pre-filled
+(`CONFIG_INIT_STACKS=y`) and read with `k_thread_stack_space_get()` over the
+kernel's thread list, on a bench-only image, in these states — idle, a
+recording in both modes, a download over BLE, the access point, a router
+join, a download over UDP, and a purge of 47 recordings. A dash means the
+thread did not run there. `AT+WSTA=diag` reports the audio thread's mark
+only (`audio_stack_free`). Before a stack is shrunk, measure the thread in
+the state that loads it: the Wi-Fi worker sat on 24 bytes with its old
+4096, and the log thread on 392 with the default.
 
 **Priority Rationale:**
 - **Audio (0)**: the only hard deadline in the system — one Opus frame every 20 ms
@@ -1111,9 +1125,10 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | CLIP_WIFI_MIN_BATTERY_MV | 3500 | Minimum battery voltage (mV) to start WiFi; 0 disables |
 
 > `applications/clip/prj.conf` overrides several defaults: AT server stack
-> 8192 (not 4096), transfer stack 4096 (not 16384), UDP thread stack 2048
-> (not 4096), haptic motor enabled (Kconfig default `n`). Those effective
-> values are the ones in §5.1.
+> 6144 (not 4096), transfer stack 4096 (not 16384), UDP thread stack 2048
+> (not 4096), log thread stack 3072 (not 2048), system work queue 3072 (not
+> 4096), haptic motor enabled (Kconfig default `n`). Those effective values
+> are the ones in §5.1.
 
 ### 8.2 Runtime Configuration (Zephyr Settings on LittleFS)
 
@@ -1140,23 +1155,46 @@ Managed independently by the transfer subsystem. Does not affect device state di
 
 ### 9.1 Key Memory Consumers
 
-| Component | Size | Allocation |
+The largest residents, from the map file of the debug image:
+
+| Consumer | Size | Where it comes from |
 |-----------|------|-----------|
-| Audio thread stack | 32 KB | Static (K_THREAD_STACK_DEFINE) |
-| Transfer thread stack | 4 KB | Static (prj.conf; Kconfig default 16 KB) |
-| Audio memory slab | 32 x 1280 B = 40 KB | Static (K_MEM_SLAB_DEFINE_STATIC) |
-| AT server thread stack | 8 KB | Static (prj.conf; Kconfig default 4 KB) |
-| UDP server thread stack | 2 KB | Static (prj.conf; Kconfig default 4 KB) |
-| Main thread stack | 6 KB | Static (CONFIG_MAIN_STACK_SIZE) |
-| Heap | 69.25 KB | Static (CONFIG_HEAP_MEM_POOL_SIZE=70912 in prj.conf) |
-| Transfer chunk buffer | 4 KB | Static |
-| Opus encoder state | ~20 KB | Heap (opus_encoder_create) |
-| SpeexDSP preprocessor | ~10 KB | Heap (speex_preprocess_state_init) |
-| Storage write buffer | 4 KB | Static |
+| System heap | 70 912 B | `CONFIG_HEAP_MEM_POOL_SIZE` in prj.conf: the codec state, and what the Wi-Fi bring-up takes |
+| Audio memory slab | 32 × 1280 B = 40 960 B | `K_MEM_SLAB_DEFINE_STATIC` (audio.c): the microphone frames |
+| nRF70 driver data heap | 40 000 B | `CONFIG_NRF_WIFI_DATA_HEAP_SIZE` |
+| Audio thread stack | 32 768 B | `CONFIG_CLIP_AUDIO_STACK_SIZE` |
+| nRF70 driver control heap | 20 000 B | `CONFIG_NRF_WIFI_CTRL_HEAP_SIZE` |
+| Network TX buffer pool | 16 384 B | `CONFIG_NET_PKT_BUF_TX_DATA_POOL_SIZE` |
+| RTC stream queue | 32 × 384 B = 12 288 B | `CONFIG_CLIP_RTC_QUEUE_FRAMES` × `CONFIG_CLIP_RTC_FRAME_MAX_BYTES` |
+| AT server context | 11.8 KB | the reply buffer and the command queue (at_server.c) |
+| Thread stacks | about 110 KB in all | §5.1 |
+| Transfer chunk buffer, FATFS write buffer and window | 4096 B each | static |
+
+**The system heap by state** (bench, 2026-12-11; `AT+WSTA=diag` →
+`heap_free`, 70 912 B in total):
+
+| State | Used |
+|-------|------|
+| Idle | about 1.3 KB |
+| Recording, normal mode | 16 568 B — the Opus encoder |
+| Recording, enhanced mode | 51 720 B — the Opus encoder and the SpeexDSP preprocessor |
+| Access point on | 37 552 B |
+| Joined to a router | 22 944 B |
+| A download, over BLE or over UDP | nothing (its buffers are static) |
+
+Starting a recording takes about 16 KB more for a moment — the peak is
+33 384 B in normal mode and 68 536 B in enhanced mode, 2.4 KB short of the
+heap — and gives it back within the first second; what holds that block was
+not identified. This is the budget behind "recording and Wi-Fi exclude each
+other": the codec is released at every recording stop, and a normal-mode
+recording would still fit beside a router session (its 33.4 KB start peak on
+top of the 22.9 KB the router holds), an enhanced one would not (68.5 KB on
+top of 22.9 KB). `CONFIG_CLIP_STA_RECORDING` lifts the block for a router
+session on a build with the headroom; it is off.
 
 Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
-the image uses 447 256 bytes in the debug build and 447 000 bytes in the
-production build — about 3.3 KB free in either. The application is built for
+the image uses 448 040 bytes in the debug build and 447 792 bytes in the
+production build — about 2.5 KB free in either. The application is built for
 the secure domain (`clip/nrf5340/cpuapp`), so the 192 KB non-secure SRAM
 split of the nRF5340 is not in play.
 
