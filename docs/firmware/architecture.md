@@ -803,7 +803,8 @@ enum ui_state {
   read from the encoded frames (`audio_recording_elapsed_sec()`) and drawn
   once. The same screens in `normal` and `enhanced` (the modes differ in the
   audio pipeline, not on the display)
-- Prompts: two lines, the outcome and the reason, centred —
+- Prompts: the exclamation mark above two lines, the outcome and the
+  reason —
   `display_post_error(headline, reason)` plays the alert vibration as well,
   so a recording that did not start is felt; `display_post_notice()` is the
   same screen without it (what the phone asked for, and the shutdown, which

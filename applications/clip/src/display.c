@@ -147,8 +147,9 @@ static bool g_brief_show = false;
 static uint8_t g_ota_percent = 0;
 static bool g_ota_active = false;
 
-/* Prompt on the OLED: the two lines, at most PROMPT_LEN characters each */
-#define PROMPT_LEN 14
+/* Prompt on the OLED: an exclamation mark above two lines of at most
+ * PROMPT_LEN characters each (13 centred leave 5 px on either side). */
+#define PROMPT_LEN 13
 static char g_prompt_l1[PROMPT_LEN + 1];
 static char g_prompt_l2[PROMPT_LEN + 1];
 static bool g_error_active = false;
@@ -375,12 +376,27 @@ static void render_paused(uint8_t *buf)
 	draw_string_8x16(buf, text, PAUSE_TIME_X, PAUSE_TIME_Y);
 }
 
-/* A prompt: the outcome on the first line, the reason on the second. */
+/* The two lines of the next prompt, each cut to PROMPT_LEN characters. */
+static void set_prompt(const char *headline, const char *reason)
+{
+	if (!headline || !reason) {
+		return;
+	}
+	strncpy(g_prompt_l1, headline, PROMPT_LEN);
+	strncpy(g_prompt_l2, reason, PROMPT_LEN);
+	g_prompt_l1[PROMPT_LEN] = '\0';
+	g_prompt_l2[PROMPT_LEN] = '\0';
+}
+
+/* A prompt: the exclamation mark where it always was, centred above the
+ * text, and under it two lines — the outcome and the reason. (A mark drawn
+ * beside the lines was tried and looked wrong on the panel.) */
 static void render_prompt(uint8_t *buf)
 {
 	clear_screen(buf);
-	draw_string_6x12(buf, g_prompt_l1, (OLED_WIDTH - (int)strlen(g_prompt_l1) * 6 + 1) / 2, 9);
-	draw_string_6x12(buf, g_prompt_l2, (OLED_WIDTH - (int)strlen(g_prompt_l2) * 6 + 1) / 2, 27);
+	draw_string_6x12(buf, "!", 40, 3);
+	draw_string_6x12(buf, g_prompt_l1, (OLED_WIDTH - (int)strlen(g_prompt_l1) * 6 + 1) / 2, 16);
+	draw_string_6x12(buf, g_prompt_l2, (OLED_WIDTH - (int)strlen(g_prompt_l2) * 6 + 1) / 2, 30);
 }
 
 /* =============================================================================
@@ -1283,16 +1299,14 @@ static void handle_event(enum ui_event event)
 		break;
 
 	case UI_EVENT_WIFI_BLOCKED:
-		strncpy(g_prompt_l1, "Cannot Record", PROMPT_LEN);
-		strncpy(g_prompt_l2, "WiFi Is On", PROMPT_LEN);
+		set_prompt("Cannot Record", "WiFi Is On");
 		k_work_cancel_delayable(&display_timeout_work);
 		set_ui_state(UI_STATE_WIFI_BLOCKED);
 		k_work_schedule(&display_timeout_work, K_MSEC(2000));
 		break;
 
 	case UI_EVENT_USB_BLOCKED:
-		strncpy(g_prompt_l1, "Cannot Record", PROMPT_LEN);
-		strncpy(g_prompt_l2, "USB Drive On", PROMPT_LEN);
+		set_prompt("Cannot Record", "USB Drive On");
 		k_work_cancel_delayable(&display_timeout_work);
 		set_ui_state(UI_STATE_USB_BLOCKED);
 		k_work_schedule(&display_timeout_work, K_MSEC(2000));
@@ -1739,10 +1753,7 @@ static void post_prompt(const char *headline, const char *reason)
 	if (!headline || !reason) {
 		return;
 	}
-	strncpy(g_prompt_l1, headline, PROMPT_LEN);
-	strncpy(g_prompt_l2, reason, PROMPT_LEN);
-	g_prompt_l1[PROMPT_LEN] = '\0';
-	g_prompt_l2[PROMPT_LEN] = '\0';
+	set_prompt(headline, reason);
 	display_post_event(UI_EVENT_ERROR_SHOW);
 }
 

@@ -55,7 +55,8 @@ base and try again.
 | **Power-off screen** | The power symbol and *Power Off* — shown from about three seconds of holding; releasing here switches the device off. |
 | **Update progress** | A progress bar while a firmware update is being installed. |
 
-When something does not work, the screen says what and why on two lines:
+When something does not work, the screen shows an exclamation mark and says
+what and why on two lines under it:
 
 | The screen says | When |
 |-----------------|------|
