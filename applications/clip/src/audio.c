@@ -706,6 +706,24 @@ static void audio_wait_haptic_quiet(void)
 }
 
 /* Internal recording initialization */
+/* Release the codec state in the system heap: the Opus encoder and the
+ * SpeexDSP preprocessor. Called at a recording stop and when a start fails
+ * after the codec was created. The state must not stay allocated between
+ * recordings: the system heap is 70 KB, and with the state kept (~50 KB in
+ * enhanced mode) WiFi could no longer be brought up -- "AP on fails after a
+ * recording" (ap:req=-22, heap_free 19 KB instead of 69 KB). Re-creating
+ * both at the next start costs a few ms. */
+static void release_codec_state(void)
+{
+    cleanup_opus_encoder();
+    encoder_params.initialized = false;
+#ifdef CONFIG_SPEEXDSP
+    cleanup_speex_preprocessor();
+    speex_enabled = false;
+    dsp_params.initialized = false;
+#endif
+}
+
 static int audio_start_recording_internal(enum audio_mode mode)
 {
 	audio_wait_haptic_quiet();
@@ -781,6 +799,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
         LOG_ERR("start DMIC: %d", ret);
         mic_power_off();
         clip_cpu_boost_release();
+        release_codec_state();
         return ret;
     }
 
@@ -811,6 +830,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
             current_session_id[0] = '\0';
             mic_power_off();
             clip_cpu_boost_release();
+            release_codec_state();     /* 15 KB (50 in enhanced) must not stay */
             return ret;
         }
         files_created++;
@@ -891,21 +911,7 @@ static int audio_stop_recording_internal(void)
 
     clip_cpu_boost_release();
 
-    /* Release the codec state. The Opus encoder and the SpeexDSP
-     * preprocessor live in the system heap (70 KB in total) and used to be
-     * kept cached here: ~50 KB stayed allocated between recordings, so
-     * after the FIRST recording of a boot WiFi could no longer get its
-     * ~20 KB — "AP on fails after a recording" (ap:req=-22, heap_free
-     * 19 KB instead of 69 KB) — and a recording started after such a failed
-     * bring-up then failed to allocate and wedged the state machine in
-     * RECORDING. Re-creating both at the next start costs a few ms. */
-    cleanup_opus_encoder();
-    encoder_params.initialized = false;
-#ifdef CONFIG_SPEEXDSP
-    cleanup_speex_preprocessor();
-    speex_enabled = false;
-    dsp_params.initialized = false;
-#endif
+    release_codec_state();
 
     return 0;
 }
