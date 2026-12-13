@@ -339,7 +339,6 @@ class Stress:
         for _ in range(n(5)):
             sid = await self.start()
             check("A6 pipeline started", await self.wait_state("RECORDING", True, 10))
-            await asyncio.sleep(1.5)              # GSTAT says recording while the start is pending
             accepted = 0
             refused = []
             for _ in range(30):
