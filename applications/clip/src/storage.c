@@ -25,6 +25,9 @@
 
 LOG_MODULE_REGISTER(storage, LOG_LEVEL_INF); /* flash budget: DBG kept for audio/wifi only (SN page budget) */
 
+BUILD_ASSERT(IS_ENABLED(CONFIG_FS_FATFS_REENTRANT),
+             "FatFs must be reentrant: audio, AT, transfer and log threads share /SD:");
+
 /* SD Card and File System */
 static FATFS fat_fs;
 static struct fs_mount_t mp = {

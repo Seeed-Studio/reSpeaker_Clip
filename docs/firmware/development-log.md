@@ -45,8 +45,8 @@
 
 The threads with their stacks and measured high-water marks are in
 architecture.md §5.1; what the static memory is spent on is in §9.1.
-Flash: the debug image is 924268 B and the production image 920020 B, against
-the bound of 950272 B (the SN page). RAM: about 2 KB free of 440 KB in the
+Flash: the debug image is 924796 B and the production image 920548 B, against
+the bound of 950272 B (the SN page). RAM: about 2.5 KB free of 440 KB in the
 debug image; the system heap is 70912 B.
 
 ### Recording Presets

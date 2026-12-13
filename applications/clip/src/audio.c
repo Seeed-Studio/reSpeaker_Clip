@@ -975,6 +975,8 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
         }
 
         /* Recording loop - process audio until stop requested */
+        bool self_aborted = false;
+
         while (!stop_requested) {
             /* Check for pause request */
             if (pause_requested) {
@@ -1011,6 +1013,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 if (ret != 0) {
                     LOG_ERR("resume file create %d", ret);
                     current_file_index--;
+                    self_aborted = !stop_requested;
                     break;
                 }
                 files_created++;
@@ -1024,6 +1027,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 ret = dmic_trigger(dmic_dev, DMIC_TRIGGER_START);
                 if (ret < 0) {
                     LOG_ERR("restart DMIC: %d", ret);
+                    self_aborted = !stop_requested;
                     break;
                 }
 
@@ -1076,6 +1080,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 }
                 LOG_ERR("DMIC read error: %d", ret);
                 stats.dropped_frames++;
+                self_aborted = !stop_requested;
                 break;
             }
 
@@ -1177,6 +1182,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                     storage_close_file(&current_storage_file);
                     memset(&current_storage_file, 0, sizeof(current_storage_file));
                     /* Card full: stop recording cleanly + show on screen */
+                    self_aborted = !stop_requested;
                     stop_requested = true;
                     display_post_error("Rec Stopped", "Storage Full");
                     ble_notify_event("storage", "full");
@@ -1261,6 +1267,12 @@ create_new_segment:
 
         /* Signal that stop is complete */
         k_sem_give(&stop_done_sem);
+
+        /* Resync dispatcher to IDLE when the thread aborted on its own
+         * (storage full, DMIC/resume failure) without an external STOP. */
+        if (self_aborted) {
+            clip_post_event(CLIP_EVENT_STOP);
+        }
 
         LOG_DBG("rec done: %u frm %us %uKB",
             stats.frames_encoded,

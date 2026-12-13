@@ -1217,9 +1217,10 @@ mode the preprocessor) and holds it until it stops. A recording that is
 stored on the card used to take one cluster more for a moment — 16.9 KB on
 the bench card — because FatFs clears every new directory through a
 temporary heap buffer whenever its long-name working buffer is on the heap
-(`FF_USE_LFN == 3`). That buffer is static now (`CONFIG_FS_FATFS_LFN_MODE_BSS`;
-every FatFs call is serialized by `CONFIG_FS_FATFS_REENTRANT`, so one buffer
-is enough), a new directory is written sector by sector instead, and the
+(`FF_USE_LFN == 3`). That buffer lives on the stack now (`CONFIG_FS_FATFS_LFN_MODE_STACK`
+with `CONFIG_FS_FATFS_MAX_LFN=64`, 130 B per call — keeping `CONFIG_FS_FATFS_REENTRANT`
+enabled, which Zephyr's Kconfig forbids under the static BSS mode), a new
+directory is written sector by sector instead, and the
 start peaks where it stays: 16.5 KB in normal mode, where it used to reach
 33.4 KB, and 51.7 KB in enhanced, where it used to reach 68.5 KB with 2.4 KB
 left. An RTC start creates no directory and never had that peak.
@@ -1239,8 +1240,8 @@ next to a Wi-Fi session has not been through the product's tests.
 the headroom; it is off.
 
 Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
-the image uses 448 528 bytes in the debug build and 448 280 bytes in the
-production build — about 2 KB free in either. The application is built for
+the image uses 448 056 bytes in the debug build and 447 808 bytes in the
+production build — about 2.5 KB and 2.7 KB free. The application is built for
 the secure domain (`clip/nrf5340/cpuapp`), so the 192 KB non-secure SRAM
 split of the nRF5340 is not in play.
 

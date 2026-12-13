@@ -42,12 +42,12 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
 
 - **Image size.** The signed app image must stay at or below 950 272 bytes,
   because the factory serial-number page sits at `0xFE000` inside the primary
-  slot. The link fails otherwise. At 1.0.0 the debug image is 924 268 bytes —
-  26 KB below the limit, a room the Wi-Fi supplicant's own debug output gave
+  slot. The link fails otherwise. At 1.0.0 the debug image is 924 796 bytes —
+  25.5 KB below the limit, a room the Wi-Fi supplicant's own debug output gave
   up (it is compiled out; the application's logs and the firmware's Wi-Fi
   diagnostics stay). When the budget is hit again, cut logging first: the
   remaining log lines are worth about 80 bytes each, string included.
-- **Memory.** 440 KB of SRAM, about 2 KB of it free at link time, with a
+- **Memory.** 440 KB of SRAM, about 2.5 KB of it free at link time, with a
   70 912-byte heap that the Opus encoder and the Wi-Fi bring-up share — the
   codec state is released at every recording stop for that reason.
 - **One bond.** One Bluetooth connection, one bond; the production image does

@@ -44,7 +44,8 @@ LDO2 or SPI4 is ready after idle.
 
 Two rules keep the power-off from pulling the card from work that just asked
 for it: every AT command holds the card (`storage_card_hold()`) for its whole
-run, and a mount counts as a use for 3 s. Long file names use a static working
-buffer (`CONFIG_FS_FATFS_LFN_MODE_BSS`): with it on the heap, every new
-directory took a whole cluster (16 KB) from the heap for a moment at each
-recording start.
+run, and a mount counts as a use for 3 s. Long file names use a stack working
+buffer (`CONFIG_FS_FATFS_LFN_MODE_STACK=y` + `CONFIG_FS_FATFS_MAX_LFN=64`,
+keeping `CONFIG_FS_FATFS_REENTRANT=y` active — BSS mode silently turns
+reentrancy off in Zephyr's Kconfig, and HEAP mode allocates a whole 16 KB
+cluster on the heap for every new directory).
