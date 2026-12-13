@@ -44,7 +44,8 @@ structured note can be inspected, scripted and changed.
 
 1. **Record.** Hold the Action Button for about a second and release. The
    device vibrates and records to its own storage — no phone has to be
-   nearby. Click the button to mark a moment; hold it again to stop.
+   nearby. Click the button to mark a moment, double-click to pause and to
+   continue; hold it again to stop.
 2. **Sync.** The SenseCraft Voice app pulls recordings over Bluetooth LE, or
    over Wi-Fi when there is a lot to transfer. A computer can do the same with
    the Python SDK or the command-line tools, and over USB the storage mounts

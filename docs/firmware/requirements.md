@@ -323,7 +323,7 @@ The device has 36 commands in 1.0.0, each specified in the
 - IDLE -> RECORDING (start new session)
 - RECORDING -> IDLE (stop recording)
 
-**FR-4.1.4**: Short press during recording shall add bookmark. A double click (two presses < 200 ms apart) shall pause a recording and resume a paused one; it had no action before 1.0.0's last changes
+**FR-4.1.4**: Short press during recording shall add bookmark. A double click (two presses < 200 ms apart) shall pause a recording and resume a paused one; it had no action before
 
 **FR-4.1.5**: Button input shall work even when BLE is connected
 

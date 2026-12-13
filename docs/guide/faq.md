@@ -46,6 +46,13 @@ button once to show the status. Its brightness can be raised with
   again; if it stays, format the card (`AT+FORMAT` deletes every recording
   on it) or replace it.
 
+## The recording seems to have stopped
+
+- **It is paused.** The display shows the pause symbol with the time recorded
+  so far, and nothing is recorded meanwhile. A double-click pauses the
+  recording, so two clicks that were meant as one bookmark can do it.
+  Double-click again to continue; a long press stops the recording.
+
 ## Wi-Fi does not switch on
 
 - **A recording is running — or paused.** The device refuses Wi-Fi while it

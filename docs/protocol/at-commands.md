@@ -894,6 +894,8 @@ AT+PAUSE
 **Side Effects:**
 - Stops DMIC capture
 - Closes current file
+- Answers once the microphones are off (up to about 0.3 s later), and only
+  then plays the confirmation vibration, so the motor is not recorded
 - Keeps session open
 - Recording can be resumed with `AT+RESUME`
 

@@ -5,6 +5,9 @@ confirmed by a vibration, so you can operate it without looking at it.
 
 ![Button gestures: start and stop a recording by holding for a second, mark a moment with a click, switch off with a long hold](../assets/product/recording-ops.webp)
 
+The picture does not show the newest gesture: a double-click pauses a
+recording and starts it again.
+
 ## Action Button
 
 | Gesture | While idle | While recording |
@@ -61,7 +64,7 @@ what and why on two lines under it:
 | The screen says | When |
 |-----------------|------|
 | *Cannot Record* / *Battery Low* | The battery is too low to record. Charge the device. |
-| *Cannot Record* / *WiFi Is On* | Wi-Fi is on (a sync is running or waiting). Switch it off in the app, or wait until it switches itself off. |
+| *Cannot Record* / *WiFi Is On* | Wi-Fi is on (a sync is running or waiting). Switch it off in the app, or wait five minutes for the Wi-Fi to switch itself off. |
 | *Cannot Record* / *USB Drive On* | The computer has the card as a drive. Eject it first. |
 | *Cannot Record* / *SD Card Error* | The card could not be read. Try again; if it stays, check or replace the card. |
 | *Cannot Record* / *Storage Full* | No room left. Delete recordings. |

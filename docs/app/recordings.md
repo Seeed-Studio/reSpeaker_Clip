@@ -11,7 +11,7 @@ recording controls:
 | Control | Effect |
 |---------|--------|
 | **Record** | Starts a recording on the Clip over Bluetooth |
-| **Pause / Resume** | Pauses and resumes the recording |
+| **Pause / Resume** | Pauses and resumes the recording. A double-click on the Clip's button does the same |
 | **Finish** | Stops the recording |
 | **MARK** | Drops a bookmark at the current position |
 

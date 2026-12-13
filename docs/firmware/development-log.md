@@ -1,132 +1,87 @@
 # reSpeaker Clip - Development Log
 
-## Current State (2026-10-22)
+## Current State (2026-12-13, firmware 1.0.0)
+
+> This page is a record for the maintainers and is not published. The pages
+> below own the facts; this section only says where the firmware stands.
 
 ### Implemented Features
 
 | Feature | Notes |
 |---------|-------|
-| PDM Microphone Capture | 16kHz, 2-channel PDM input; recorded as mono |
-| Opus Encoding | Mode-specific bitrate/complexity via Kconfig |
-| SpeexDSP Processing | Noise suppression, dereverberation (SpeexDSP AGC unavailable in FIXED_POINT; custom integer AGC + high-pass in Enhanced/MERGE mode) |
-| Audio Modes | Both mono (L+R merge); Normal = SpeexDSP off, Enhanced = SpeexDSP NS/DR; both 32kbps/complexity 1 (normal Kconfig unused) |
-| SD Card Storage | FAT32, timestamp buckets under `/SD:/REC/YYYYMMDD/HH/MM/SS/` with 100-file group directories |
-| SD Card Log Persistence | LOG_BACKEND_FS, /SD:/LOG/, 128KB files x20; AT+LOG=off\|info\|debug (debug image DBG; production INF only) |
-| Session Metadata | session.json and marks.bin per timestamp-bucket session |
-| Bookmark System | Binary marks.bin with notes |
-| BLE GATT Service | Command, Response, File Data, Event characteristics |
-| BLE Event Notifications | State changes, marks, BLE/WiFi/USB events via notify |
-| AT Command Protocol | 30 commands |
-| File Transfer (BLE) | Pause/resume/cancel, session-level resume |
-| File Transfer (UDP) | Fire-and-forget with per-file CRC32, file-level retransmit |
-| Transport Abstraction | BLE + UDP + USB CDC channels via transport.h (active selection UDP > BLE) |
-| WiFi AP Mode | SSID: ClipAP_XXXX, password random per device and generated at first boot (1.0.0; no universal default), IP: 192.168.4.1, Port: 8089 |
-| WiFi Auto-Off | 3 min timeout (CONFIG_CLIP_WIFI_TIMEOUT_MS=180000) |
-| USB CDC Security | Disabled by default, AT+USB control, auto-off on disconnect |
-| NVS Configuration | 8 settings persist: mode, noise, dereverb, brightness, wifi password/name/channel/reg-domain; time and SN in separate subtrees |
-| Battery Monitoring | NPM1300 PMIC + nRF Fuel Gauge (directionally rate-limited, persisted SoC display) |
-| Button Handler | Custom input driver: long-press record, short-press bookmark, single-click status |
-| OLED Display | CH1115 driver (88x48, I2C), 24x24 icons, 8x16 font, status bar, recording time, battery/charging, low battery fullscreen |
-| Haptic Motor | PMIC GPIO2 control (optional, Kconfig) |
-| CPU Boost | 128MHz/64MHz reference-counted system |
-| Event System | k_msgq + k_sem driven main loop |
-| Factory Reset | Config reset + SD card format + reboot |
-| Power Off | PMIC ship mode via AT+POWEROFF |
-| Time Sync | Unix timestamp via AT+TIME, persisted to NVS |
-| Firmware Update (DFU) | MCUmgr SMP OTA DFU via BLE, dual-image, OTA progress display |
-| WiFi Client Detection | WiFi AP client connected icon in status bar |
-| Session Sorting | AT+LIST sessions sorted newest-first via shared cache |
-| Transfer Cancel | Thread-safe cancel via volatile flag (no race with transfer thread) |
-| Device Naming | AT+NAME for custom BLE device name |
+| PDM Microphone Capture | 16 kHz, 2-channel PDM input; recorded as mono (L+R merged) |
+| Opus Encoding | 32 kbps mono, both modes |
+| SpeexDSP Processing | Noise suppression and dereverberation in `enhanced`; `normal` bypasses it (the integer AGC and the high-pass run in both) |
+| Audio Modes | `normal` and `enhanced`, both mono; chosen with `AT+MODE` |
+| SD Card Storage | FAT32 on the card inside the housing, timestamp buckets under `/SD:/REC/`; a session is `session.json`, numbered Opus files and `marks.bin` |
+| SD Card Idle Power-Gating | 45 s without an access: unmount, disk release, LDO2 off; the next access mounts it again (architecture.md §3.6) |
+| SD Card Log Persistence | `LOG_BACKEND_FS`, `/SD:/LOG/`, 128 KB files × 20; `AT+LOG=off\|info\|debug` |
+| Bookmark System | `marks.bin` per session; a click while recording sets one |
+| RTC Live Streaming | `AT+START=rtc`: Opus frames over the BLE File Data characteristic, nothing stored; AT-only |
+| BLE GATT Service | Command, Response, File Data (files and the live stream); Battery, Device Information and SMP upload beside it |
+| BLE Event Notifications | State, bookmark, battery, storage, Wi-Fi, USB and power events — to the BLE client only |
+| AT Command Protocol | 36 commands (protocol/at-commands.md owns the list) |
+| File Transfer (BLE) | Cancel and file-level resume; there is no paused transfer |
+| File Transfer (UDP) | Per-file CRC32, file-level retransmit |
+| Transport Abstraction | BLE + UDP + USB CDC channels; the active one is chosen per reply (UDP before BLE) |
+| Wi-Fi Access Point | `ClipAP_XXXX`, a password generated per device at first boot, 192.168.4.1:8089 |
+| Wi-Fi Router Mode | `AT+WSTA`: join with credentials, on/off, `AT+WSCAN` to list the networks in range |
+| Wi-Fi Power Rule | On battery the Wi-Fi closes 5 minutes after the last command or transfer, access point and router alike; on the charger it stays |
+| Sync Server | `AT+UDP`: the device announces itself when the Wi-Fi comes up and the server pulls; `auto,1` joins the router by itself after a recording stops |
+| USB | CDC ACM serial (a third AT channel) and the card as a mass-storage drive; off by default, `AT+USB` |
+| Settings | Zephyr settings on LittleFS; a setter answers before its write, which follows in about a second |
+| Battery Monitoring | NPM1300 + nRF Fuel Gauge; the displayed percentage is smoothed; automatic power-off at 3.1 V for 2 minutes |
+| Button Handler | Hold and release to start, hold to stop, click for a bookmark or the status, double-click to pause and resume, hold 3 s for the power-off screen |
+| OLED Display | CH1115 (88×48, I2C): boot animation, status bar, ten seconds of bars then one dot while recording, the paused screen, two-line prompts, the pairing guide, update progress |
+| Haptic Motor | Short, double, long and alert patterns; a failure that follows a press of the button buzzes |
+| Event System | Table-driven state machine on the main thread; Wi-Fi bring-up on a worker thread |
+| Hardware Watchdog | Reset 60 s after a hang; the fault record names the cause after the reboot |
+| Data Resets | `AT+PAIR=reset` (bonds, settings, card) and `AT+FACTORY=confirm` |
+| Power Off | `AT+POWEROFF`, the button, or the battery |
+| Firmware Update | mcumgr over BLE or USB serial recovery, signed, overwrite-only |
+| Serial Number | Three copies with arbitration (internal page, file, setting); the image is bounded below the page |
 
-### AT Commands (30)
+### Threads and memory
 
-| Command | Type | Purpose |
-|---------|------|---------|
-| AT+GSTAT | EXEC | Get device status |
-| AT+BATT | QUERY/EXEC | Get battery status (%, soc_raw, charging, voltage, temp) |
-| AT+STORAGE | QUERY/EXEC | SD card storage info |
-| AT+DEVICE | EXEC/GET | Device name |
-| AT+VERSION | EXEC | Version info |
-| AT+TIME | GET/SET | System time (Unix timestamp) |
-| AT+START | EXEC/SET | Start recording |
-| AT+STOP | EXEC | Stop recording |
-| AT+MARK | EXEC/SET | Add bookmark |
-| AT+PAUSE | EXEC | Pause recording |
-| AT+RESUME | EXEC | Resume recording |
-| AT+CANCEL | EXEC | Cancel transfer |
-| AT+LIST | GET/SET | List sessions/files |
-| AT+DELETE | SET | Delete session |
-| AT+MARKS | GET/SET | Get bookmarks |
-| AT+DOWNLOAD | SET | Download file/session |
-| AT+FORMAT | EXEC | Format SD card |
-| AT+POWEROFF | EXEC | Power off (ship mode) |
-| AT+WIFI | EXEC/GET/SET | WiFi AP control |
-| AT+WIFICFG | SET/GET | WiFi AP channel + regulatory domain |
-| AT+MODE | GET/SET | Recording mode |
-| AT+BRIGHTNESS | GET/SET | OLED brightness |
-| AT+PAIR | GET/SET | BLE pairing |
-| AT+SN | GET/SET | Product serial number (write-once; rewrite needs MAC) |
-| AT+FACTORY | SET | Factory reset |
-| AT+REBOOT | EXEC | Reboot |
-| AT+USB | GET/SET/EXEC | USB CDC control (default: off, auto-off on disconnect) |
-| AT+DFU | EXEC | Reboot into MCUboot recovery mode |
-| AT+LOG | GET/SET | SD log backend: off \| info \| debug (debug image only; production rejects debug) |
-| AT+NAME | GET/SET | Custom BLE device name |
-
-### Thread Architecture
-
-| Thread | Priority | Stack | Purpose |
-|--------|----------|-------|---------|
-| Main | 0 | Default (6144) | Event loop, status updates |
-| WiFi worker | 5 | 4096 | Blocking AP bring-up/teardown |
-| Audio | 0 | 32768 | PDM capture, DSP, Opus encode |
-| Transfer | 5 | 4096 | File transfer over BLE/UDP |
-| UDP Server | 5 | 2048 | WiFi UDP packet handling |
-| AT Server | 7 | 8192 | AT command parsing and dispatch |
-| RTC stream | 4 | 2048 | Live Opus stream queue consumer |
-
-### Memory Usage
-
-- FLASH: ~943 KB debug / ~933 KB production, against the 0xE9E00 (957,952 B) app slot
-- RAM: ~450 KB used of 450,560 B (≈496 B free at the current static layout)
+The threads with their stacks and measured high-water marks are in
+architecture.md §5.1; what the static memory is spent on is in §9.1.
+Flash: the debug image is 925148 B and the production image 920868 B, against
+the bound of 950272 B (the SN page). RAM: about 2.5 KB free of 440 KB in the
+debug image; the system heap is 70912 B.
 
 ### Recording Presets
 
-| Preset | Audio | Bitrate | Complexity | DSP | Segment Duration |
-|--------|-------|---------|------------|-----|-----------------|
-| Normal | Mono (L+R merged) | 32kbps | 1 | SpeexDSP **off**; merge + HPF + integer AGC | 60s (sync) / 300s (no sync) |
-| Enhanced | Mono (L+R merged) | 32kbps | 1 | SpeexDSP NS + dereverb; merge + HPF + integer AGC | 60s (sync) / 300s (no sync) |
-
-> Both presets are mono. `CONFIG_CLIP_NORMAL_BITRATE/COMPLEXITY` are currently
-> unused — the encoder always runs MERGE and uses the ENHANCED constants.
+| Preset | Audio | Bitrate | DSP | Segment Duration |
+|--------|-------|---------|-----|-----------------|
+| Normal | Mono (L+R merged) | 32 kbps | SpeexDSP off; merge + high-pass + integer AGC | 60 s (while a transfer reads) / 300 s |
+| Enhanced | Mono (L+R merged) | 32 kbps | SpeexDSP noise suppression + dereverberation; merge + high-pass + integer AGC | 60 s / 300 s |
 
 ### Build & Flash
 
 ```sh
-# Environment
 source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
 export ZEPHYR_EXTRA_MODULES=$(pwd)
 
-# Build
 west build --build-dir build-clip --board clip/nrf5340/cpuapp applications/clip
-
-# Flash and reset
-west flash --build-dir build-clip && nrfutil device reset
-
-# Serial output
+west flash --build-dir build-clip && nrfutil device reset     # --reset alone does not work on this board
 minicom -D /dev/ttyACM0 -b 921600
 ```
 
-### Not Yet Implemented
+### Not Implemented
 
-| Feature | Priority | Notes |
-|---------|----------|-------|
-| Auto-Purge Execution | Low | `AT+AUTODEL` was removed (policy stored but never enforced); no background purge |
-| Hardware watchdog | Low | Only the settings-load software watchdog exists |
+| Feature | Notes |
+|---------|-------|
+| Recording while the Wi-Fi is up | Refused in both directions: the codec state and a Wi-Fi session do not fit in the heap together (the numbers are in architecture.md §9.1) |
+| A live stream over Wi-Fi, or one started from the button | The stream is BLE-only and AT-only |
+| Events to a client on UDP | Only the sync server gets an unsolicited frame (the announcement); state and bookmark events go to the BLE client |
+| SD card insertion and removal | The card sits inside the housing; there is no detection |
+| A clock that runs while the device is off | No timekeeper: the clock stands still, so a recording made after a night switched off carries an earlier time |
+| `TRANSMITTING`, `ERROR`, `OTA` states and a paused transfer | In the table, never entered |
+| Setters for noise suppression and dereverberation | Kconfig defaults |
+| Deleting by age | `AT+AUTODEL` stores and reports the policy; nothing is deleted automatically |
 
-> Low-power idle is implemented: the `production` snippet (console off) reaches
-> ~170 µA; see `docs/power.md`.
+> Low-power idle is implemented: the `production` snippet (console off)
+> reaches about 350 µA; see power.md.
 
 ---
 
@@ -134,6 +89,23 @@ minicom -D /dev/ttyACM0 -b 921600
 
 > Historical entries describe the firmware at the time they were written; the
 > sections above are the current behaviour.
+
+### 2026-12-13 - 1.0.0
+
+The first release with its own release notes (release_notes/v1.0.0.md owns
+the list); what shaped the firmware, in order:
+
+- The SN page bound in the linker, then the log diet and the supplicant's
+  debug output compiled out to pay for the features under it.
+- Router mode (`AT+WSTA`, `AT+WSCAN`), the five-minute idle rule for the
+  Wi-Fi, the sync server (`AT+UDP`), and the clients for all three.
+- `AT+PURGE` back, the phantom-recording and zombie-start fixes, replies
+  that no longer wait behind a download, settings saved in the background.
+- The hardware watchdog and the fault record; the screens (bars that follow
+  the voice, prompts that say why, a double-click for pause and resume).
+- The SD card that stayed dead after a format: the disk layer's reference
+  count, traced on the bench (troubleshooting.md, Storage).
+- Stacks sized from their measured high-water marks (architecture.md §5.1).
 
 ### 2026-06-16 - v0.0.5 Release
 

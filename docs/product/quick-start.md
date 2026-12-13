@@ -43,7 +43,8 @@ of it and scan again. More help is in [Connect a device](../app/connect.md).
 
 Hold the **Action Button** for about a second, until the device vibrates once,
 and release. The display shows a recording animation. Hold it again to stop.
-A single click marks the current moment.
+A single click marks the current moment, and a double-click pauses the
+recording — double-click again to continue.
 
 ![Button gestures: start and stop a recording by holding for a second, mark a moment with a click](../assets/product/recording-ops.webp)
 

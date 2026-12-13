@@ -28,7 +28,7 @@ own can do as well.
 
 | | |
 |---|---|
-| **One button, works alone** | Hold the Action Button for about a second to record; click it to mark a moment. Recordings are stored on the device as Opus; the OLED and a vibration motor give feedback. |
+| **One button, works alone** | Hold the Action Button for about a second to record; click it to mark a moment, double-click to pause. Recordings are stored on the device as Opus; the OLED and a vibration motor give feedback. |
 | **Clearer speech** | Two PDM microphones. An *enhanced* mode adds noise suppression and dereverberation; *normal* mode trades it for the longest battery life. |
 | **You choose the AI** | The app sends audio to the speech-to-text and language-model providers you configure — commercial cloud or a model on your own machine. |
 | **Three ways in, one command set** | Bluetooth LE 5.3 · Wi-Fi 6, 2.4 and 5 GHz, as its own access point or on your router · USB serial. Every command, every answer is JSON. |

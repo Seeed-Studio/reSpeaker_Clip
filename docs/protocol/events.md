@@ -267,9 +267,9 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 | Action | Trigger | Behavior |
 |--------|---------|----------|
 | Single Click | Press & release (< 1s) | Context-dependent (see below) |
-| Long Press | Hold > 1s | Start/stop recording, confirm with vibration |
-| Long Press Level 1/2/3 | Continue holding > 2s/3s/4s | Power off screen (cancel on release) |
-| Release | Button released | Execute deferred action or power off |
+| Long Press | Hold ≥ 1s | While recording: stop at once. While idle: one short vibration; the start waits for the release |
+| Long Press, next level | Still holding at about 3s | The power-off screen; ignored on USB power |
+| Release | Button released | While idle after the 1 s mark: start. On the power-off screen: switch off |
 | Double Click | Two quick presses (< 200 ms apart) | Pauses a recording; resumes a paused one |
 
 ### E.2 Single Click Behavior
@@ -290,14 +290,14 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 
 **Idle / Error / WiFi Sync:**
 1. At 1s hold → Vibrate to confirm threshold
-2. Continue holding → Enter power-off flow
-3. On release before power-off levels → Start recording
+2. Continue holding to about 3s → Enter power-off flow
+3. On release before that → Start recording
 
-**Charging:** Power-off is blocked. Long press levels are ignored.
+**Charging:** Power-off is blocked on USB power (VBUS), whatever the battery says.
 
 ### E.4 Power-Off Flow
 
-1. Long press reaches Level 1 (> 2s hold) → Power-off screen displayed
+1. The hold reaches about 3s → Power-off screen displayed
 2. User releases button → Device enters ship mode (ultra-low power)
 3. If user releases before Level 1 → Action canceled, no power-off
 
@@ -310,3 +310,5 @@ Button actions that change state send unsolicited notifications:
 | Start recording | `{"event":"state","state":"RECORDING",...}` |
 | Stop recording | `{"event":"state","state":"IDLE",...}` |
 | Add bookmark | `{"event":"mark","session":"...","mark_count":N}` |
+| Double-click (pause) | `{"event":"state","state":"PAUSED",...}` |
+| Double-click (resume) | `{"event":"state","state":"RECORDING",...}` |
