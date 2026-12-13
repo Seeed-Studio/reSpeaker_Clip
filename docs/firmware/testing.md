@@ -89,6 +89,31 @@ the [Audio Quality Standard](audio-quality-standard.md). For storage and
 transfer, add a long recording, a power loss while recording, and a card that
 fills up.
 
+## A stress round
+
+`tests/tools/stress_round.py` runs an hour of worst cases against one Clip
+over Bluetooth and counts every check. After every group the fault record,
+the reset reason and the heap are compared with the first reading.
+
+```sh
+cd applications/clip/tests
+CLIP_DEVICE_ADDRESS=AA:BB:CC:DD:EE:FF python tools/stress_round.py --idle 45000 --groups ABCD
+```
+
+| Group | What it puts the device through |
+|-------|---------------------------------|
+| A | Recording control at the worst moments: a stop inside the start window, a pause at a random moment of the start, a stop from PAUSED, bookmarks around a pause, 20 pause/resume toggles in a row, 30 bookmarks in a burst, every command that must be refused, 400 random commands with real downloads between them, a long recording with ten pauses (the duration must count the recorded time only), the enhanced pipeline, an RTC stream |
+| B | What is refused while the Wi-Fi is up; the Wi-Fi while a recording runs or is paused; downloads with the access point up |
+| C | The storage across the idle power-off: after a format, a purge, a cleanup, deletes and downloads; and commands timed to land on the very tick of the power-off |
+| D | Wi-Fi, storage and recording together, with the unattended-sync window |
+
+**It erases the card** and switches the Wi-Fi on and off: a board whose card
+may be wiped. It switches the SD log off for its duration (otherwise the card
+never powers down) and back on. `--idle` is the image's idle power-off delay;
+on a bench image with a short delay every command happens across a power
+cycle. The button cannot be pressed from a bench, so the double-click is
+covered through the pause and resume events it posts.
+
 ## Audio quality standard
 
 What "good audio" means for the Clip, and how to measure it: the metrics, the

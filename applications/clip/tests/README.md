@@ -46,6 +46,7 @@ applications/clip/tests/
 │   ├── sync.py            # BLE session sync
 │   ├── udp_sync.py        # WiFi session sync
 │   ├── ble_terminal.py    # Interactive BLE terminal
+│   ├── stress_round.py    # A stress round: recording, Wi-Fi, storage and the idle power-off, every check counted
 │   └── decode_opus.py     # Opus to WAV converter
 ├── requirements.txt
 ├── README.md
