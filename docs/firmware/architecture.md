@@ -777,7 +777,7 @@ enum ui_state {
     UI_STATE_PAIRING_GUIDE,    // BLE not bonded
     UI_STATE_STATUS_BAR,       // Battery, connection, mode
     UI_STATE_REC_WAVE,         // Recording: bars following the voice (first 10 s)
-    UI_STATE_REC_DOT,          // Recording: blinking record indicator
+    UI_STATE_REC_DOT,          // Recording: one still dot
     UI_STATE_MARKING,          // Bookmark flash
     UI_STATE_PAUSED,           // Paused recording
     UI_STATE_POWER_OFF,        // Power-off confirmation
@@ -795,12 +795,13 @@ enum ui_state {
 - Recording: for the first 10 seconds a row of fourteen rounded bars in fixed
   positions that stretch and shrink with the log-scaled microphone level
   (`audio_get_energy_fine()`), each at its own phase — 2 px dashes in
-  silence, up to 45 px tall at the loudest; then the recording indicator:
-  a dot that blinks (a second on, a second off) beside the elapsed time in
-  8x16 digits (`00:12`, then `1:02:03`), read from the encoded frames
-  (`audio_recording_elapsed_sec()`). Paused, the pause bars stand in for the
-  dot and the time stands still. The same screens in `normal` and `enhanced`
-  (the modes differ in the audio pipeline, not on the display)
+  silence, up to 45 px tall at the loudest; then one still dot for the rest
+  of the recording — the display thread sleeps and nothing is redrawn (an
+  elapsed time beside the dot, updated every second, was tried and withdrawn
+  for power). Paused: the pause bars beside the elapsed time in 8x16 digits,
+  read from the encoded frames (`audio_recording_elapsed_sec()`) and drawn
+  once. The same screens in `normal` and `enhanced` (the modes differ in the
+  audio pipeline, not on the display)
 - Prompts: two lines, the outcome and the reason, centred —
   `display_post_error(headline, reason)` plays the alert vibration as well,
   so a recording that did not start is felt; `display_post_notice()` is the
@@ -809,8 +810,7 @@ enum ui_state {
   texts: *Cannot Record* / *Battery Low*, *WiFi Is On*, *USB Drive On*,
   *SD Card Error*, *Storage Full*, *Try Again*; *Rec Stopped* / *Storage
   Full*; *WiFi Error* / *Battery Low* or *Try Again*; *Powering Off* /
-  *Battery Empty*. The power-off screen reads *Release to Power Off*:
-  releasing there switches off, holding on resets
+  *Battery Empty*. The power-off screen is the power symbol and *Power Off*
 - Bookmark: flash animation
 - Status: auto-timeout after 10 seconds (`CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS`, default 10000);
   3 seconds when a paired phone or computer connected while the screen was off

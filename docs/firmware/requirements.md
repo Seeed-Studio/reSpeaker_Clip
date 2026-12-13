@@ -748,13 +748,13 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 **UI-3.1**: Pairing guide screen: shown when BLE not bonded
 
-**UI-3.2**: Recording screen: the bars follow the real-time audio energy for the first 10 s, then a blinking dot beside the elapsed time (`00:12`, `1:02:03`)
+**UI-3.2**: Recording screen: the bars follow the real-time audio energy for the first 10 s, then one still dot for the rest of the recording (nothing is redrawn: power). Not the elapsed time — tried and withdrawn on request (2026-12-13)
 
-**UI-3.3**: Paused screen: the pause bars in place of the dot, the elapsed time standing still
+**UI-3.3**: Paused screen: the pause bars beside the elapsed time, drawn once
 
 **UI-3.4**: Status bar: battery level (24x24 icons with 0/25/50/75/100% + charging), connection status (BLE/WiFi/client), mode, OTA. Shown for 3 s when a paired phone or computer connects while the screen is off (it was the full 10 s); a transfer does not wake the screen
 
-**UI-3.5**: Power-off confirmation screen: *Release to Power Off* (releasing switches off)
+**UI-3.5**: Power-off confirmation screen: the power symbol and *Power Off* (releasing switches off)
 
 **UI-3.6**: USB connected screen: the cable icon for 3 s when VBUS arrives (it was the status bar's 10 s), then the status bar with the charging symbol
 
@@ -768,7 +768,7 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 **UI-4.2**: Energy history (13 samples) is packed into 7 bytes and sent via BLE every ~200ms
 
-**UI-4.3**: Display animation is a row of fourteen rounded bars that stretch and shrink with the microphone level for the first 10 seconds of a recording (2 px dashes in silence, up to 45 px at the loudest), then the blinking record indicator — the same in both modes (1.0.0 replaced the mode-specific fast bars / slow dot, which did not follow the voice)
+**UI-4.3**: Display animation is a row of fourteen rounded bars that stretch and shrink with the microphone level for the first 10 seconds of a recording (2 px dashes in silence, up to 45 px at the loudest), then one still record dot — the same in both modes (1.0.0 replaced the mode-specific fast bars / slow dot, which did not follow the voice)
 
 ## 10. Glossary
 

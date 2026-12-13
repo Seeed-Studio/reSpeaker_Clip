@@ -43,11 +43,11 @@ base and try again.
 | Screen | Meaning |
 |--------|---------|
 | **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds — after three when the paired phone or computer connected while the screen was off. |
-| **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a blinking dot with the elapsed time (`00:12`) for as long as the recording runs. |
-| **Paused** | The pause symbol in place of the dot; the time stands still. |
+| **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a single still dot for as long as the recording runs. |
+| **Paused** | The pause symbol with the elapsed time (`12:34`), standing still. |
 | **USB connected** | A cable icon for three seconds when the charger or a computer is plugged in, then the status bar with the charging symbol. |
 | **Pairing guide** | Shown when the device is on but not paired with a phone, so you can find it in the app. |
-| **Power-off screen** | *Release to Power Off* — shown from about three seconds of holding; releasing here switches the device off. |
+| **Power-off screen** | The power symbol and *Power Off* — shown from about three seconds of holding; releasing here switches the device off. |
 | **Update progress** | A progress bar while a firmware update is being installed. |
 
 When something does not work, the screen says what and why on two lines:

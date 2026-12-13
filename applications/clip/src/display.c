@@ -53,13 +53,12 @@ LOG_MODULE_REGISTER(display, LOG_LEVEL_WRN); /* flash budget: INF kept for batte
 #define DISPLAY_ERROR_TIMEOUT_MS   5000
 #define DISPLAY_ERROR_REC_TIMEOUT_MS 3000
 
-/* Recording indicator (after the waveform): the dot on the left, the elapsed
- * time beside it. 8x16 digits, so the longest time, 1:02:03, ends 4 px short
- * of the right edge. */
-#define REC_DOT_X            15
-#define REC_DOT_Y            24
-#define REC_TIME_X           27
-#define REC_TIME_Y           16
+/* Paused screen: the pause bars on the left, the elapsed time beside them.
+ * 8x16 digits, so the longest time, 1:02:03, ends 4 px short of the right
+ * edge. */
+#define PAUSE_X              15
+#define PAUSE_TIME_X         27
+#define PAUSE_TIME_Y         16
 
 /* =============================================================================
  * Recording Screen
@@ -333,20 +332,6 @@ static void draw_circle_mark(uint8_t *buf, int radius, float scale)
 	}
 }
 
-static void draw_disc(uint8_t *buf, int cx, int cy, int radius)
-{
-	for (int dy = -radius; dy <= radius; dy++) {
-		for (int dx = -radius; dx <= radius; dx++) {
-			if (dx * dx + dy * dy <= radius * radius) {
-				set_pixel_direct(buf, cx + dx, cy + dy);
-			}
-		}
-	}
-}
-
-/* The recording dot's entrance: it grows out of its own place and settles
- * (8 frames). It plays in that place, not in the centre of the screen, because
- * that is where it stays afterwards, beside the elapsed time. */
 static void render_dot_circle(uint8_t *buf, int frame)
 {
 	clear_screen(buf);
@@ -359,29 +344,26 @@ static void render_dot_circle(uint8_t *buf, int frame)
 	int current_radius = DOT_CIRCLE_STABLE_RADIUS +
 		(int)((DOT_CIRCLE_MAX_RADIUS - DOT_CIRCLE_STABLE_RADIUS) * sine_val);
 
-	draw_disc(buf, REC_DOT_X, REC_DOT_Y, current_radius);
+	draw_circle_mark(buf, current_radius, 1.0f);
 }
 
-/* Recording indicator: the dot blinks (a second on, a second off) beside the
- * elapsed time. Paused, the pause bars stand in for the dot and the time
- * stands still: the audio thread counts encoded frames, and encodes none. */
-static void render_rec_indicator(uint8_t *buf, bool paused)
+/* Paused: the pause bars beside the elapsed time, both standing still (the
+ * audio thread counts encoded frames, and encodes none while paused). The
+ * screen is drawn once and then left alone, as the recording screen is: one
+ * lit dot for the whole recording is what the battery can afford. */
+static void render_paused(uint8_t *buf)
 {
 	char text[10];
 	uint32_t secs = audio_recording_elapsed_sec();
 
 	clear_screen(buf);
-	if (paused) {
-		for (int y = 17; y < 31; y++) {
-			for (int x = REC_DOT_X - 4; x <= REC_DOT_X - 2; x++) {
-				set_pixel_direct(buf, x, y);
-			}
-			for (int x = REC_DOT_X + 2; x <= REC_DOT_X + 4; x++) {
-				set_pixel_direct(buf, x, y);
-			}
+	for (int y = 17; y < 31; y++) {
+		for (int x = PAUSE_X - 4; x <= PAUSE_X - 2; x++) {
+			set_pixel_direct(buf, x, y);
 		}
-	} else if (((uint32_t)(k_uptime_get() - g_rec_wave_start_ms) / 1000U) % 2U == 0U) {
-		draw_disc(buf, REC_DOT_X, REC_DOT_Y, DOT_CIRCLE_STABLE_RADIUS);
+		for (int x = PAUSE_X + 2; x <= PAUSE_X + 4; x++) {
+			set_pixel_direct(buf, x, y);
+		}
 	}
 	if (secs >= 3600U) {
 		snprintk(text, sizeof(text), "%u:%02u:%02u", (unsigned int)(secs / 3600U),
@@ -390,7 +372,7 @@ static void render_rec_indicator(uint8_t *buf, bool paused)
 		snprintk(text, sizeof(text), "%02u:%02u",
 			 (unsigned int)(secs / 60U), (unsigned int)(secs % 60U));
 	}
-	draw_string_8x16(buf, text, REC_TIME_X, REC_TIME_Y);
+	draw_string_8x16(buf, text, PAUSE_TIME_X, PAUSE_TIME_Y);
 }
 
 /* A prompt: the outcome on the first line, the reason on the second. */
@@ -771,14 +753,20 @@ static void render_status_bar(uint8_t *buf)
  * Power Off Screen
  * ============================================================================= */
 
-/* "Power Off" alone read as a status (it is off already). What is wanted is
- * the release: releasing here switches the device off, and holding on past
- * about seven seconds resets it instead. */
 static void render_power_off(uint8_t *buf)
 {
 	clear_screen(buf);
-	draw_string_6x12(buf, "Release to", (OLED_WIDTH - (int)strlen("Release to") * 6 + 1) / 2, 9);
-	draw_string_6x12(buf, "Power Off", (OLED_WIDTH - (int)strlen("Power Off") * 6 + 1) / 2, 27);
+
+	/* Power icon on the left */
+	const uint8_t *power_icon = icon_get_bitmap(ICON_POWER, NULL, NULL);
+	if (power_icon) {
+		icon_draw_bitmap(buf, 4, 12, power_icon, ICON_WIDTH, ICON_HEIGHT);
+	}
+
+	/* "Power Off" text on the right */
+	int text_x = 30;
+	int text_y = (OLED_HEIGHT - 12) / 2;
+	draw_string_6x12(buf, "Power Off", text_x, text_y);
 }
 
 /* =============================================================================
@@ -1360,12 +1348,11 @@ static void render_current_state(void)
 				k_sleep(K_MSEC(35));
 			}
 			g_dot_animation_played = true;
-			render_rec_indicator(display_buffer, false);
-			flush_display();
+			/* Last frame is already the stable frame, no need to re-render */
 		}
 		break;
 
-	case UI_STATE_REC_DOT: /* Recording: blinking dot and elapsed time */
+	case UI_STATE_REC_DOT: /* Recording dot animation */
 		if (!g_dot_animation_played) {
 			/* Play dot animation (8 frames) */
 			for (int f = 0; f < DOT_CIRCLE_ANIM_FRAMES; f++) {
@@ -1374,10 +1361,12 @@ static void render_current_state(void)
 				k_sleep(K_MSEC(35));
 			}
 			g_dot_animation_played = true;
+			/* Last frame is already the stable frame, no need to re-render */
+		} else {
+			/* Show stable frame */
+			render_dot_circle(display_buffer, DOT_CIRCLE_ANIM_FRAMES - 1);
+			flush_display();
 		}
-		/* Once a second the dot blinks and the time moves */
-		render_rec_indicator(display_buffer, false);
-		flush_display();
 		break;
 
 	case UI_STATE_MARKING: /* Bookmark animation */
@@ -1394,8 +1383,8 @@ static void render_current_state(void)
 				set_ui_state(UI_STATE_REC_DOT);
 				g_dot_animation_played = true;
 				k_work_cancel_delayable(&display_timeout_work);
-				/* Render the indicator since we won't re-enter render_current_state */
-				render_rec_indicator(display_buffer, false);
+				/* Render stable dot frame since we won't re-enter render_current_state */
+				render_dot_circle(display_buffer, DOT_CIRCLE_ANIM_FRAMES - 1);
 				flush_display();
 			} else {
 				set_ui_state(UI_STATE_STATUS_BAR);
@@ -1405,8 +1394,8 @@ static void render_current_state(void)
 		/* Don't render again - animation is complete and state has changed */
 		break;
 
-	case UI_STATE_PAUSED: /* Paused: bars and the time, standing still */
-		render_rec_indicator(display_buffer, true);
+	case UI_STATE_PAUSED: /* Paused */
+		render_paused(display_buffer);
 		flush_display();
 		break;
 
@@ -1555,8 +1544,7 @@ static void display_thread_fn(void *p1, void *p2, void *p3)
 		if (g_ui_state == UI_STATE_REC_WAVE) {
 			wait = K_MSEC(100);
 		} else if (g_ui_state == UI_STATE_STATUS_BAR ||
-			   g_ui_state == UI_STATE_PAIRING_GUIDE ||
-			   g_ui_state == UI_STATE_REC_DOT) {
+			   g_ui_state == UI_STATE_PAIRING_GUIDE) {
 			wait = K_SECONDS(1);
 		} else {
 			wait = K_FOREVER;
