@@ -1200,27 +1200,43 @@ The largest residents, from the map file of the debug image:
 | Thread stacks | about 110 KB in all | §5.1 |
 | Transfer chunk buffer, FATFS write buffer and window | 4096 B each | static |
 
-**The system heap by state** (bench, 2026-12-11; `AT+WSTA=diag` →
+**The system heap by state** (bench, 2026-12-13; `AT+WSTA=diag` →
 `heap_free`, 70 912 B in total):
 
 | State | Used |
 |-------|------|
 | Idle | about 1.3 KB |
-| Recording, normal mode | 16 568 B — the Opus encoder |
-| Recording, enhanced mode | 51 720 B — the Opus encoder and the SpeexDSP preprocessor |
-| Access point on | 37 552 B |
-| Joined to a router | 22 944 B |
+| Recording, normal mode | 15.2 KB — the Opus encoder |
+| Recording, enhanced mode | 51.7 KB — the Opus encoder and the SpeexDSP preprocessor |
+| Access point on | 36.2 KB |
+| Joined to a router | 21.6 KB |
 | A download, over BLE or over UDP | nothing (its buffers are static) |
 
-Starting a recording takes about 16 KB more for a moment — the peak is
-33 384 B in normal mode and 68 536 B in enhanced mode, 2.4 KB short of the
-heap — and gives it back within the first second; what holds that block was
-not identified. This is the budget behind "recording and Wi-Fi exclude each
-other": the codec is released at every recording stop, and a normal-mode
-recording would still fit beside a router session (its 33.4 KB start peak on
-top of the 22.9 KB the router holds), an enhanced one would not (68.5 KB on
-top of 22.9 KB). `CONFIG_CLIP_STA_RECORDING` lifts the block for a router
-session on a build with the headroom; it is off.
+A recording takes its heap when it starts (the encoder, then in enhanced
+mode the preprocessor) and holds it until it stops. A recording that is
+stored on the card used to take one cluster more for a moment — 16.9 KB on
+the bench card — because FatFs clears every new directory through a
+temporary heap buffer whenever its long-name working buffer is on the heap
+(`FF_USE_LFN == 3`). That buffer is static now (`CONFIG_FS_FATFS_LFN_MODE_BSS`;
+every FatFs call is serialized by `CONFIG_FS_FATFS_REENTRANT`, so one buffer
+is enough), a new directory is written sector by sector instead, and the
+start peaks where it stays: 16.5 KB in normal mode, where it used to reach
+33.4 KB, and 51.7 KB in enhanced, where it used to reach 68.5 KB with 2.4 KB
+left. An RTC start creates no directory and never had that peak.
+
+That is the budget behind "recording and Wi-Fi exclude each other". Measured
+on the bench with the block lifted and the Wi-Fi up first:
+
+| Beside | Stored, normal mode | RTC stream, normal mode | Enhanced mode |
+|--------|---------------------|-------------------------|---------------|
+| A router session | 36.8 KB used, about 33 KB free | the same | 73.3 KB: does not fit |
+| The access point | 51.4 KB used, about 18 KB free | the same | 87.9 KB: the start runs out of memory and the device restarts |
+
+In normal mode a recording would fit beside either today. The block stays
+for enhanced mode, which is one `AT+MODE` away, and because a recording
+next to a Wi-Fi session has not been through the product's tests.
+`CONFIG_CLIP_STA_RECORDING` lifts it for a router session on a build with
+the headroom; it is off.
 
 Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
 the image uses 448 040 bytes in the debug build and 447 792 bytes in the
