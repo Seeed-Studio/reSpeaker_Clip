@@ -1036,8 +1036,14 @@ static enum clip_event_result execute_transition(enum clip_event event,
             LOG_ERR("audio_pause_recording failed: %d", err);
             return CLIP_EVENT_ERROR;
         }
-        haptic_play_pattern(HAPTIC_SHORT);
         display_post_event(UI_EVENT_REC_PAUSE);
+        /* The microphones stay on until the audio thread has closed the file
+         * (up to about 100 ms): the motor must not be the last thing
+         * recorded, so it runs only once they are off. */
+        for (int i = 0; i < 15 && !audio_is_paused(); i++) {
+            k_msleep(20);
+        }
+        haptic_play_pattern(HAPTIC_SHORT);
         ble_notify_state_change("PAUSED", audio_get_session_id(), -1);
         return CLIP_EVENT_OK;
     }

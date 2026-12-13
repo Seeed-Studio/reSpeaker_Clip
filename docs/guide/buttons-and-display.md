@@ -10,6 +10,7 @@ confirmed by a vibration, so you can operate it without looking at it.
 | Gesture | While idle | While recording |
 |---------|-----------|-----------------|
 | **Click** | Shows the status screen | Marks the current moment (a bookmark) |
+| **Double-click** | — | Pauses the recording; double-click again to continue |
 | **Hold for about one second, then release** | Starts a recording | — |
 | **Hold for about one second** | — | Stops the recording |
 | **Keep holding for about three seconds** | Shows the power-off screen | Stops the recording, then shows the power-off screen |
@@ -23,6 +24,10 @@ How it feels in practice:
   stops.
 - **Mark.** Click once to drop a bookmark at the current position. The app and
   the SDKs list the bookmarks of a recording with their offsets.
+- **Pause and resume.** Double-click to pause: one short vibration, and the
+  screen shows the pause symbol with the time recorded so far. Double-click
+  again to go on. A paused recording records nothing — stop it with a long
+  press as usual.
 - **Switch off.** Keep holding past the first vibration. After about three
   seconds the power-off screen appears; release to switch off. On the charger
   the device ignores the power-off gesture.
@@ -76,5 +81,5 @@ with `AT+BRIGHTNESS` (the default is 32).
 | Vibration | Meaning |
 |-----------|---------|
 | One short pulse while holding | The one-second mark — release to start a recording |
-| Pulse when a recording stops, and when a bookmark is set | The gesture was accepted |
+| Pulse when a recording is paused, resumed or stopped, and when a bookmark is set | The gesture was accepted |
 | Alert pattern | A recording could not be started, or one was stopped — the screen says why. Also while the button is held at a critical battery level. |

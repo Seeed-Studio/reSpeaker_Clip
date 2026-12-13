@@ -323,7 +323,7 @@ The device has 36 commands in 1.0.0, each specified in the
 - IDLE -> RECORDING (start new session)
 - RECORDING -> IDLE (stop recording)
 
-**FR-4.1.4**: Short press during recording shall add bookmark
+**FR-4.1.4**: Short press during recording shall add bookmark. A double click (two presses < 200 ms apart) shall pause a recording and resume a paused one; it had no action before 1.0.0's last changes
 
 **FR-4.1.5**: Button input shall work even when BLE is connected
 
@@ -362,6 +362,8 @@ The device has 36 commands in 1.0.0, each specified in the
 **FR-4.3.2**: The system shall provide haptic feedback on recording stop (HAPTIC_DOUBLE: 100ms on, 100ms off, 100ms on)
 
 **FR-4.3.3**: The system shall provide haptic feedback on bookmark addition (HAPTIC_SHORT, from the button or `AT+MARK`)
+
+**FR-4.3.3a**: A pause shall buzz short (HAPTIC_SHORT), and only after the microphones are off, from the button's double-click or `AT+PAUSE`: the motor must not be the last thing recorded
 
 **FR-4.3.4**: The system shall provide haptic feedback on power off (HAPTIC_DOUBLE: 100-100-100ms)
 
@@ -739,6 +741,8 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 **UI-1.1**: Long press (> 1s): Toggle SD recording state (IDLE <-> RECORDING)
 
 **UI-1.2**: Short press (< 1s): Add bookmark (during recording)
+
+**UI-1.2a**: Double click (< 200 ms between the presses): pause a recording, resume a paused one
 
 **UI-1.3**: Button debounce: handled by custom GPIO input driver
 

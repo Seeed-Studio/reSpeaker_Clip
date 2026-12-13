@@ -10,8 +10,9 @@ stop. A single click marks the current moment. The details, and what the
 display and the vibration motor tell you, are in
 [Buttons and display](buttons-and-display.md).
 
-A recording can also be started from the phone app or with `AT+START`; `AT+PAUSE`
-and `AT+RESUME` pause it — there is no pause gesture on the button. While a
+A recording can also be started from the phone app or with `AT+START`. To pause
+it, double-click the button — or use the app, or `AT+PAUSE` and `AT+RESUME`;
+a double-click resumes it too. While a
 recording runs, or is paused, Wi-Fi cannot be switched on: stop the recording
 first.
 

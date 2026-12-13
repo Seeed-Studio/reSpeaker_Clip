@@ -68,6 +68,7 @@ table is in the
 │        │ <───────────────────────────────────────────┘   │
 │        │                                                     │
 │   Short press (add bookmark - only during recording)        │
+│   Double-click (pause / resume)                             │
 │                                                         │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -78,6 +79,7 @@ table is in the
 
 **Recording-Specific Actions:**
 - Short press during RECORDING: Add bookmark
+- Double-click during RECORDING: pause; during PAUSED: resume (`AT+PAUSE` / `AT+RESUME` do the same)
 
 ### 5.3 Transfer State Machine
 
@@ -268,7 +270,7 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 | Long Press | Hold > 1s | Start/stop recording, confirm with vibration |
 | Long Press Level 1/2/3 | Continue holding > 2s/3s/4s | Power off screen (cancel on release) |
 | Release | Button released | Execute deferred action or power off |
-| Double Click | Two quick presses | Reserved (no action) |
+| Double Click | Two quick presses (< 200 ms apart) | Pauses a recording; resumes a paused one |
 
 ### E.2 Single Click Behavior
 

@@ -751,6 +751,7 @@ the gauge to 0% while the cell still held charge.
 |-------|-------|--------|
 | Single click | RECORDING / PAUSED | `CLIP_EVENT_MARK` (bookmark) |
 | Single click | IDLE / ERROR / WIFI_SYNC | `CLIP_EVENT_STATUS_SHOW` |
+| Double-click | RECORDING / PAUSED | `CLIP_EVENT_PAUSE` / `CLIP_EVENT_RESUME` |
 | Long press | RECORDING | `CLIP_EVENT_STOP` |
 | Long press + release | IDLE | `CLIP_EVENT_START` — an SD recording; the button never starts an RTC stream |
 | Long press level 1 (about 3 s), not on USB power | Any | `CLIP_EVENT_POWER_OFF_SHOW` |
@@ -844,7 +845,7 @@ enum ui_state {
 | HAPTIC_LONG | Long pulse | 500ms |
 | HAPTIC_ALERT | Alert sequence | 150ms x2 + 400ms |
 
-**Usage**: a stop HAPTIC_DOUBLE; pause, resume and a bookmark HAPTIC_SHORT; the one-second mark while the button is held for a start HAPTIC_SHORT (button.c). Every error prompt (`display_post_error()`) plays HAPTIC_ALERT — a start refused by the battery, the card or a full storage, and a recording stopped by a write error. The power-off confirmation buzz plays on the haptic thread while the device shuts down.
+**Usage**: a stop HAPTIC_DOUBLE; a pause, a resume and a bookmark HAPTIC_SHORT (a pause only after the microphones are off, so the motor is not recorded); the one-second mark while the button is held for a start HAPTIC_SHORT (button.c). Every error prompt (`display_post_error()`) plays HAPTIC_ALERT — a start refused by the battery, the card or a full storage, and a recording stopped by a write error. The power-off confirmation buzz plays on the haptic thread while the device shuts down.
 
 ## 4. Data Flow Architecture
 

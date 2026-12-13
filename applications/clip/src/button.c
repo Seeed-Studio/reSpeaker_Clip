@@ -166,6 +166,15 @@ static void button_event_callback(const struct device *dev, enum button_action a
 	break;
 
     case BUTTON_DOUBLE_CLICK:
+        /* Pause, and resume again: the recording's other control from the
+         * button. The single click beside it is the bookmark. The driver
+         * already held every single click for the double-click window, so
+         * the bookmark is no later than before. */
+        if (state == CLIP_STATE_RECORDING) {
+            clip_post_event(CLIP_EVENT_PAUSE);
+        } else if (state == CLIP_STATE_PAUSED) {
+            clip_post_event(CLIP_EVENT_RESUME);
+        }
         break;
 
     default:
