@@ -395,7 +395,7 @@ class Stress:
                     if "error" in res and "not found" in str(res["error"]):
                         # a stop in the start window removed that session: a rightful refusal
                         self.made.remove(pick)
-                        res = {"file_count": 0}
+                        continue
                     r = {"ok": isinstance(res.get("file_count"), int) and res["file_count"] >= 1,
                          "msg": res.get("error", "no files")}
                     if not r["ok"]:
