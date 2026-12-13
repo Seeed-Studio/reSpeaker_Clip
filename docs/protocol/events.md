@@ -267,7 +267,7 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 | Action | Trigger | Behavior |
 |--------|---------|----------|
 | Single Click | Press & release (< 1s) | Context-dependent (see below) |
-| Long Press | Hold ≥ 1s | While recording: stop at once. While idle: one short vibration; the start waits for the release |
+| Long Press | Hold ≥ 1s | While recording or paused: stop at once. While idle: one short vibration; the start waits for the release |
 | Long Press, next level | Still holding at about 3s | The power-off screen; ignored on USB power |
 | Release | Button released | While idle after the 1 s mark: start. On the power-off screen: switch off |
 | Double Click | Two quick presses (< 200 ms apart) | Pauses a recording; resumes a paused one |
@@ -284,7 +284,7 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 
 ### E.3 Long Press Behavior
 
-**Recording active:**
+**Recording active or paused:**
 1. At 1s hold → Stop recording immediately + vibrate
 2. Continue holding → Enter power-off flow
 

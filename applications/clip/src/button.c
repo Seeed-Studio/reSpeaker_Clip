@@ -87,7 +87,7 @@ static void button_event_callback(const struct device *dev, enum button_action a
 
     case BUTTON_LONG_PRESS:
 	LOG_DBG("LONG_PRESS (>1s holding) state=%d", state);
-	if (state == CLIP_STATE_RECORDING) {
+	if (state == CLIP_STATE_RECORDING || state == CLIP_STATE_PAUSED) {
 		/* Stop recording immediately, vibrate to confirm.
 		 * User can continue holding for power-off (LEVEL_1/2/3).
 		 *
@@ -138,7 +138,7 @@ static void button_event_callback(const struct device *dev, enum button_action a
 	    clip_request_shutdown();
 	} else if (atomic_cas(&recording_stopped, 1, 0)) {
 	    /* Recording was stopped by long press, ignore this release */
-	} else if (state == CLIP_STATE_RECORDING) {
+	} else if (state == CLIP_STATE_RECORDING || state == CLIP_STATE_PAUSED) {
 	    /* Should not reach here — recording is stopped in LONG_PRESS.
 	     * But handle as safety fallback.
 	     */

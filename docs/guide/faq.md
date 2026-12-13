@@ -53,15 +53,6 @@ button once to show the status. Its brightness can be raised with
   recording, so two clicks that were meant as one bookmark can do it.
   Double-click again to continue; a long press stops the recording.
 
-## Wi-Fi does not switch on
-
-- **A recording is running — or paused.** The device refuses Wi-Fi while it
-  records. Stop the recording first; a paused one has to be stopped as well.
-- **Battery low.** Wi-Fi is refused below 15 % or 3.5 V while the device is not
-  charging.
-- **Router mode.** `AT+WSTA` needs the router's name and password first. See
-  [Wi-Fi](wifi.md).
-
 ## A recording sounds poor
 
 - Keep the microphone openings on top free. Fabric over the device dulls the
@@ -99,13 +90,16 @@ was doing: `AT+WSTA=diag` tells the next start why it restarted.
 
 ## Wi-Fi does not come on
 
-- Wi-Fi needs at least 15 % battery, or 3.5 V. On the charger this limit does
-  not apply.
-- The Wi-Fi switches itself off five minutes after the last sync or command,
-  also with a phone still connected. Switch it on again from the app, with
-  `AT+WIFI=on`, or — in router mode — `AT+WSTA=on`.
-- In router mode, check the network name and password with `AT+WSTA?`, and
-  prefer a 5 GHz network. Diagnostics: `AT+WSTA=diag`.
+- **A recording is running — or paused.** The device refuses Wi-Fi while it
+  records. Stop the recording first; a paused one has to be stopped as well.
+- **Battery low.** Wi-Fi needs at least 15 % battery, or 3.5 V. On the charger
+  this limit does not apply.
+- **Idle timeout.** The Wi-Fi switches itself off five minutes after the last
+  sync or command on battery, also with a phone still connected. Switch it on
+  again from the app, with `AT+WIFI=on`, or — in router mode — `AT+WSTA=on`.
+- **Router mode.** `AT+WSTA` needs the router's name and password first — check
+  them with `AT+WSTA?`, prefer a 5 GHz network, and see [Wi-Fi](wifi.md).
+  Diagnostics: `AT+WSTA=diag`.
 
 ## The storage is full
 
