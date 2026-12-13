@@ -80,6 +80,14 @@ phone close, and make sure it is not paired with another phone.
 At a critical battery voltage the device saves its state and switches off to
 protect the battery. Charge it.
 
+## It restarted by itself
+
+If the firmware ever stops responding, the device restarts on its own
+within about a minute and is then back to normal. A recording that was
+running at that moment is interrupted; what had already been written to
+the storage is kept. If it happens more than once, note what the device
+was doing: `AT+WSTA=diag` tells the next start why it restarted.
+
 ## It does not react to the button
 
 - Keep holding the button for about three seconds until the power-off screen

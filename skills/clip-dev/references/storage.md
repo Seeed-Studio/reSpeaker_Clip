@@ -36,6 +36,15 @@ scan is fallback/recovery logic.
 ## Low-power lifecycle
 
 When storage is idle and not recording, transferring, USB-MSC mounted, or FS
-logging, firmware unmounts FATFS, deinitializes the disk, suspends SPI4, parks
-CS low, and disables NPM1300 LDO2. New storage access must use
-`storage_ensure_mounted()`; never assume LDO2 or SPI4 is ready after idle.
+logging, firmware unmounts FATFS, releases the disk for good (a forced
+de-init: the disk layer counts references, and a format or a retried mount
+can leave the count high), suspends SPI4, parks CS low, and disables NPM1300
+LDO2. New storage access must use `storage_ensure_mounted()`; never assume
+LDO2 or SPI4 is ready after idle.
+
+Two rules keep the power-off from pulling the card from work that just asked
+for it: every AT command holds the card (`storage_card_hold()`) for its whole
+run, and a mount counts as a use for 3 s. Long file names use a static working
+buffer (`CONFIG_FS_FATFS_LFN_MODE_BSS`): with it on the heap, every new
+directory took a whole cluster (16 KB) from the heap for a moment at each
+recording start.

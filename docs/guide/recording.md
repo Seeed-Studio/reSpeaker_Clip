@@ -12,8 +12,10 @@ display and the vibration motor tell you, are in
 
 A recording can also be started from the phone app or with `AT+START`. To
 pause it, double-click the button — or use the app, or `AT+PAUSE` and
-`AT+RESUME`; a double-click resumes it too. While a recording runs, or is
-paused, Wi-Fi cannot be switched on: stop the recording first.
+`AT+RESUME`; a double-click resumes it too. Nothing is recorded while it is
+paused, and the audio continues in a new file when it goes on. While a
+recording runs, or is paused, Wi-Fi cannot be switched on: stop the recording
+first.
 
 ## Two recording modes
 
@@ -70,8 +72,10 @@ Recordings live on the Clip's internal storage. Things worth knowing:
 - **After a sync.** The phone app deletes a recording from the Clip once it is
   on the phone and verified. Recordings you have not synced stay on the
   device.
-- **Deleting.** The app's **Reset Device** erases everything on the device;
-  individual sessions can be deleted with the Python SDK or `AT+DELETE=<session>`.
+- **Deleting.** The app's **Reset Device** erases everything on the device.
+  `AT+PURGE` deletes every recording and leaves the settings alone, `AT+GC`
+  only what has already been synced; individual sessions can be deleted with
+  the Python SDK or `AT+DELETE=<session>`.
 - **Battery.** A recording refuses to start on a critically low battery, and a
   running recording is stopped cleanly before the battery is empty.
 - **The time matters.** The session ID is the recording time, so set the

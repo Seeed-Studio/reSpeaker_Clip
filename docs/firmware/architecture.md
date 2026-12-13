@@ -1239,8 +1239,8 @@ next to a Wi-Fi session has not been through the product's tests.
 the headroom; it is off.
 
 Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
-the image uses 448 040 bytes in the debug build and 447 792 bytes in the
-production build — about 2.5 KB free in either. The application is built for
+the image uses 448 528 bytes in the debug build and 448 280 bytes in the
+production build — about 2 KB free in either. The application is built for
 the secure domain (`clip/nrf5340/cpuapp`), so the 192 KB non-secure SRAM
 split of the nRF5340 is not in play.
 
