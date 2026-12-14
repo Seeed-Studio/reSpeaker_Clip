@@ -210,7 +210,7 @@ Drawings and the 3D model: [Hardware](https://seeed-studio.github.io/reSpeaker_C
 | `sdk/` | The Python SDK (`respeaker-clip-sdk`) and its command-line tools |
 | `mobile/` | The SenseCraft Voice app, and the Flutter, Android and iOS SDKs |
 | `applications/clip/tests/` | The older Python library, its tools, and the host test suite |
-| `samples/` | Ten small example applications, from `hello_world` to Wi-Fi throughput |
+| `samples/` | Eleven enclosed-case-ready demos (USB CDC console + `clip.dfu` flashing), from `hello_world` to Wi-Fi, BLE, Opus and Lua — see [`samples/README.md`](samples/README.md) |
 | `tests/` | Hardware test images: hardware test, BLE DTM, Wi-Fi radio, Wi-Fi shell, battery cycling |
 | `skills/` | Instructions for AI coding agents: `clip-dev` for the firmware, `clip-sdk` for the Python SDK |
 | `docs/` | This documentation |

@@ -8,6 +8,9 @@ The SDK provides:
 
 - an asynchronous, typed AT-command API;
 - BLE transport (`pip install -e '.[ble]'`) and dependency-free Wi-Fi/UDP transport;
+- `clip.dfu`, a pure-Python USB serial-recovery (mcumgr SMP over CDC) flasher for the
+  bootloader — triggers the 1200-baud reboot itself, uploads `signed.bin` / `ota.zip`,
+  lists images, erases settings or the SD card (`pip install -e '.[dfu]'`, pyserial only);
 - sequential command dispatch, so concurrent callers cannot consume one another's
   command responses;
 - streaming file download to `*.part` files, with length and CRC32 checks before an
@@ -23,7 +26,11 @@ python -m pip install -e '.[dev,ble]'
 pytest
 ```
 
-BLE is optional.  Wi-Fi/UDP needs only the Python standard library.
+BLE is optional.  Wi-Fi/UDP needs only the Python standard library.  `clip.dfu`
+needs only `pyserial` (the `dfu` extra): `clip.dfu --ports` lists the Clip ports,
+`clip.dfu <image.signed.bin | ota.zip>` flashes and resets, `clip.dfu --list` shows
+the installed images, `clip.dfu --erase-settings --confirm` / `--erase-sd --confirm`
+run the bootloader's recovery commands.
 
 Installation registers these commands on `PATH`:
 
@@ -36,6 +43,7 @@ clip.stream --transport udp --host 192.168.199.242 --duration 30
 clip.sync-server --output recordings --delete --close-wifi
 clip.wifi --address AA:BB:CC:DD:EE:FF
 clip.web --transport udp
+clip.dfu build/clip/zephyr/zephyr.signed.bin   # flash over the charging base USB cable
 ```
 
 `clip-sdk` remains the compact JSON-oriented CLI; the `clip.*` commands are the

@@ -51,10 +51,16 @@ west update
 west sdk install --sdk-version 0.17.0
 
 # 4. Python requirements (the nrf list carries the image-signing dependencies)
-pip install zephyr/scripts/requirements-base.txt nrf/scripts/requirements.txt
+pip install -r zephyr/scripts/requirements-base.txt -r nrf/scripts/requirements.txt
 
 # 5. This repository
 git clone https://github.com/Seeed-Studio/reSpeaker_Clip.git
+
+# 6. Apply the board's MCUboot patches (OLED UI, VBUS recovery gate, progress hooks, custom mcumgr cmds)
+for p in reSpeaker_Clip/patches/mcuboot/0*.patch; do
+  git -C ~/ncs/v3.3.0/bootloader/mcuboot apply --check "$p" 2>/dev/null \
+    && git -C ~/ncs/v3.3.0/bootloader/mcuboot apply "$p"
+done
 ```
 
 If `west init` is not your thing, install NCS with
@@ -98,7 +104,15 @@ is in [Release Process](release.md).
 
 ## Flash
 
-With a J-Link probe connected to the SWD pads:
+**Enclosed device (charging base USB, no probe):** install the Python SDK DFU extra (`pip install -e "./sdk[dfu]"`) and run `clip.dfu`:
+
+```sh
+# Enable USB first on official firmware (`AT+USB=on` via app or `clip.terminal`),
+# or hold the button while seating the Clip on USB power.
+clip.dfu build-clip/clip/zephyr/zephyr.signed.bin
+```
+
+**Bench unit with a J-Link probe connected to the SWD pads:**
 
 ```sh
 west flash --build-dir build-clip && nrfutil device reset

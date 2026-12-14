@@ -10,7 +10,7 @@ disagrees, the source wins.
 
 - **One place registers commands**: `at_commands_register()` in
   `applications/clip/src/at_commands.c`. Each command is a `static const
-  struct at_command` handed to `at_server_register_cmd()` — 33 are registered
+  struct at_command` handed to `at_server_register_cmd()` — 36 are registered
   today, 48 fit.
 - **The server owns the grammar.** `at_server.c` parses `AT+NAME` (EXEC),
   `AT+NAME=args` (SET) and `AT+NAME?` (QUERY) and rejects a form the command

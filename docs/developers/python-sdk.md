@@ -21,6 +21,7 @@ pytest                                   # no hardware needed
 | Extra | Installs |
 |-------|----------|
 | `ble` | `bleak`, for `BleTransport` |
+| `dfu` | `pyserial`, for `clip.dfu` (USB serial-recovery flashing) |
 | `web` | FastAPI and uvicorn, for the `clip.web` browser panel |
 | `examples` | what the RTC examples need (an Opus decoder, NumPy) |
 | `dev` | pytest |
@@ -90,6 +91,7 @@ Installing the SDK registers these commands:
 | `clip.sync-server --output recordings --delete --close-wifi` | LAN sync server (`LanSyncServer`): listens for `0x40` announcements and pulls sessions from every Clip that joins the router |
 | `clip.wifi --address AA:BB:CC:DD:EE:FF` | Bluetooth-to-Wi-Fi hand-off |
 | `clip.web --transport udp` | A local browser panel; needs the `web` extra |
+| `clip.dfu clip-1.0.0-production-signed.bin` | Flashes a signed image or `ota.zip` over the charging base USB cable through the bootloader's serial recovery (1200-baud trigger, upload, reset); `--ports`, `--list`, `--reset`, `--erase-settings --confirm`, `--erase-sd --confirm`; needs the `dfu` extra. See [Firmware Update](../guide/firmware-update.md#usb-serial-recovery) |
 
 The same tools can be run from the source tree without installing:
 `python sdk/tools/terminal.py`, and so on.

@@ -15,7 +15,7 @@ the bootloader's USB CDC-ACM serial port.
 |----------------|-----|----------|
 | Everyday, with the phone app | [From the phone app](#from-the-phone-app) | SenseCraft Voice and a Bluetooth connection |
 | No app, or the app's update is not an option | [BLE OTA](#ble-ota) with the `-ota.zip`, for example from nRF Connect | A phone with nRF Connect |
-| The app no longer starts, or Bluetooth is unavailable | [USB serial recovery](#usb-serial-recovery) | A computer, a data cable and the charging base |
+| The app no longer starts, or Bluetooth is unavailable | [USB serial recovery](#usb-serial-recovery) | A computer, a data cable and the charging base, and `clip.dfu` (or nrfutil) |
 | A developer with a debug probe | [Programmer](#programmer-when-a-probe-is-available) | J-Link and the SWD pads |
 
 Native USB-DFU (`dfu-util`) is **not** used — see
@@ -117,7 +117,16 @@ No tools are needed for this step — only the base, a data cable and a computer
    | macOS | `/dev/cu.usbmodem*` |
    | Linux | `/dev/ttyACM0` |
 
-6. Upload the firmware and reset the device:
+6. Upload the firmware and reset the device. The Python SDK's `clip.dfu`
+   does all of it in one command (finds the recovery port by USB ID, uploads,
+   resets):
+
+   ```sh
+   pip install "respeaker-clip-sdk[dfu]"   # or, from the repository: pip install -e "./sdk[dfu]"
+   clip.dfu clip-<version>-production-signed.bin
+   ```
+
+   Or with nrfutil:
 
    ```sh
    nrfutil device list
@@ -168,8 +177,14 @@ mcuboot itself does not detect 1200 baud — the app-side trigger drives the exi
 | Application running | `0x0069` | The app's CDC-ACM port — trigger 1200 baud on this one. |
 | MCUboot serial recovery | `0x8069` | The `0x8000` bit marks bootloader mode — upload to this port. |
 
-**Trigger from the host** (open at 1200, then close — pyserial is the reliable way;
-any tool that sends `SET_LINE_CODING` at 1200 works):
+**Trigger from the host** — `clip.dfu` does it for you (it opens the app port at
+1200 baud, waits for the recovery port, uploads and resets, all in one go):
+
+```sh
+clip.dfu clip-<version>-production-signed.bin
+```
+
+By hand (pyserial; any tool that sends `SET_LINE_CODING` at 1200 works):
 
 ```sh
 python3 -c "import serial; s=serial.Serial('/dev/ttyACMx',1200); s.close()"
@@ -187,6 +202,21 @@ first send `AT+USB=on` over BLE, then the CDC-ACM port (PID `0x0069`) appears an
 1200-baud trigger works. Samples and custom apps that use the default CDC
 (`CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y`, the board default) auto-enable USB at boot, so
 no BLE step is needed there.
+
+**Trying a sample, then coming back.** Every image under `samples/` boots under
+the same MCUboot, so the same cable and the same command move between the
+official firmware and any demo without a probe — `clip.dfu <demo>.signed.bin`
+to try one, `clip.dfu <official>.signed.bin` to return:
+
+```sh
+clip.dfu build/oled_button_haptic/zephyr/zephyr.signed.bin   # try a demo
+clip.dfu clip-<version>-production-signed.bin                # back to official
+```
+
+Samples auto-enable USB at boot, so from a running sample no button or
+`AT+USB=on` is needed for the next flash. The card is left alone by the samples (they write only their own demo
+files); the official app's settings and bonds are kept too — only the
+explicit `--erase-settings` / `--erase-sd` remove those.
 
 #### How it's wired (board level)
 
@@ -217,7 +247,36 @@ no-ops), and the retention chain (`RETAINED_MEM` / `RETENTION` /
 Pick any one tool — they all speak SMP over the same CDC-ACM port. Adjust the
 serial port and firmware path to your system.
 
-### Option A — `nrfutil mcu-manager` (recommended)
+### Option A — `clip.dfu` from the Python SDK (recommended)
+
+A pure-Python mcumgr-over-serial client (`pyserial` is its only dependency; no
+nrfutil, no Go toolchain). It finds the Clip by USB ID (`2886:0069` running app
+/ `2886:8069` bootloader), triggers the 1200-baud reboot itself when the app is
+running, uploads a `signed.bin` or an `ota.zip`, and resets:
+
+```sh
+pip install -e "./sdk[dfu]"                       # once, from the repository root
+
+clip.dfu --ports                                  # which Clip ports the computer sees
+clip.dfu clip-<version>-production-signed.bin    # app image: trigger, upload, reset
+clip.dfu clip-<version>-production-ota.zip       # app + net core package
+clip.dfu --list                                   # images, slots, versions, hashes
+clip.dfu --reset                                  # leave recovery mode
+
+# MCUboot's recovery commands (both need --confirm):
+clip.dfu --erase-settings --confirm               # BLE bonds + settings (LittleFS superblock)
+clip.dfu --erase-sd --confirm                     # the card's FAT filesystem
+
+# A custom app / a sample instead of the official firmware:
+west build --board clip/nrf5340/cpuapp samples/oled_button_haptic
+clip.dfu build/oled_button_haptic/zephyr/zephyr.signed.bin
+```
+
+It refuses an image larger than the slot's serial-number page allows
+(950 272 bytes) before touching the device. On Linux, if the port is not
+accessible, add yourself to `dialout` or run with `sudo`.
+
+### Option B — `nrfutil mcu-manager`
 
 nrfutil (Nordic's tool; ≥ 8.x with the `mcu-manager` plugin) speaks mcumgr SMP
 over serial or BLE.
@@ -242,7 +301,7 @@ nrfutil mcu-manager serial reset --serial-port /dev/ttyACM0
 
 `--firmware` accepts BIN, HEX, or ZIP (ZIP = multi-image package).
 
-### Option B — `mcumgr`
+### Option C — `mcumgr`
 
 The upstream mcumgr CLI (`go install github.com/apache/mynewt-mcumgr/cli/mcumgr@latest`).
 
@@ -255,7 +314,7 @@ mcumgr --conntype serial --connstring dev=/dev/ttyACM0,mtu=512 image list
 mcumgr --conntype serial --connstring dev=/dev/ttyACM0,mtu=512 reset
 ```
 
-### Option C — nRF Connect
+### Option D — nRF Connect
 
 - **Desktop**: Programmer app → select the serial port → add the `-signed.bin` or
   `-ota.zip` → "Update".

@@ -19,6 +19,7 @@ python -m pip install -e '.[ble]'
 | `clip.stream` | Live RTC audio streaming over BLE or Wi-Fi UDP; `.bin` received-packet capture + stream diagnostics (streaming only) |
 | `clip.web` | Local browser control panel; requires the `web` extra |
 | `clip.wifi` | BLE-to-Wi-Fi handoff using the host platform's native Wi-Fi tool |
+| `clip.dfu` | USB serial-recovery flasher (needs the `dfu` extra): `--ports`, flash a `signed.bin`/`ota.zip`, `--list`, `--reset`, `--erase-settings --confirm`, `--erase-sd --confirm` |
 
 Examples:
 
@@ -32,6 +33,8 @@ clip.stream --transport udp --host 192.168.199.242 --duration 30
 clip.sync-server --output recordings --delete --close-wifi
 clip.web --transport udp
 clip.wifi --address AA:BB:CC:DD:EE:FF
+clip.dfu --ports
+clip.dfu build/clip/zephyr/zephyr.signed.bin
 ```
 
 During SDK development, `python tools/terminal.py` (and the matching wrappers,

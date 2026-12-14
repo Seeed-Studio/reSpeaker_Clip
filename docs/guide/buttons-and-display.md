@@ -50,7 +50,7 @@ base and try again.
 
 | Screen | Meaning |
 |--------|---------|
-| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: **Wi-Fi router mode** (standard Wi-Fi fan), **Wi-Fi access-point mode** (hotspot rings), a transfer in progress, recordings that have not been synced yet, Bluetooth connected, or USB charging. An active Wi-Fi icon takes priority over idle Bluetooth and unsynced indicators so you can see immediately which Wi-Fi mode is running. It disappears after about ten seconds — after three when a paired phone/computer connects or Wi-Fi comes up while the screen was off. |
+| **Status bar** | Battery percentage and battery icon (with a lightning bolt while charging), plus a symbol on the right for what is going on: **USB drive mode** (USB trident, when `AT+USB=on` is active), **Wi-Fi router mode** (standard Wi-Fi fan), **Wi-Fi access-point mode** (hotspot rings), a transfer in progress, recordings that have not been synced yet, or Bluetooth connected. Active USB drive and Wi-Fi icons take priority over idle Bluetooth and unsynced indicators so you can see immediately which mode is blocking recording. It disappears after about ten seconds — after three when a paired phone/computer connects, Wi-Fi comes up, or USB drive mode turns on while the screen was off. |
 | **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a single still dot for as long as the recording runs. |
 | **Paused** | The pause symbol with the elapsed time (`12:34`), standing still. |
 | **USB connected** | A cable icon for three seconds when the charger or a computer is plugged in, then the status bar with the charging symbol. |

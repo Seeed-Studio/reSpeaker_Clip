@@ -93,8 +93,8 @@ accepts firmware upload over USB.
 - [nRF Connect SDK (NCS) v3.3.0](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/index.html)
 - Zephyr SDK (toolchain)
 - `west` (Zephyr's meta-tool)
-- `nrfutil` (for serial DFU — see [§6](#6-usb-serial-dfu-the-safety-net))
-- J-Link probe (for first-time flash only)
+- A serial-DFU tool: the Python SDK's `clip.dfu` (`pip install -e "sdk[dfu]"`, recommended — pure Python, no nrfutil needed) or [`nrfutil`](https://www.nordicsemi.com/products/development-tools/nrf-util) with the `mcu-manager` plugin — see [§6](#6-usb-serial-dfu-the-safety-net)
+- J-Link probe (only for a brand-new board or a MCUboot update; never needed for app updates)
 
 ```bash
 source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
@@ -109,7 +109,7 @@ export ZEPHYR_EXTRA_MODULES=$(pwd)
 The easiest way to start is to copy a sample:
 
 ```bash
-cp -r samples/hello_world samples/my_app
+cp -r samples/hello_world samples/my_app   # or any of the 11 samples, see samples/README.md
 ```
 
 A custom app needs only:
@@ -140,6 +140,38 @@ The build produces three images (sysbuild):
 | `build-myapp/merged_CPUNET.hex` | Network core only |
 | `build-myapp/dfu_application.zip` | BLE OTA package (app + net core) |
 | `build-myapp/my_app/zephyr/zephyr.signed.bin` | Signed app image (for USB serial DFU) |
+
+### Flash without a probe (charging base USB)
+
+Every app built for this board carries the 1200-baud USB DFU trigger, so
+`clip.dfu` can flash it over the charging base with one command — it opens the
+app's CDC port at 1200 baud, waits for MCUboot's recovery port (PID `0x8069`),
+uploads, and resets:
+
+```sh
+pip install -e "./sdk[dfu]"          # once, from the repository root
+clip.dfu build-myapp/my_app/zephyr/zephyr.signed.bin
+```
+
+Later, from a running app that has its CDC port up (any sample, or the clip app
+after `AT+USB=on`), the same command re-flashes; `clip.dfu --ports` lists the
+Clip ports it sees, `clip.dfu --list` shows what is installed, and
+`clip.dfu --erase-settings --confirm` / `--erase-sd --confirm` run MCUboot's
+recovery commands (see [§6](#6-usb-serial-dfu-the-safety-net)).
+
+### Board helpers every app can include
+
+The module root is on the include path, so two header-only helpers are
+available to any app (`ZEPHYR_EXTRA_MODULES` set):
+
+| Header | Gives you |
+|--------|-----------|
+| `<clip_oled.h>` | A frame buffer + 5x7 font for the 88x48 CH1115 OLED: `clip_oled_init/clear/text/printf/row/header/vbar/flush` |
+| `<clip_board.h>` | `clip_haptic_init/pulse`, `clip_mic_power(on)` (LDO1 + P1.14), `clip_sd_power_up/down()` (LDO2 + SPI4 + CS, the firmware's power-gating sequence), `clip_console_wait_for_host/arm_rx/read_key` (USB CDC), `clip_chip_id_hex` |
+
+`clip_console_arm_rx()` matters: Zephyr 4.3's `usbd_cdc_acm` only arms the USB
+OUT endpoint once RX interrupts are enabled, so a `uart_poll_in()` loop never
+sees host input without it.
 
 ## 3. Signing Keys
 
@@ -280,16 +312,22 @@ bootloader mode; the running app uses PID `0x0069`, both Seeed VID `0x2886`).
 
 ### Reflash
 
-```sh
-# Install nrfutil mcu-manager (one-time)
-nrfutil install mcu-manager
+With the Python SDK (one command: finds the port, triggers 1200 baud itself
+when the app is running, uploads, resets):
 
-# Upload the signed image
+```sh
+pip install -e "./sdk[dfu]"
+clip.dfu build-myapp/my_app/zephyr/zephyr.signed.bin
+clip.dfu --list                       # image, slot, version and hash afterwards
+```
+
+Or with nrfutil (you trigger recovery and pick the port yourself):
+
+```sh
+nrfutil install mcu-manager
 nrfutil mcu-manager serial image-upload \
     --firmware build-myapp/my_app/zephyr/zephyr.signed.bin \
     --serial-port /dev/ttyACM1
-
-# Reset to apply (MCUboot verifies the signature and swaps on next boot)
 nrfutil mcu-manager serial reset --serial-port /dev/ttyACM1
 ```
 
@@ -312,7 +350,12 @@ While in recovery mode, MCUboot also exposes custom mcumgr commands:
 | Erase SD card | Destroys the FAT filesystem (factory reset / privacy) |
 | Erase settings | Destroys the LittleFS superblock (clears BLE bonds + app settings) |
 
-These are accessible via mcumgr SMP over the same USB CDC serial port.
+These are accessible via mcumgr SMP over the same USB CDC serial port:
+
+```sh
+clip.dfu --erase-settings --confirm   # clears BLE bonds + app settings
+clip.dfu --erase-sd --confirm         # destroys the FAT filesystem on the card
+```
 
 ## 7. Deviating from the board defaults
 
@@ -345,7 +388,7 @@ recovery mode, so keep a J-Link available.
   app supplies its own.
 - **WiFi (nRF7002)**: just enable `CONFIG_WIFI=y` (+ the nRF70 driver flags) in
   your `prj.conf`. NCS adds the WiFi firmware image automatically — no
-  `sysbuild.conf` change needed (see `samples/http_server`).
+  `sysbuild.conf` change needed (see `samples/wifi_http_files`).
 - **Low-power production variant**: build with a snippet — add
   `-DSNIPPET_ROOT=<abs path to app dir> -DSNIPPET=production` to the `west build`
   command (under sysbuild the app dir is not on the snippet search path, so
@@ -353,6 +396,13 @@ recovery mode, so keep a J-Link available.
   `applications/clip/snippets/production` (disables the UART console/log
   backend for a much lower idle current) as the reference example.
 - **Console baud / other device-tree**: use a `boards/clip_nrf5340_cpuapp.overlay`.
+- **USB CDC console without touching the app**: the module ships a
+  board-scoped snippet (`snippets/usb-console`, registered through
+  `snippet_root` in `zephyr/module.yml`). Any app that logs to `uart0` can be
+  switched to the USB CDC port at build time — handy for an enclosed unit with
+  no probe: `west build -b clip/nrf5340/cpuapp -S usb-console <app_dir>`. The
+  snippet moves `zephyr,console` and `zephyr,shell-uart` to `cdc_acm_uart`; it
+  is scoped to `clip/nrf5340/cpuapp`, so the network-core image is untouched.
 
 ## Board services available to your app
 
@@ -360,10 +410,10 @@ recovery mode, so keep a J-Link available.
 
 | Service | Node / alias | Notes |
 |---------|--------------|-------|
-| PDM microphone array | `dmic0` (PDM0) | enable `CONFIG_AUDIO_DMIC=y`; example: `samples/t5838` |
-| OLED display (CH1115, I2C2 @ 0x3c) | `ch1115` | see below — no library symbol |
-| SD card (SPI4, SDHC-SPI) | `spi4` / sd slot | `CONFIG_DISK_ACCESS=y`, `CONFIG_SPI_SDHC=y`, FAT FS |
-| WiFi (nRF7002, QSPI) | `nrf700x` | driver built by default (`WIFI_NRF70` board default); add `CONFIG_WIFI=y`; examples: `samples/wifi_ap_iperf`, `samples/http_server` |
+| PDM microphone array | `dmic0` (PDM0) | enable `CONFIG_AUDIO_DMIC=y`; power it with `clip_mic_power()` from `<clip_board.h>`; example: `samples/mic_vu_meter` |
+| OLED display (CH1115, I2C2 @ 0x3c) | `ch1115` | `CONFIG_DISPLAY=y` + `<clip_oled.h>` (frame buffer + font); example: `samples/oled_button_haptic` |
+| SD card (SPI4, SDHC-SPI) | `spi4` / sd slot | `CONFIG_DISK_ACCESS=y`, `CONFIG_DISK_DRIVER_SDMMC=y`, FAT FS; power it with `clip_sd_power_up/down()` (NPM1300 LDO2); example: `samples/sd_card_storage` |
+| WiFi (nRF7002, QSPI) | `nrf700x` | driver built by default (`WIFI_NRF70` board default); add `CONFIG_WIFI=y`; examples: `samples/wifi_sta_scanner`, `samples/wifi_http_files` |
 | PMIC (NPM1300, I2C1 @ 0x6b) | regulators, battery, GPIOs | `CONFIG_REGULATOR=y`, `CONFIG_MFD_NPM13XX=y` |
 | User button (GPIO1.15) | `usr_btn` (`gpio-button` compatible) | raw GPIO, or the driver below |
 
@@ -371,18 +421,21 @@ recovery mode, so keep a J-Link available.
 
 | Feature | Kconfig | Where |
 |---------|---------|-------|
-| GPIO button input driver (multi-press / long-press) | `CONFIG_GPIO_BUTTON=y` (+ `CONFIG_INPUT_GPIO_BUTTON_OWN_THREAD=y`, `..._THREAD_STACK_SIZE`, `..._THREAD_PRIORITY`) | `drivers/input/`; example: `samples/button_demo` |
+| GPIO button input driver (multi-press / long-press) | `CONFIG_GPIO_BUTTON=y` (+ `CONFIG_INPUT_GPIO_BUTTON_OWN_THREAD=y`, `..._THREAD_STACK_SIZE`, `..._THREAD_PRIORITY`) | `drivers/input/`; example: `samples/oled_button_haptic` |
 | 1200-baud USB CDC → mcuboot DFU trigger | `CONFIG_CLIP_USB_DFU=y` (+ `CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y` for a zero-code CDC) | `lib/clip_usb_dfu/`; details in [usb_dfu.md](../guide/firmware-update.md#1200-baud-auto-trigger-app-update) |
-| Opus codec | `CONFIG_OPUS_CODEC=y` | `lib/opus/`; example: `samples/opus_encode` |
+| Opus codec | `CONFIG_OPUS_CODEC=y` | `lib/opus/`; example: `samples/voice_recorder` (to SD) or `samples/opus_stream` (to USB) |
 | SpeexDSP preprocessing (NS/AGC/dereverb) | `CONFIG_SPEEXDSP=y` | `lib/speexdsp/` |
-| Lua 5.5.0 scripting | `CONFIG_LUA=y` | `lib/lua/`; example: `samples/lua_repl` |
+| Lua 5.5.0 scripting | `CONFIG_LUA=y` | `lib/lua/`; example: `samples/lua_repl` (REPL over USB CDC with `clip.*` hardware bindings) |
 
-### OLED caveat — no library symbol
+### OLED and USB mass storage
 
-The CH1115 driver code is **not** a Kconfig-selectable library: it lives as
-source in `applications/clip/src/display.c` (the full app, with icons and UI)
-and `tests/clip/src/oled.c` (a minimal bring-up driver). Copy one of those into
-your app; the board DTS already provides the I2C node.
+The CH1115 driver is enabled by `CONFIG_DISPLAY=y` from the board device tree;
+the module's `<clip_oled.h>` draws into a RAM buffer and pushes it with one
+`display_write()`. The full app's richer UI (icons, animations) lives in
+`applications/clip/src/display.c`. To expose the card as a USB drive, copy
+`samples/usb_mass_storage` (new USB stack, `USBD_DEFINE_MSC_LUN`, CDC console
+beside it) — and remember the rule the clip app follows: while the host owns
+the card, the firmware must not touch the FAT volume.
 
 ## 8. Troubleshooting
 

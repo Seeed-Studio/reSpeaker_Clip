@@ -72,6 +72,13 @@ Do not delete or rename files on the drive by hand — the device keeps track of
 its recordings and would show entries that no longer work. Delete recordings
 through the app or the SDK instead.
 
+**What the screen shows.** Placing the Clip on its USB base flashes the **USB
+trident icon** for three seconds, then moves to the status bar with the
+lightning bolt on the battery at the left. When USB drive mode (`AT+USB=on`) is
+enabled, the **USB trident icon** also stays at the right end of the status bar
+(above idle Bluetooth / unsynced indicators) and wakes the screen for three
+seconds so you can see immediately that USB drive mode is active.
+
 ## Firmware recovery
 
 The same USB connection carries the bootloader's recovery mode, which is the

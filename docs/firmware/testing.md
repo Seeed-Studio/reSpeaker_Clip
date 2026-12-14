@@ -8,7 +8,7 @@ thing the device exists for.
 
 | Suite | Where | Needs a device | Run |
 |-------|-------|----------------|-----|
-| Python SDK | `sdk/tests/` | No | `cd sdk && python -m pip install -e '.[dev,ble]' && pytest -q` |
+| Python SDK | `sdk/tests/` | No | `cd sdk && python -m pip install -e '.[dev,ble,dfu]' && pytest -q` |
 | Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` does not | `cd applications/clip/tests && pip install -r requirements.txt && pytest -m unit` |
 | Mobile SDKs | `mobile/` | No for the unit tests | `flutter test` in `mobile/sdk/flutter`; `./gradlew test`; `swift test` |
 
@@ -25,6 +25,7 @@ against a paired device over BLE (`CLIP_DEVICE_ADDRESS=<address>`,
 | `test_storage.py` — `TestIdlePowerOff` | The card comes back after the idle power-off: 50 s without an access, with the SD log switched off so that the card may power down, then a listing and a recording. Marked `slow` |
 | `test_reply_pairing.py`, `test_unit.py` | The library against a fake device: which reply belongs to which command, what the getters read |
 | `test_udp.py` | The UDP transport: AT commands and a download over Wi-Fi, the replies to the Wi-Fi off commands sent over UDP, and who is obeyed when a sync server is configured. Needs the computer on the device's LAN (`CLIP_TEST_UDP=1`; skipped otherwise) |
+| `test_usb_msc.py` | USB mass storage (`AT+USB=on`): the host enumerates the `Seeed Clip SD` drive and the CDC port, recording is refused while the host owns the card, and after `AT+USB=off` the drive leaves, the card is back and records; five rapid on/off cycles with an empty fault record at the end. Needs the Clip on its charging base, cabled to the computer (`CLIP_TEST_USB_MSC=1`; skipped otherwise) |
 
 Each test records what it needs and deletes it afterwards, so the suite never
 depends on what is on the card. The tests that erase the card, the bonds or
@@ -62,11 +63,17 @@ west flash --build-dir build-test && nrfutil device reset
 | `tests/wifi_shell` | Nordic's Wi-Fi shell with zperf, the device under test for the adaptivity measurements of EN 300 328 and EN 301 893; defaults to the EU regulatory domain |
 | `tests/battery_cycle` | Cycle-life test of the battery: discharges through the Wi-Fi load and recharges, switching at 3.5 V and 4.12 V |
 | `tests/re` | Reference-board bring-up: a peripheral soak test with pass/fail totals |
+| `tests/wifi_ap_iperf` | Wi-Fi AP throughput test with `zperf` (builds with MCUboot) |
+| `tests/wifi_sta_iperf` | Wi-Fi router-mode (STA) throughput test with `zperf` (builds with MCUboot) |
+| `tests/wifi_ble_coex` | 5 GHz Wi-Fi AP and BLE coexistence test via MPSL PTA (builds with MCUboot) |
+| `tests/suspend_to_ram` | Minimal `PM_STATE_SUSPEND_TO_RAM` SoC current probe (toggles P0.27; builds with MCUboot) |
 
-All of them except `tests/re` build **without MCUboot** (`SB_CONFIG_BOOTLOADER_NONE=y`
+The first five (`tests/clip`, `tests/dtm`, `tests/wifi_radio`, `tests/wifi_shell`,
+`tests/battery_cycle`) build **without MCUboot** (`SB_CONFIG_BOOTLOADER_NONE=y`
 in their `sysbuild.conf`) and are flashed directly; there is then no signature
-check and no recovery mode, so keep a probe at hand. Details, the shell
-commands and the expected output are in the `README.md` of each directory.
+check and no recovery mode, so keep a probe at hand. `tests/re` and the four
+Wi-Fi/power bench images keep the board's MCUboot defaults. Details, the shell
+commands and the expected output are in the `README` of each directory.
 
 Each README also says what its image expects of the board — for `tests/clip`
 the crystal settings found with its shell go into the device tree as
@@ -122,18 +129,21 @@ special equipment — see [Audio Quality Standard](audio-quality-standard.md).
 
 ## Samples
 
-Small applications that show one thing each, built the same way as the main
-application (`west build --board clip/nrf5340/cpuapp samples/<name>`):
+Eleven user-facing, enclosed-case-ready example applications under `samples/` (see
+[`samples/README.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/samples/README.md)).
+Every sample routes its console to the USB CDC port and supports one-command
+flashing with `clip.dfu` (`west build --board clip/nrf5340/cpuapp samples/<name>`):
 
 | Sample | Shows |
 |--------|-------|
-| `hello_world` | The smallest sysbuild image: bootloader, app, network core |
-| `button_demo` | The button driver: click, double click, two long-press levels |
-| `opus_encode` | PDM microphone → Opus → UART, with a host script to receive |
-| `t5838` | A T5838 PDM microphone recording test |
-| `lua_repl` | A Lua REPL over the UART |
-| `http_server` | Wi-Fi access point with an HTTP server that browses the SD card |
-| `wifi_ap_iperf` | Throughput of the access point with zperf |
-| `wifi_sta_iperf` | Throughput in router mode |
-| `wifi_ble_coex` | 5 GHz Wi-Fi and Bluetooth at the same time, through the coexistence interface |
-| `suspend_to_ram` | Measuring the suspend-to-RAM current |
+| `hello_world` | Minimal starter template (`cp -r` to start a new app): USB CDC greeting & heartbeat |
+| `oled_button_haptic` | 3-page OLED UI, button gestures (1x/2x/1s/3s), haptic pulses, NPM1300 battery/charging sensors |
+| `sd_card_storage` | microSD FAT filesystem with clean NPM1300 LDO2 + SPI4 power-gating and interactive USB menu |
+| `mic_vu_meter` | Dual PDM microphone live capture with animated 14-bar OLED wave and stereo L/R VU meter |
+| `opus_stream` | PDM microphone → Opus 1.5 (+ SpeexDSP) → USB CDC stream, with `receive_opus.py` WAV decoder |
+| `voice_recorder` | Standalone Opus voice recorder: click to save `/SD:/DEMO_REC/rec_NNN.opus` (`decode_rec.py` → WAV) |
+| `ble_peripheral` | Custom 128-bit BLE GATT service (Read status, Write OLED/haptic, Notify button) + `ble_client.py` |
+| `wifi_sta_scanner` | Dual-band (2.4 GHz + 5 GHz) Wi-Fi scanner and DHCP station client via USB CDC shell + OLED |
+| `wifi_http_files` | Wi-Fi AP (`ClipHTTP_XXXX`) + HTTP REST API & SD card Web file browser; AP info shown on OLED |
+| `lua_repl` | Interactive Lua 5.5.0 REPL over USB CDC with `clip.*` bindings (`oled_*`, `buzz`, `battery`) |
+| `usb_mass_storage` | The Clip as a USB card reader for its microSD card (new USB stack, MSC LUN + CDC console beside it) |
