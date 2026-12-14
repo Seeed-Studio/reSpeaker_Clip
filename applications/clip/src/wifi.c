@@ -12,7 +12,9 @@
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/dhcpv4_server.h>
+#include <zephyr/net/hostname.h>
 #include <zephyr/drivers/hwinfo.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -400,6 +402,48 @@ static void generate_ap_ssid(void)
 	LOG_DBG("AP SSID: %s", ap_ssid);
 }
 
+/* Format a device name as an RFC 1123 DHCP hostname label (ASCII alnum + '-'). */
+static size_t sanitize_hostname(const char *src, char *dst, size_t dst_size)
+{
+	size_t pos = 0;
+
+	if (!src || dst_size < 2) {
+		return 0;
+	}
+	for (const unsigned char *p = (const unsigned char *)src;
+	     *p && pos < dst_size - 1; p++) {
+		if (isalnum(*p)) {
+			dst[pos++] = (char)*p;
+		} else if ((*p == '-' || *p == '_' || *p == ' ') &&
+			   pos > 0 && dst[pos - 1] != '-') {
+			dst[pos++] = '-';
+		}
+	}
+	while (pos > 0 && dst[pos - 1] == '-') {
+		pos--;
+	}
+	dst[pos] = '\0';
+	return pos;
+}
+
+static void wifi_update_hostname(void)
+{
+#if defined(CONFIG_NET_HOSTNAME_DYNAMIC)
+	char host[NET_HOSTNAME_MAX_LEN + 1];
+	size_t len = sanitize_hostname(config_get_device_name(), host, sizeof(host));
+
+	if (len == 0) {
+		len = sanitize_hostname(ble_get_device_name(), host, sizeof(host));
+	}
+	if (len == 0) {
+		len = sanitize_hostname(ap_ssid, host, sizeof(host));
+	}
+	if (len > 0) {
+		(void)net_hostname_set(host, len);
+	}
+#endif
+}
+
 static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 									uint64_t mgmt_event, struct net_if *iface)
 {
@@ -622,6 +666,7 @@ int wifi_init(void)
 	int ret;
 
 	generate_ap_ssid();
+	wifi_update_hostname();
 
 	/* Register WiFi management events */
 	net_mgmt_init_event_callback(&wifi_mgmt_cb, wifi_mgmt_event_handler,
@@ -1022,6 +1067,7 @@ static int wifi_sta_connect(struct net_if *iface)
 			 * and net_dhcpv4_start() is a no-op while BOUND. */
 			net_dhcpv4_stop(iface);
 		}
+		wifi_update_hostname();
 		net_dhcpv4_start(iface);
 		bool leased = false;
 
