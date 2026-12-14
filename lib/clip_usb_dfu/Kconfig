@@ -23,6 +23,7 @@ config CLIP_USB_DFU_DEFAULT_CDC
 	bool "Default auto-enabled USB CDC ACM for the DFU trigger"
 	default y
 	depends on CLIP_USB_DFU
+	depends on DT_HAS_ZEPHYR_CDC_ACM_UART_ENABLED
 	select USB_DEVICE_STACK_NEXT
 	select USBD_CDC_ACM_CLASS
 	help

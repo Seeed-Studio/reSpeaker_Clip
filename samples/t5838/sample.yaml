@@ -1,5 +1,0 @@
-sample:
-  description: T5838 PDM Microphone Test for reSpeaker Lav
-  name: t5838
-  tests:
-    - sample.t5838

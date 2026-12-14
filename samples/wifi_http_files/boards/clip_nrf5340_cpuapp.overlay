@@ -1,0 +1,10 @@
+/*
+ * Route both console and shell to the board's USB CDC ACM port so status logs
+ * and shell commands work over the charging base USB cable.
+ */
+/ {
+	chosen {
+		zephyr,console = &cdc_acm_uart;
+		zephyr,shell-uart = &cdc_acm_uart;
+	};
+};

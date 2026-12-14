@@ -1,0 +1,8 @@
+/* Route the console and shell over the charging-base USB CDC ACM port
+ * (coexists with the 1200-baud DFU auto-trigger on the same port). */
+/ {
+	chosen {
+		zephyr,console = &cdc_acm_uart;
+		zephyr,shell-uart = &cdc_acm_uart;
+	};
+};

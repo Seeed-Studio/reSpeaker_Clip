@@ -1,0 +1,9 @@
+/*
+ * Route the console to the board's USB CDC ACM port so Opus streams and
+ * interactive commands work over the charging base USB cable.
+ */
+/ {
+	chosen {
+		zephyr,console = &cdc_acm_uart;
+	};
+};

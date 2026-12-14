@@ -1,34 +1,45 @@
 # Hello World
 
-The minimal clip application: a sysbuild (MCUboot + app core + ipc-radio) that
-prints one line to the UART console and exits `main()`. Use it to verify your
-environment (NCS v3.3.0 + `ZEPHYR_EXTRA_MODULES`) and toolchain before trying
-the bigger samples.
+The minimal reSpeaker Clip starter template: boots under the board's MCUboot bootloader, waits briefly for a USB terminal, prints a greeting, and emits a 2-second uptime heartbeat over the USB CDC serial port.
+
+Copy this directory (`cp -r samples/hello_world samples/my_app`) when starting a new custom firmware project.
+
+## Peripherals Used
+
+- **USB CDC ACM** (`cdc_acm_uart`, VID `0x2886`, PID `0x0069`) — console output + 1200-baud automatic DFU recovery trigger (`CONFIG_CLIP_USB_DFU=y`, board default)
 
 ## Build
 
 ```sh
-west build --build-dir build-hello --board clip/nrf5340/cpuapp samples/hello_world
+source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
+export ZEPHYR_EXTRA_MODULES=$(pwd)
+
+west build --build-dir build-hello --pristine --board clip/nrf5340/cpuapp samples/hello_world
+```
+
+## Flash & Run (Charging Base USB)
+
+```sh
+clip.dfu build-hello/hello_world/zephyr/zephyr.signed.bin
+```
+
+Open the USB serial port (check the port name with `clip.dfu --ports`):
+
+```
+Hello World! clip/nrf5340/cpuapp (USB CDC console)
+Tip: flash another image anytime with `clip.dfu <firmware.signed.bin>`.
+[hello_world] uptime=2s
+[hello_world] uptime=4s
+```
+
+To flash via J-Link instead:
+
+```sh
 west flash --build-dir build-hello && nrfutil device reset
 ```
 
-Note: even this "hello world" boots through the custom signed MCUboot
-bootloader (see `docs/firmware/custom-app.md`); the board sysbuild config
-provides MCUboot and the network-core radio image automatically.
+## Return to Official Firmware
 
-## Usage
-
-Open the serial console (`minicom -D /dev/ttyACM0 -b 921600`; if a J-Link
-probe is also connected, the Clip's UART bridge is `ttyACM1`). You will see the
-MCUboot boot output, then:
-
+```sh
+clip.dfu clip-v1.0.0-production-signed.bin
 ```
-Hello World! clip/nrf5340/cpuapp
-```
-
-## What to try next
-
-- Change the message in `src/main.c` and rebuild to confirm the
-  edit-flash-test loop.
-- Watch the MCUboot banner on the same serial port to see the boot flow
-  (boot animation on the OLED, then the app starts).
