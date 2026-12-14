@@ -113,7 +113,7 @@ kernel reboot
 
 ## 与 CE 报告 fail 项的关系（背景）
 
-v0.1.x 送测的 STA 固件（samples/wifi_sta_iperf）在 EN 300 328 adaptivity
+v0.1.x 送测的 STA 固件（tests/wifi_sta_iperf）在 EN 300 328 adaptivity
 AWGN 子项 11B 模式测得 20%（限值 10%）。Nordic 官方测试程序中 DUT 固定的
 是 6 Mbps OFDM，不存在 11B 模式；本固件即为按 Nordic 程序重测准备的 DUT
 （支持以 `nrf70 util tx_rate 0 1` 复现 11B@1Mbps 模式做对照）。

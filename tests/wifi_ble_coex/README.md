@@ -7,7 +7,7 @@ Based on `wifi_ap_iperf` plus a minimal BLE GATT throughput service.
 ## Build
 
 ```sh
-west build --build-dir build-wifi-ble-coex --board clip/nrf5340/cpuapp samples/wifi_ble_coex
+west build --build-dir build-wifi-ble-coex --board clip/nrf5340/cpuapp tests/wifi_ble_coex
 west flash --build-dir build-wifi-ble-coex && nrfutil device reset
 ```
 

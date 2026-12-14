@@ -15,7 +15,7 @@ state transitions.
 source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
 export ZEPHYR_EXTRA_MODULES=$(pwd)
 west build --build-dir build-suspend --pristine \
-    --board clip/nrf5340/cpuapp samples/suspend_to_ram
+    --board clip/nrf5340/cpuapp tests/suspend_to_ram
 ```
 
 ## Flash (manual)

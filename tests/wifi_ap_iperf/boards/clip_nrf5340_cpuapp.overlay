@@ -13,7 +13,6 @@
 &spi3 { status = "disabled"; };
 &spi4 { status = "disabled"; };
 &adc { status = "disabled"; };
-&usbd { status = "disabled"; };
 
 /* RF switch: must be HIGH for WiFi RF path */
 &gpio0 {

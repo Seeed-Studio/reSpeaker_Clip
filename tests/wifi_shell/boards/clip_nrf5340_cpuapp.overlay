@@ -5,7 +5,7 @@
  */
 
 /* Disable unused peripherals for WiFi certification testing
- * (same as samples/wifi_sta_iperf). */
+ * (same as tests/wifi_sta_iperf). */
 / {
 	chosen {
 		/delete-property/ zephyr,display;

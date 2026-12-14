@@ -858,7 +858,7 @@ static int wifi_enable_ap(struct net_if *iface)
 }
 
 /* STA mode: join the user's router and get a LAN address via DHCP.
- * Ported from samples/wifi_sta_iperf (the lab-proven STA bring-up).
+ * Ported from tests/wifi_sta_iperf (the lab-proven STA bring-up).
  * Returns 0 once an address was obtained; the caller then starts the UDP
  * server exactly as AP mode does - transport_udp binds INADDR_ANY, so
  * nothing downstream cares which address the packets arrive on. */

@@ -656,7 +656,7 @@ static void sd_power_down(void)
      * pulls SCK/MOSI/MISO low) -> park CS low -> cut LDO2, so the unpowered
      * card never sees a high level on any pin. SCK/MOSI/MISO are NOT touched
      * here — the SPI4 sleep pinctrl handles them; reconfiguring them raises
-     * leakage (matches samples/suspend_to_ram spi4_suspend()). */
+     * leakage (matches tests/suspend_to_ram spi4_suspend()). */
     if (device_is_ready(sd_spi4)) {
         /* Usually already suspended by runtime PM (-EALREADY); explicit call
          * is a safety net guaranteeing the sleep pinctrl is applied. */

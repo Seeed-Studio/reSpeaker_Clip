@@ -4,7 +4,7 @@
 |----|-----|
 | 用途 | 设备以 STA（station）模式连接现有路由器，对局域网主机发起 UDP 打流，测试 WiFi 吞吐 |
 | 固件形态 | 独立测试镜像（MCUboot + 应用 + 网络核），**非量产固件**，测试完需重刷产线固件 |
-| 构建来源 | `samples/wifi_sta_iperf` @ commit `0fab71d`（分支 release/0.1.5） |
+| 构建来源 | `tests/wifi_sta_iperf` @ commit `0fab71d`（分支 release/0.1.5） |
 | 产物 | `clip-wifi-sta-iperf-merged.hex`（烧这个）、`signed_by_mcuboot_and_b0_ipc_radio.hex`（备用） |
 | 已上板验证 | 连接/扫描/iperf 单次与长时间打流（Windows iperf2 服务端实测通过） |
 
@@ -88,7 +88,7 @@ source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
 export ZEPHYR_EXTRA_MODULES=<仓库根目录>
 
 west build --build-dir build-wifi-sta --board clip/nrf5340/cpuapp \
-    --pristine=always samples/wifi_sta_iperf
+    --pristine=always tests/wifi_sta_iperf
 ```
 
-源码与英文版说明：`samples/wifi_sta_iperf/`（README_zh.md 为同内容文档）。
+源码与英文版说明：`tests/wifi_sta_iperf/`（README_zh.md 为同内容文档）。

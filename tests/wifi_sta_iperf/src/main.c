@@ -7,7 +7,7 @@
 /*
  * WiFi STA + iperf Throughput Test Sample for reSpeaker Clip
  *
- * Minimal delta from samples/wifi_ap_iperf (the proven-working AP sample):
+ * Minimal delta from tests/wifi_ap_iperf (the proven-working AP sample):
  * the AP start/stop is replaced by a WPA2-PSK station join + DHCP client.
  * Everything else — boot-time AUTO_START bring-up, scan, zperf UDP iperf,
  * shell — is kept identical.
@@ -22,7 +22,7 @@
  *
  * Build:
  *   west build --build-dir build-wifi-sta --board clip/nrf5340/cpuapp \
- *       --pristine=always samples/wifi_sta_iperf
+ *       --pristine=always tests/wifi_sta_iperf
  */
 
 #include <zephyr/kernel.h>
@@ -32,6 +32,7 @@
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/posix/arpa/inet.h>
 #include <zephyr/net/dhcpv4.h>
 #include <zephyr/net/zperf.h>
 #include <zephyr/logging/log.h>

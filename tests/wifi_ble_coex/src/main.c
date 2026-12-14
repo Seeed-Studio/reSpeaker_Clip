@@ -46,6 +46,7 @@
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/dhcpv4_server.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/posix/arpa/inet.h>
 #include <zephyr/net/zperf.h>
 
 /* BLE includes */

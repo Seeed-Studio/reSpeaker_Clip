@@ -43,7 +43,7 @@ Building and Flashing
    export ZEPHYR_EXTRA_MODULES=$(pwd)
 
    # Build
-   west build --build-dir build-wifi-ap-iperf --pristine --board clip/nrf5340/cpuapp samples/wifi_ap_iperf
+   west build --build-dir build-wifi-ap-iperf --pristine --board clip/nrf5340/cpuapp tests/wifi_ap_iperf
 
    # Flash and reset
    west flash --build-dir build-wifi-ap-iperf && nrfutil device reset

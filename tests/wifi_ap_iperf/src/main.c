@@ -25,6 +25,7 @@
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/posix/arpa/inet.h>
 #include <zephyr/net/dhcpv4_server.h>
 #include <zephyr/net/zperf.h>
 #include <zephyr/logging/log.h>
