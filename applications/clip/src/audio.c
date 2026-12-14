@@ -33,6 +33,7 @@
 #include "transfer.h"
 #include "ble.h"
 #include "display.h"
+#include "wifi.h"
 
 LOG_MODULE_REGISTER(audio, CONFIG_CLIP_LOG_LEVEL);
 
@@ -95,6 +96,7 @@ static volatile bool start_pending;
  * wait for the unwind rather than return at once. */
 static volatile bool start_in_init;
 static enum audio_mode current_mode = AUDIO_MODE_MERGE;
+static bool current_no_dsp = false;
 static int opus_channels = 1;
 
 /* Start requests travel with their own parameters and a generation
@@ -111,6 +113,7 @@ struct audio_start_req {
     uint32_t gen;
     enum audio_mode mode;
     bool persists;
+    bool no_dsp;
     char session_id[STORAGE_SESSION_ID_LEN];
 };
 
@@ -457,11 +460,14 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     stats.frames_encoded = 0;
     stats.total_bytes = 0;
 
-    /* Hand the request (with its parameters) to the audio thread */
+    /* Hand the request (with its parameters) to the audio thread.
+     * RTC beside Wi-Fi bypasses SpeexDSP (~36 KB) so the Opus encoder fits
+     * in the 70.9 KB heap alongside AP (~18 KB free) or STA (~33 KB free). */
     struct audio_start_req req = {
         .gen = ++start_gen,
         .mode = mode,
         .persists = persists,
+        .no_dsp = !persists && (wifi_ap_is_running() || wifi_on_pending()),
     };
     strncpy(req.session_id, current_session_id, sizeof(req.session_id) - 1);
     ret = k_msgq_put(&audio_start_q, &req, K_NO_WAIT);
@@ -776,8 +782,9 @@ static int audio_start_recording_internal(enum audio_mode mode)
     }
 
 #ifdef CONFIG_SPEEXDSP
-    /* Initialize/Reinitialize SpeexDSP - enhanced mode only */
-    if (c->config.mode == MODE_ENHANCED && c->config.noise_suppress > 0) {
+    /* Initialize/Reinitialize SpeexDSP - enhanced mode only (bypassed when
+     * RTC runs beside Wi-Fi so the system heap stays within budget). */
+    if (!current_no_dsp && c->config.mode == MODE_ENHANCED && c->config.noise_suppress > 0) {
         speex_enabled = true;
         ret = init_speex_preprocessor();
         if (ret < 0) {
@@ -947,6 +954,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
 
         /* Initialise from the request's own parameters. */
         session_persists = req.persists;
+        current_no_dsp = req.no_dsp;
         current_mode = req.mode;
         opus_channels = (req.mode == AUDIO_MODE_STEREO) ? 2 : 1;
         strncpy(current_session_id, req.session_id, sizeof(current_session_id) - 1);

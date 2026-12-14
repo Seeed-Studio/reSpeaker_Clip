@@ -341,8 +341,16 @@ class TestWhileWifiIsOn:
         async with access_point(device, commands) as ap:
             assert (await commands.get_state()).state == "WIFI_SYNC"
 
-            for command in ("AT+START=normal", "AT+START=enhanced", "AT+START=RTC"):
+            for command in ("AT+START=normal", "AT+START=enhanced"):
                 refused(await device.send_command(command), "WiFi active, cannot record")
+            # RTC live streaming IS allowed beside Wi-Fi (runs non-enhanced
+            # so the codec fits in the heap) and stops back to WIFI_SYNC.
+            rtc = ok(await device.send_command("AT+START=RTC", timeout=15))
+            rtc_sid = rtc["data"]["session"]
+            ok(await device.send_command(f"AT+DOWNLOAD={rtc_sid}", timeout=15))
+            await asyncio.sleep(1.0)
+            ok(await device.send_command("AT+STOP", timeout=15))
+            assert await commands.wait_for_state("WIFI_SYNC", 5)
             refused(await device.send_command("AT+PAUSE"), "Not recording")
             refused(await device.send_command("AT+RESUME"), "Not paused")
             # MARK names the last recording: there is none after a fresh boot

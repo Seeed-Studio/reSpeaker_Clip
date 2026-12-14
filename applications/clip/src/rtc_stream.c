@@ -10,7 +10,10 @@
 #include "rtc_stream.h"
 #include "audio.h"
 #include "ble.h"
+#include "transport.h"
 #include "transport_ble.h"
+#include "transport_udp.h"
+#include "wifi.h"
 #include "clip_event.h"
 
 LOG_MODULE_REGISTER(rtc_stream, LOG_LEVEL_WRN); /* flash budget: INF kept for battery/wifi/storage/button/audio/main */
@@ -34,6 +37,7 @@ static K_SEM_DEFINE(frame_sem, 0, CONFIG_CLIP_RTC_QUEUE_FRAMES);
 static atomic_t session_active;
 static atomic_t stream_active;
 static atomic_t stream_paused;
+static volatile int rtc_transport_type = TRANSPORT_TYPE_BLE;
 
 static char rtc_session_id[32];
 
@@ -114,17 +118,24 @@ static void rtc_stream_thread_fn(void *p1, void *p2, void *p3)
             continue; /* consume & drop: stream not started or paused */
         }
 
-        if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
-            frames_dropped_tx++;
-            continue;
+        int ret;
+
+        if (rtc_transport_type == TRANSPORT_TYPE_UDP) {
+            if (!wifi_ap_is_running() || !transport_udp_is_active()) {
+                frames_dropped_tx++;
+                continue;
+            }
+            ret = transport_udp_send_stream_data(frame.data, frame.len);
+        } else {
+            if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
+                frames_dropped_tx++;
+                continue;
+            }
+            ret = transport_ble_send_stream_data(frame.data, frame.len);
         }
 
-        int ret = transport_ble_send_stream_data(frame.data, frame.len);
-
         if (ret < 0) {
-            /* -ENOMEM/-EAGAIN/-EBUSY: BLE TX backpressure.
-             * -ENOTCONN/-EMSGSIZE: link gone / frame too large.
-             * RTC never retries or blocks — drop and move on. */
+            /* Backpressure or link gone — RTC never retries or blocks. */
             frames_dropped_tx++;
         } else {
             frames_consumed++;
@@ -146,7 +157,9 @@ static void start_timeout_fn(struct k_work *work)
 
     LOG_DBG("no DOWNLOAD within %us, ending RTC session",
             CONFIG_CLIP_RTC_START_TIMEOUT_SEC);
-    ble_notify_event("rtc", "timeout");
+    if (rtc_transport_type == TRANSPORT_TYPE_BLE) {
+        ble_notify_event("rtc", "timeout");
+    }
     rtc_stream_session_end();
     clip_post_event(CLIP_EVENT_STOP);
 }
@@ -159,7 +172,7 @@ static void disconnect_work_fn(struct k_work *work)
         return;
     }
 
-    LOG_DBG("BLE disconnected, ending RTC session");
+    LOG_DBG("transport disconnected, ending RTC session");
     rtc_stream_session_end();
     clip_post_event(CLIP_EVENT_STOP);
 }
@@ -187,7 +200,9 @@ static void rtc_stream_go(void)
     /* RTC delivers "now": drop whatever queued while waiting. */
     rtc_stream_flush();
 
-    int ret = transport_ble_send_stream_start(rtc_session_id);
+    int ret = (rtc_transport_type == TRANSPORT_TYPE_UDP)
+                  ? transport_udp_send_stream_start(rtc_session_id)
+                  : transport_ble_send_stream_start(rtc_session_id);
     if (ret < 0) {
         LOG_ERR("STREAM_START send failed: %d", ret);
         return; /* start_pending stays set -> poll loop retries */
@@ -195,8 +210,8 @@ static void rtc_stream_go(void)
 
     atomic_set(&start_pending, 0);
     atomic_set(&stream_active, 1);
-    LOG_DBG("stream started: %s (wait=%ums interval=%u)", rtc_session_id,
-            param_wait_ms, ble_get_conn_interval());
+    LOG_DBG("stream started: %s (tp=%d wait=%ums)", rtc_session_id,
+            rtc_transport_type, param_wait_ms);
 }
 
 static void param_wait_fn(struct k_work *work)
@@ -259,7 +274,7 @@ int rtc_stream_init(void)
     return 0;
 }
 
-int rtc_stream_session_begin(const char *session_id)
+int rtc_stream_session_begin(const char *session_id, int transport_type)
 {
     if (atomic_get(&session_active)) {
         return -EBUSY;
@@ -267,6 +282,7 @@ int rtc_stream_session_begin(const char *session_id)
 
     strncpy(rtc_session_id, session_id, sizeof(rtc_session_id) - 1);
     rtc_session_id[sizeof(rtc_session_id) - 1] = '\0';
+    rtc_transport_type = transport_type;
 
     rtc_stream_flush();
     frames_pushed = 0;
@@ -277,13 +293,18 @@ int rtc_stream_session_begin(const char *session_id)
     atomic_set(&stream_active, 0);
     atomic_set(&session_active, 1);
 
-    /* Abort the session if the phone never starts the stream. */
+    /* Abort the session if the client never starts the stream. */
     k_work_schedule(&start_timeout_work,
                     K_SECONDS(CONFIG_CLIP_RTC_START_TIMEOUT_SEC));
 
-    LOG_DBG("session %s (start timeout %us)", rtc_session_id,
-            CONFIG_CLIP_RTC_START_TIMEOUT_SEC);
+    LOG_DBG("session %s (tp=%d, start timeout %us)", rtc_session_id,
+            transport_type, CONFIG_CLIP_RTC_START_TIMEOUT_SEC);
     return 0;
+}
+
+int rtc_stream_transport_type(void)
+{
+    return rtc_transport_type;
 }
 
 void rtc_stream_session_end(void)
@@ -329,12 +350,24 @@ int rtc_stream_start(void)
     k_work_cancel_delayable(&start_timeout_work);
     atomic_set(&stream_paused, 0);
 
-    /* Tight params were already requested when the RTC session began
-     * (AT+START=RTC); ask again defensively. */
-    ble_request_rtc_conn_params(true);
-
     param_wait_ms = 0;
     atomic_set(&start_pending, 1);
+
+    /* UDP streams immediately with no BLE connection-parameter negotiation.
+     * BLE while Wi-Fi is up also starts immediately so we do not fight
+     * ble_set_wifi_busy()'s relaxed timing. */
+    if (rtc_transport_type == TRANSPORT_TYPE_UDP || wifi_ap_is_running()) {
+        rtc_stream_go();
+        if (!atomic_get(&start_pending)) {
+            return 0;
+        }
+        atomic_set(&start_pending, 0);
+        return -EIO;
+    }
+
+    /* Tight params were already requested when the BLE RTC session began
+     * (AT+START=RTC); ask again defensively. */
+    ble_request_rtc_conn_params(true);
 
     if (rtc_conn_params_tight()) {
         rtc_stream_go();
@@ -350,22 +383,30 @@ int rtc_stream_start(void)
 void rtc_stream_stop(uint8_t reason)
 {
     bool was_pending = atomic_get(&start_pending) != 0;
+    bool use_ble_params = (rtc_transport_type == TRANSPORT_TYPE_BLE) &&
+                          !wifi_ap_is_running();
 
     atomic_set(&start_pending, 0);
     k_work_cancel_delayable(&param_wait_work);
 
     if (!atomic_get(&stream_active)) {
-        if (was_pending) {
+        if (was_pending && use_ble_params) {
             ble_request_rtc_conn_params(false);
         }
         return;
     }
 
     atomic_set(&stream_active, 0);
-    ble_request_rtc_conn_params(false);
+    if (use_ble_params) {
+        ble_request_rtc_conn_params(false);
+    }
     rtc_stream_flush();
 
-    if (ble_is_connected() && ble_is_file_data_notify_enabled()) {
+    if (rtc_transport_type == TRANSPORT_TYPE_UDP) {
+        if (wifi_ap_is_running() && transport_udp_is_active()) {
+            (void)transport_udp_send_stream_end(reason);
+        }
+    } else if (ble_is_connected() && ble_is_file_data_notify_enabled()) {
         (void)transport_ble_send_stream_end(reason);
     }
 
@@ -397,7 +438,14 @@ bool rtc_stream_is_paused(void)
 
 void rtc_stream_ble_disconnected(void)
 {
-    if (atomic_get(&session_active)) {
+    if (atomic_get(&session_active) && rtc_transport_type == TRANSPORT_TYPE_BLE) {
+        k_work_submit(&disconnect_work);
+    }
+}
+
+void rtc_stream_wifi_disconnected(void)
+{
+    if (atomic_get(&session_active) && rtc_transport_type == TRANSPORT_TYPE_UDP) {
         k_work_submit(&disconnect_work);
     }
 }

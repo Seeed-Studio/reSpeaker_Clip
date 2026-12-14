@@ -79,9 +79,10 @@ int clip_post_event_sync(enum clip_event event,
  * @brief Post a START event with its recording mode and wait for the result
  *
  * @param rtc true for an RTC streaming session, false for normal recording
+ * @param transport_type TRANSPORT_TYPE_BLE or TRANSPORT_TYPE_UDP (used when rtc is true)
  * @param info result details filled by the event dispatcher
  */
-int clip_post_start_event_sync(bool rtc,
+int clip_post_start_event_sync(bool rtc, int transport_type,
                                struct clip_event_result_info *info);
 
 /**

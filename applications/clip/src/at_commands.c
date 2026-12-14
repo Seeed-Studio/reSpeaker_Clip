@@ -24,6 +24,7 @@
 #include "clip.h"
 #include "clip_event.h"
 #include "transport.h"
+#include "transport_udp.h"
 #include <zephyr/net/net_ip.h>
 #include <zephyr/sys/atomic.h>
 #include "config.h"
@@ -1643,16 +1644,27 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     }
 
     if (rtc_request) {
-        /* RTC streams over BLE: require the link and a subscribed data
-         * characteristic before starting the mic pipeline. Fail before the
-         * confirmation buzz so a rejected start does not vibrate. */
-        if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
+        /* RTC streams over BLE or Wi-Fi UDP (non-enhanced beside Wi-Fi).
+         * Validate transport readiness before the confirmation buzz. */
+        if (ctx->transport_type == TRANSPORT_TYPE_UDP) {
+            if (!wifi_ap_is_running() || !transport_udp_is_active()) {
+                return create_json_response(false,
+                    "RTC over UDP requires WiFi active",
+                    NULL, response, len);
+            }
+        } else if (ctx->transport_type == TRANSPORT_TYPE_BLE) {
+            if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
+                return create_json_response(false,
+                    "RTC requires BLE connected and file data notify enabled",
+                    NULL, response, len);
+            }
+        } else {
             return create_json_response(false,
-                "RTC requires BLE connected and file data notify enabled",
+                "RTC streaming requires BLE or WiFi UDP",
                 NULL, response, len);
         }
-        /* The stream shares the File Data characteristic with file
-         * transfer: the two are mutually exclusive (CLIP-015-002). */
+        /* The stream shares the transport with file transfer: mutually
+         * exclusive (CLIP-015-002). */
         if (transfer_is_active()) {
             return create_json_response(false, "Transfer active, stop it first",
                                         NULL, response, len);
@@ -1664,7 +1676,7 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     haptic_play_pattern(HAPTIC_SHORT);
 
     struct clip_event_result_info info;
-    int ret = clip_post_start_event_sync(rtc_request, &info);
+    int ret = clip_post_start_event_sync(rtc_request, ctx->transport_type, &info);
 
     if (ret != 0 || info.result != CLIP_EVENT_OK) {
         /* Nothing started, so nobody asked for that mode. Left in place it
@@ -2327,8 +2339,15 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
     /* RTC live stream: the session lives in RAM, not on the SD card.
      * Check before any storage access. */
     if (rtc_stream_session_active()) {
-        if (ctx->transport_type != TRANSPORT_TYPE_BLE) {
-            return create_json_response(false, "RTC streaming requires BLE",
+        int rtc_tp = rtc_stream_transport_type();
+
+        if (ctx->transport_type != TRANSPORT_TYPE_BLE &&
+            ctx->transport_type != TRANSPORT_TYPE_UDP) {
+            return create_json_response(false, "RTC streaming requires BLE or WiFi UDP",
+                                       NULL, response, len);
+        }
+        if (ctx->transport_type != rtc_tp) {
+            return create_json_response(false, "RTC stream belongs to another transport",
                                        NULL, response, len);
         }
         if (strcmp(session_id, rtc_stream_session_id()) != 0) {
@@ -2339,11 +2358,16 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
             return create_json_response(false, "RTC session has no files",
                                        NULL, response, len);
         }
-        if (!ble_is_file_data_notify_enabled()) {
+        if (rtc_tp == TRANSPORT_TYPE_BLE && !ble_is_file_data_notify_enabled()) {
             return create_json_response(false, "File data notification not enabled",
                                        NULL, response, len);
         }
-        /* Same characteristic as the file transfer: never both (CLIP-015-002). */
+        if (rtc_tp == TRANSPORT_TYPE_UDP &&
+            (!wifi_ap_is_running() || !transport_udp_is_active())) {
+            return create_json_response(false, "WiFi UDP not active",
+                                       NULL, response, len);
+        }
+        /* Same transport as the file transfer: never both (CLIP-015-002). */
         if (transfer_is_active()) {
             return create_json_response(false, "Transfer active, stop it first",
                                         NULL, response, len);

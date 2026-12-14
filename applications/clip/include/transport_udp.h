@@ -22,6 +22,9 @@
 #define UDP_FRAME_FILE_START    0x10  /* Server→Client: begin file transfer */
 #define UDP_FRAME_FILE_END      0x11  /* Server→Client: end file (full-file CRC32) */
 #define UDP_FRAME_TRANSFER_DONE 0x12  /* Server→Client: all files complete */
+#define UDP_FRAME_STREAM_START  0x13  /* Server→Client: RTC stream started */
+#define UDP_FRAME_STREAM_DATA   0x14  /* Server→Client: RTC stream Opus frame */
+#define UDP_FRAME_STREAM_END    0x15  /* Server→Client: RTC stream ended */
 #define UDP_FRAME_AT_RESP       0x20  /* Server→Client: AT command response (JSON) */
 #define UDP_FRAME_HEARTBEAT     0x30  /* Bidirectional: keepalive */
 #define UDP_FRAME_EVENT         0x40  /* Server→peer: unsolicited JSON event (device online/offline) */
@@ -153,6 +156,11 @@ int transport_udp_send_file_end(void);
  * @return 0 on success, negative error code on failure
  */
 int transport_udp_send_transfer_done(const char *session_id, uint32_t file_count);
+
+/* RTC live stream frames over UDP (same 0x13/0x14/0x15 wire format as BLE). */
+int transport_udp_send_stream_start(const char *session_id);
+int transport_udp_send_stream_data(const uint8_t *data, uint16_t len);
+int transport_udp_send_stream_end(uint8_t reason);
 
 /**
  * @brief Send AT command response with FRAME_AT_RESP framing

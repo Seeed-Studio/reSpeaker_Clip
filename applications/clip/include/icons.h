@@ -45,6 +45,7 @@ typedef enum {
 	ICON_ARROW,              /**< Arrow icon */
 	ICON_WIFI_CLIENT,        /**< WiFi client connected icon */
 	ICON_WIFI_UDP,           /**< WiFi UDP transfer icon */
+	ICON_WIFI_AP,            /**< WiFi AP hotspot icon */
 	ICON_WIRED_TRANSFER,     /**< Wired transfer icon */
 	ICON_LOW_BATTERY_DISPLAY, /**< Low battery display icon */
 	ICON_DISCONNECT_NOT_TRANSFORM, /**< Disconnect not transfer icon */

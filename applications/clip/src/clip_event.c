@@ -32,6 +32,8 @@
 #include "wifi.h"
 #include "storage.h"
 #include "transfer.h"
+#include "transport.h"
+#include "transport_udp.h"
 #include "udp_push.h"
 #include "rtc_stream.h"
 #include "usb_cdc.h"
@@ -98,6 +100,7 @@ static const uint8_t transition_table[CLIP_STATE_OTA + 1][CLIP_EVENT_COUNT] = {
 struct clip_event_item {
     enum clip_event event;
     bool start_rtc;
+    int start_transport;
     struct k_sem *done_sem;
     struct clip_event_result_info *result;
 };
@@ -131,6 +134,10 @@ K_MSGQ_DEFINE(clip_ev_msgq, sizeof(struct clip_event_item),
  * failsafe reboot) then cuts power into mid-write. Cleared only by the
  * failed-ship-mode recovery path (a successful ship mode never returns). */
 static atomic_t shutdown_active = ATOMIC_INIT(0);
+/* True while the current recording session is a live RTC stream (not stored to SD).
+ * Tracked on the event thread so CLIP_EVENT_STOP still knows even after
+ * rtc_stream's timeout/disconnect handler already called rtc_stream_session_end(). */
+static bool g_current_session_rtc;
 
 /* ========================================================================== */
 /* Event Notification Semaphore                                               */
@@ -211,6 +218,7 @@ static void ota_progress_work_handler(struct k_work *work)
 static atomic_t g_state;
 static atomic_t g_boost_refcnt;
 static bool current_start_rtc;
+static int current_start_transport;
 
 /* OTA progress tracking - protected by ota_mutex (accessed from MCUmgr cb + work queue) */
 static K_MUTEX_DEFINE(ota_mutex);
@@ -551,6 +559,7 @@ static int post_event_async(enum clip_event event, bool start_rtc)
     struct clip_event_item item = {
         .event = event,
         .start_rtc = start_rtc,
+        .start_transport = TRANSPORT_TYPE_BLE,
     };
 
     int ret = k_msgq_put(&clip_ev_msgq, &item, K_NO_WAIT);
@@ -564,6 +573,7 @@ static int post_event_async(enum clip_event event, bool start_rtc)
 }
 
 static int post_event_sync(enum clip_event event, bool start_rtc,
+                           int start_transport,
                            struct clip_event_result_info *info)
 {
     struct k_sem sem;
@@ -572,6 +582,7 @@ static int post_event_sync(enum clip_event event, bool start_rtc,
     struct clip_event_item item = {
         .event = event,
         .start_rtc = start_rtc,
+        .start_transport = start_transport,
         .done_sem = &sem,
         .result = info,
     };
@@ -603,13 +614,13 @@ int clip_post_start_event(bool rtc)
 int clip_post_event_sync(enum clip_event event,
                          struct clip_event_result_info *info)
 {
-    return post_event_sync(event, false, info);
+    return post_event_sync(event, false, TRANSPORT_TYPE_BLE, info);
 }
 
-int clip_post_start_event_sync(bool rtc,
+int clip_post_start_event_sync(bool rtc, int transport_type,
                                struct clip_event_result_info *info)
 {
-    return post_event_sync(CLIP_EVENT_START, rtc, info);
+    return post_event_sync(CLIP_EVENT_START, rtc, transport_type, info);
 }
 
 /* ========================================================================== */
@@ -644,22 +655,23 @@ void clip_event_process(void)
             goto notify;
         }
 
-        /* The START mode is carried by this queue item, so concurrent
-         * producers cannot redirect one another's request. */
+        /* The START mode and transport are carried by this queue item, so
+         * concurrent producers cannot redirect one another's request. */
         current_start_rtc = item.event == CLIP_EVENT_START && item.start_rtc;
+        current_start_transport = item.start_transport;
 
-        /* Special case: recording blocked while WiFi active (AP or STA).
-         * A device joined to a router (STA) may be allowed to keep
-         * recording with CONFIG_CLIP_STA_RECORDING — it needs heap
-         * headroom for the codec state on top of the STA session (a build
-         * without it hung on the bench, 2026-12-08). */
+        /* Special case: stored recording blocked while WiFi active (AP or STA).
+         * RTC live streaming IS allowed beside WiFi (audio_start_rtc bypasses
+         * SpeexDSP while WiFi is up, so normal Opus fits: ~18 KB free beside AP,
+         * ~33 KB beside STA). */
 #ifdef CONFIG_CLIP_STA_RECORDING
         bool sta_up = wifi_is_sta_mode() && wifi_ap_is_running();
 #else
         bool sta_up = false;
 #endif
 
-        if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START && !sta_up) {
+        if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START &&
+            !sta_up && !current_start_rtc) {
             LOG_INF("Recording blocked: WiFi active");
             haptic_play_pattern(HAPTIC_ALERT);
             display_post_event(UI_EVENT_WIFI_BLOCKED);
@@ -697,15 +709,30 @@ void clip_event_process(void)
 
         uint8_t next = transition_table[current][item.event];
 
-        if (next == TRANS_INVALID && sta_up) {
+        if (next == TRANS_INVALID && (sta_up || current_start_rtc)) {
             if (current == CLIP_STATE_WIFI_SYNC && item.event == CLIP_EVENT_START) {
-                /* record while on the LAN: the session stays up */
+                /* RTC stream (or STA recording) while WiFi stays up */
                 next = CLIP_STATE_RECORDING;
-            } else if (current == CLIP_STATE_RECORDING &&
-                       item.event == CLIP_EVENT_WIFI_OFF) {
-                /* leaving the router changes nothing else */
+            }
+        }
+        if (next == TRANS_INVALID && current == CLIP_STATE_RECORDING &&
+            item.event == CLIP_EVENT_WIFI_OFF &&
+            (sta_up || wifi_ap_is_running() || wifi_on_pending())) {
+            /* WiFi going down while an RTC stream is running: a UDP stream
+             * ends with its WiFi link (back to IDLE); a BLE stream or STA
+             * recording stays in RECORDING. */
+            if (rtc_stream_session_active() &&
+                rtc_stream_transport_type() == TRANSPORT_TYPE_UDP) {
+                next = CLIP_STATE_IDLE;
+            } else {
                 next = TRANS_SAME;
             }
+        }
+        /* When stopping a recording/RTC stream that ran beside WiFi, return
+         * to WIFI_SYNC so AT+WIFI=off / AT+WSTA=off keep working cleanly. */
+        if (item.event == CLIP_EVENT_STOP && next == CLIP_STATE_IDLE &&
+            (wifi_ap_is_running() || wifi_on_pending())) {
+            next = CLIP_STATE_WIFI_SYNC;
         }
         if (next == TRANS_INVALID) {
             LOG_WRN("Invalid transition: state=%d event=%d", current, item.event);
@@ -887,16 +914,23 @@ static enum clip_event_result execute_transition(enum clip_event event,
 
         if (current_start_rtc) {
             /* RTC session: pipeline only — no SD session, works on a full
-             * card, but requires a BLE consumer ready to subscribe. */
-            if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
-                LOG_DBG("RTC refused: BLE link or data notify not ready");
-                return CLIP_EVENT_INVALID;
+             * card, over BLE or Wi-Fi UDP. */
+            if (current_start_transport == TRANSPORT_TYPE_UDP) {
+                if (!wifi_ap_is_running() || !transport_udp_is_active()) {
+                    LOG_DBG("RTC refused: UDP transport not active");
+                    return CLIP_EVENT_INVALID;
+                }
+            } else {
+                if (!ble_is_connected() || !ble_is_file_data_notify_enabled()) {
+                    LOG_DBG("RTC refused: BLE link or data notify not ready");
+                    return CLIP_EVENT_INVALID;
+                }
+                /* Ask for tight connection parameters only when WiFi is off:
+                 * beside WiFi, BLE must stay on ble_set_wifi_busy()'s timing. */
+                if (!wifi_ap_is_running()) {
+                    ble_request_rtc_conn_params(true);
+                }
             }
-
-            /* Ask for tight connection parameters now so they have the
-             * whole session-setup round trip to apply before streaming
-             * begins (rtc_stream_start waits for them). */
-            ble_request_rtc_conn_params(true);
 
             err = audio_start_rtc();
             if (err) {
@@ -908,9 +942,10 @@ static enum clip_event_result execute_transition(enum clip_event event,
                 return CLIP_EVENT_ERROR;
             }
 
-            rtc_stream_session_begin(audio_get_session_id());
+            rtc_stream_session_begin(audio_get_session_id(), current_start_transport);
+            g_current_session_rtc = true;
             display_post_event(UI_EVENT_REC_START);
-            display_set_recording(true, true);
+            display_set_recording(true, !wifi_ap_is_running() && c->config.mode == MODE_ENHANCED);
             ble_notify_state_change("STREAMING", audio_get_session_id(), -1);
             return CLIP_EVENT_OK;
         }
@@ -942,6 +977,7 @@ static enum clip_event_result execute_transition(enum clip_event event,
             display_post_error("Cannot Record", "Try Again");
             return CLIP_EVENT_ERROR;
         }
+        g_current_session_rtc = false;
         display_post_event(UI_EVENT_REC_START);
         display_set_recording(true, c->config.mode == MODE_ENHANCED);
         ble_notify_state_change("RECORDING", audio_get_session_id(), -1);
@@ -969,19 +1005,26 @@ static enum clip_event_result execute_transition(enum clip_event event,
             /* The machine says RECORDING but nothing is recording and no
              * start is pending: the audio thread failed to start (it posts
              * this event itself) or already stopped. Refusing here wedged
-             * START and STOP until reboot; commit IDLE instead. */
-            LOG_WRN("STOP with nothing recording (state %d) - resync to IDLE",
-                    (int)(enum clip_state)atomic_get(&g_state));
+             * START and STOP until reboot; commit target state instead. */
+            LOG_WRN("STOP with nothing recording (state %d) - resync to %s",
+                    (int)(enum clip_state)atomic_get(&g_state),
+                    clip_state_to_string(to));
             display_set_recording(false, false);
-            ble_notify_state_change("IDLE", audio_get_session_id(), -1);
+            ble_notify_state_change(clip_state_to_string(to), audio_get_session_id(), -1);
             return CLIP_EVENT_OK;
         }
+
+        bool was_rtc = g_current_session_rtc || rtc_stream_session_active();
+        g_current_session_rtc = false;
 
         /* Feedback FIRST: haptic (non-blocking, own thread) + UI flags post
          * instantly at the button threshold, BEFORE the SD-bound file flush
          * below — which can take hundreds of ms when a transfer is reading
          * the card. The stop itself completes right after. */
         haptic_play_pattern(HAPTIC_DOUBLE);  /* stop = 2 buzzes (button or AT) */
+        if (!was_rtc) {
+            display_mark_untransferred();
+        }
         display_post_event(UI_EVENT_REC_STOP);
         display_set_recording(false, false);
 
@@ -1015,12 +1058,15 @@ static enum clip_event_result execute_transition(enum clip_event event,
             if (audio_get_stats(&stats) == 0) {
                 dur = (int)(stats.recording_time_ms / 1000U);
             }
-            ble_notify_state_change("IDLE", audio_get_session_id(), dur);
+            ble_notify_state_change(clip_state_to_string(to), audio_get_session_id(), dur);
         }
 
         /* Unattended sync: now that the card is closed, join the router
-         * and let the server pull (no-op unless AT+UDP=auto,1). */
-        udp_push_auto_kick();
+         * and let the server pull (no-op unless AT+UDP=auto,1; skip for RTC
+         * since nothing was written to SD). */
+        if (!was_rtc) {
+            udp_push_auto_kick();
+        }
 
         return CLIP_EVENT_OK;
     }
@@ -1132,6 +1178,19 @@ static enum clip_event_result execute_transition(enum clip_event event,
 
     case CLIP_EVENT_WIFI_OFF:
     {
+        /* If a UDP RTC stream was riding this WiFi link, end it cleanly so
+         * the audio pipeline stops and the state returns to IDLE. */
+        if (from == CLIP_STATE_RECORDING && rtc_stream_session_active() &&
+            rtc_stream_transport_type() == TRANSPORT_TYPE_UDP) {
+            g_current_session_rtc = false;
+            rtc_stream_stop(RTC_END_REASON_DISCONNECT);
+            rtc_stream_session_end();
+            (void)audio_stop_recording();
+            display_post_event(UI_EVENT_REC_STOP);
+            display_set_recording(false, false);
+            ble_notify_state_change("IDLE", audio_get_session_id(), -1);
+        }
+
         /* Same worker handoff as WIFI_ON: wifi_off() waits on the AP
          * disable round trip (~3 s) — not runnable on the dispatcher. */
         if (wifi_on_pending()) {

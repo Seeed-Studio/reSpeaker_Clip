@@ -74,6 +74,8 @@ enum ui_event {
 	UI_EVENT_BLE_DISCONNECTED,     /**< BLE disconnected */
 	UI_EVENT_WIFI_BLOCKED,         /**< WiFi active, cannot record */
 	UI_EVENT_USB_BLOCKED,          /**< USB MSC active, cannot record */
+	UI_EVENT_WIFI_ON,              /**< WiFi AP or STA came up */
+	UI_EVENT_WIFI_OFF,             /**< WiFi AP or STA went down */
 	UI_EVENT_ANIM_TICK,            /**< Animation frame tick (internal) */
 };
 
@@ -184,6 +186,7 @@ void display_post_notice(const char *headline, const char *reason);
 int clip_display_set_brightness(uint8_t brightness);
 
 void display_clear_untransferred(void);
+void display_mark_untransferred(void);
 
 /**
  * @brief Check storage for unsynced sessions and update display
@@ -207,5 +210,13 @@ void display_boot_animation_start(void);
  * @param transferring true if transfer is active, false when done
  */
 void display_set_transferring(bool transferring);
+
+/**
+ * @brief Notify display that Wi-Fi (AP or STA) turned on or off
+ *
+ * Refreshes the status bar when already visible; when turning on from screen
+ * off (and idle), briefly wakes the status bar so the AP/STA icon is visible.
+ */
+void display_notify_wifi(bool on);
 
 #endif /* CLIP_DISPLAY_H */

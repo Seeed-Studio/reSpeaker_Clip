@@ -75,6 +75,9 @@ int wifi_wait_ops_done(k_timeout_t timeout);
  */
 bool wifi_on_pending(void);
 
+/* True while the WiFi worker is running or has queued on/off requests. */
+bool wifi_ops_busy(void);
+
 /**
  * @brief Check if WiFi interface is up
  *

@@ -46,4 +46,12 @@ void udp_push_link_lost(void);
  * runs and for CLIP_STA_WINDOW_S afterwards. Called from wifi_on(). */
 void udp_push_window_start(void);
 
+/* True while an unattended upload window (AT+UDP=auto,1) owns the WiFi link. */
+bool udp_push_window_active(void);
+
+/* Preempt an unattended upload window so a button press can start recording
+ * right away: cancels any transfer, closes STA asynchronously without
+ * blocking the caller, and posts CLIP_EVENT_START once WiFi is down. */
+void udp_push_preempt_for_recording(void);
+
 #endif /* UDP_PUSH_H */

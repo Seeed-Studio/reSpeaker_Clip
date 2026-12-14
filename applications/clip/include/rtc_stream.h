@@ -44,9 +44,15 @@ int rtc_stream_init(void);
  * is aborted (STREAM never started, audio stop requested).
  *
  * @param session_id Session ID (14-digit string)
+ * @param transport_type TRANSPORT_TYPE_BLE or TRANSPORT_TYPE_UDP
  * @return 0 on success, -EBUSY if a session is already active
  */
-int rtc_stream_session_begin(const char *session_id);
+int rtc_stream_session_begin(const char *session_id, int transport_type);
+
+/**
+ * @brief Get the transport type owning the active RTC session
+ */
+int rtc_stream_transport_type(void);
 
 /**
  * @brief End the RTC session and release all state
@@ -114,5 +120,10 @@ bool rtc_stream_is_paused(void);
  * and CLIP_EVENT_STOP is posted to shut down the audio pipeline.
  */
 void rtc_stream_ble_disconnected(void);
+
+/**
+ * @brief Wi-Fi disconnect hook — tears down a UDP RTC session if active.
+ */
+void rtc_stream_wifi_disconnected(void);
 
 #endif /* CLIP_RTC_STREAM_H */

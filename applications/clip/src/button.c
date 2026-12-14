@@ -15,6 +15,7 @@
 #include "battery.h"
 #include "display.h"
 #include "haptic.h"
+#include "udp_push.h"
 
 LOG_MODULE_REGISTER(button, LOG_LEVEL_INF); /* flash budget (SN page, see linker/sn_reserve.ld): DBG is compiled for audio/wifi only */
 
@@ -100,12 +101,14 @@ static void button_event_callback(const struct device *dev, enum button_action a
 		 */
 		clip_post_event(CLIP_EVENT_STOP);  /* STOP handler vibrates */
 		atomic_set(&recording_stopped, 1);
-	} else if (state == CLIP_STATE_IDLE) {
+	} else if (state == CLIP_STATE_IDLE ||
+		   (state == CLIP_STATE_WIFI_SYNC && udp_push_window_active())) {
 		/* Vibrate to confirm long-press threshold.
 		 * Actual start deferred to RELEASE so continuing to hold
 		 * can still enter the power-off flow without starting audio.
 		 * (Button recording is always the SD pipeline; RTC live
 		 * streaming is AT-only — AT+START=rtc.)
+		 * An unattended auto-sync window yields to the user's button.
 		 */
 		haptic_play_pattern(HAPTIC_SHORT);
 	}
@@ -161,6 +164,22 @@ static void button_event_callback(const struct device *dev, enum button_action a
 	    ret = clip_post_event(CLIP_EVENT_START);
 	    if (ret != 0) {
 		LOG_WRN("START event queue failed: %d", ret);
+	    }
+	} else if (state == CLIP_STATE_WIFI_SYNC) {
+	    if (!battery_recording_allowed()) {
+		display_post_error("Cannot Record", "Battery Low");
+		break;
+	    }
+	    if (udp_push_window_active()) {
+		/* The unattended auto-sync window yields to the user: the
+		 * Wi-Fi is torn down and the recording starts once the heap
+		 * is free again; the auto-sync resumes after this recording
+		 * stops. */
+		udp_push_preempt_for_recording();
+	    } else {
+		/* A Wi-Fi session the user or the phone asked for: the
+		 * dispatcher answers "Cannot Record / WiFi Is On". */
+		(void)clip_post_event(CLIP_EVENT_START);
 	    }
 	}
 	break;

@@ -28,6 +28,7 @@
 #include "ble.h"
 #include "display.h"
 #include "transfer.h"
+#include "rtc_stream.h"
 #include "udp_push.h"
 #include "battery.h"
 #include <zephyr/sys/atomic.h>
@@ -351,6 +352,7 @@ static void wifi_transfer_cancel_work_handler(struct k_work *work)
 	if (transfer_is_active()) {
 		transfer_cancel();
 	}
+	rtc_stream_wifi_disconnected();
 }
 
 #ifdef CONFIG_NRF70_SR_COEX
@@ -548,6 +550,7 @@ static void wifi_sta_event_handler(struct net_mgmt_event_callback *cb,
 		k_work_submit(&wifi_transfer_cancel_work);
 		cancel_wifi_timeout();
 		ble_notify_event("wifi", "off");
+		display_notify_wifi(false);
 		clip_post_event(CLIP_EVENT_WIFI_OFF);
 		wifi_request_async(false);
 		/* Unattended: come back and re-announce with back-off. */
@@ -1337,6 +1340,7 @@ static int wifi_on(void)
 			WIFI_AP_UDP_PORT);
 
 	ble_notify_event("wifi", "on");
+	display_notify_wifi(true);
 
 	return 0;
 }
@@ -1369,6 +1373,7 @@ static int wifi_off(void)
 	/* Tell the sync server we are leaving, then stop UDP server */
 	udp_push_announce(false);
 	wifi_udp_stop();
+	transport_udp_update_active(false);
 
 	if (wifi_mode == CLIP_WIFI_MODE_STA)
 	{
@@ -1410,6 +1415,7 @@ static int wifi_off(void)
 		}
 		ble_set_wifi_busy(false);
 		ble_notify_event("wifi", "off");
+		display_notify_wifi(false);
 		return 0;
 	}
 
@@ -1462,6 +1468,7 @@ static int wifi_off(void)
 	}
 
 	ble_notify_event("wifi", "off");
+	display_notify_wifi(false);
 
 	return 0;
 }
@@ -1834,6 +1841,16 @@ int wifi_wait_ops_done(k_timeout_t timeout)
 	k_mutex_unlock(&wifi_op_mu);
 
 	return rc;
+}
+
+bool wifi_ops_busy(void)
+{
+	bool busy;
+
+	k_mutex_lock(&wifi_op_mu, K_FOREVER);
+	busy = wifi_op_busy || k_msgq_num_used_get(&wifi_req_q) > 0;
+	k_mutex_unlock(&wifi_op_mu);
+	return busy;
 }
 
 bool wifi_ap_is_running(void)

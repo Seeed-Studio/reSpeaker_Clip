@@ -20,7 +20,6 @@
 #include "clip.h"
 #include "config.h"
 #include "transfer.h"
-#include "transport.h"
 #include "battery.h"
 #include "storage.h"
 #include "haptic.h"
@@ -690,14 +689,15 @@ static void draw_low_battery_fullscreen(uint8_t *buf)
 
 /* Where a status icon is drawn so that its lit pixels end STATUS_MARGIN px
  * before the right edge. The bitmaps are 24 px cells whose art does not sit
- * the same way in each: the last column with a lit pixel is 23 for the Wi-Fi
- * icon, 22 for the "not synced" disc, 21 for the Wi-Fi/UDP and the arrow
- * icon, 18 for the cable. */
+ * the same way in each: the last column with a lit pixel is 23 for the STA
+ * Wi-Fi fan, 22 for the AP hotspot and the "not synced" icon, 21 for the
+ * Wi-Fi/UDP and the arrow icon, 18 for the cable. */
 static int status_icon_x(icon_id_t id)
 {
 	switch (id) {
 	case ICON_WIFI_CONNECTED:
 		return OLED_WIDTH - STATUS_MARGIN - 1 - 23;
+	case ICON_WIFI_AP:
 	case ICON_DISCONNECT_NOT_TRANSFORM:
 		return OLED_WIDTH - STATUS_MARGIN - 1 - 22;
 	case ICON_WIFI_UDP:
@@ -729,39 +729,37 @@ static void render_status_bar(uint8_t *buf)
 	/* Percent symbol */
 	draw_percent(buf, digit_x + 2, digit_y);
 
-	/* Status icon at the right end */
-	struct transport *active_tp = transport_get_active();
-	const uint8_t *bitmap;
-	int x;
+	/* Status icon at the right end.
+	 * Query live Wi-Fi state so the mode icon updates immediately (not once
+	 * per 60 s battery poll) and outranks idle BLE / unsynced indicators:
+	 * Wi-Fi is the active high-power mode (and blocks SD recording), with
+	 * distinct icons for STA (router fan) vs AP (hotspot rings). */
+	bool wifi_up = wifi_ap_is_running();
+	bool wifi_sta = wifi_is_sta_mode();
+	icon_id_t icon_id;
 
-	LOG_DBG("icon: udp=%d xf=%d ble=%d wf=%d chg=%d utx=%d",
-		active_tp && active_tp->type == TRANSPORT_TYPE_UDP,
-		g_status.transferring, g_status.ble_connected,
-		g_status.wifi_running, g_status.battery_charging,
+	LOG_DBG("icon: wf=%d sta=%d xf=%d ble=%d chg=%d utx=%d",
+		wifi_up, wifi_sta, g_status.transferring,
+		g_status.ble_connected, g_status.battery_charging,
 		g_has_untransferred);
-	if (active_tp && active_tp->type == TRANSPORT_TYPE_UDP) {
-		bitmap = icon_get_bitmap(ICON_WIFI_UDP, NULL, NULL);
-		x = status_icon_x(ICON_WIFI_UDP);
+	if (wifi_up) {
+		icon_id = wifi_sta ? ICON_WIFI_CONNECTED : ICON_WIFI_AP;
 	} else if (g_status.transferring) {
-		bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
-		x = status_icon_x(ICON_ARROW);
+		icon_id = ICON_ARROW;
 	} else if (g_has_untransferred) {
-		bitmap = icon_get_bitmap(ICON_DISCONNECT_NOT_TRANSFORM, NULL, NULL);
-		x = status_icon_x(ICON_DISCONNECT_NOT_TRANSFORM);
+		icon_id = ICON_DISCONNECT_NOT_TRANSFORM;
 	} else if (g_status.ble_connected) {
-		bitmap = icon_get_bitmap(ICON_ARROW, NULL, NULL);
-		x = status_icon_x(ICON_ARROW);
-	} else if (g_status.wifi_running) {
-		bitmap = icon_get_bitmap(ICON_WIFI_CONNECTED, NULL, NULL);
-		x = status_icon_x(ICON_WIFI_CONNECTED);
+		icon_id = ICON_ARROW;
 	} else if (g_status.battery_charging) {
-		bitmap = icon_get_bitmap(ICON_WIRED_TRANSFER, NULL, NULL);
-		x = status_icon_x(ICON_WIRED_TRANSFER);
+		icon_id = ICON_WIRED_TRANSFER;
 	} else {
 		return;
 	}
+
+	const uint8_t *bitmap = icon_get_bitmap(icon_id, NULL, NULL);
 	if (bitmap) {
-		icon_draw_bitmap(buf, x, 12, bitmap, ICON_WIDTH, ICON_HEIGHT);
+		icon_draw_bitmap(buf, status_icon_x(icon_id), 12,
+				 bitmap, ICON_WIDTH, ICON_HEIGHT);
 	}
 }
 
@@ -1117,7 +1115,6 @@ static void handle_event(enum ui_event event)
 
 	case UI_EVENT_REC_STOP:
 		g_recording = false;
-		g_has_untransferred = true;
 		k_work_cancel_delayable(&display_timeout_work);
 		set_ui_state(UI_STATE_STATUS_BAR);
 		k_work_schedule(&display_timeout_work, K_MSEC(DISPLAY_STATUS_TIMEOUT_MS));
@@ -1310,6 +1307,22 @@ static void handle_event(enum ui_event event)
 		k_work_cancel_delayable(&display_timeout_work);
 		set_ui_state(UI_STATE_USB_BLOCKED);
 		k_work_schedule(&display_timeout_work, K_MSEC(2000));
+		break;
+
+	case UI_EVENT_WIFI_ON:
+		g_status.wifi_running = true;
+		if (g_ui_state == UI_STATE_OFF && !g_recording && !g_ota_active) {
+			/* Wi-Fi came up (AP or STA): briefly show the status bar
+			 * so the AP/STA icon is immediately visible. */
+			set_ui_state(UI_STATE_STATUS_BAR);
+			g_brief_show = true;
+			k_work_schedule(&display_timeout_work,
+					K_MSEC(DISPLAY_CONNECT_TIMEOUT_MS));
+		}
+		break;
+
+	case UI_EVENT_WIFI_OFF:
+		g_status.wifi_running = false;
 		break;
 
 	case UI_EVENT_ANIM_TICK:
@@ -1676,6 +1689,11 @@ void display_clear_untransferred(void)
 	g_has_untransferred = false;
 }
 
+void display_mark_untransferred(void)
+{
+	g_has_untransferred = true;
+}
+
 void display_check_untransferred(void)
 {
 	bool had = g_has_untransferred;
@@ -1706,6 +1724,19 @@ void display_set_transferring(bool transferring)
 	 * shows the progress. A status bar that is already up picks up the icon. */
 	if (g_ui_state == UI_STATE_STATUS_BAR) {
 		display_post_event(UI_EVENT_STATUS_REFRESH);
+	}
+}
+
+void display_notify_wifi(bool on)
+{
+	g_status.wifi_running = on;
+
+	if (on) {
+		if (g_ui_state == UI_STATE_OFF || g_ui_state == UI_STATE_STATUS_BAR) {
+			display_post_event(UI_EVENT_WIFI_ON);
+		}
+	} else if (g_ui_state == UI_STATE_STATUS_BAR) {
+		display_post_event(UI_EVENT_WIFI_OFF);
 	}
 }
 

@@ -28,6 +28,8 @@
 #include "clip.h"
 #include "clip_event.h"
 #include "config.h"
+#include "display.h"
+#include "rtc_stream.h"
 #include "storage.h"
 #include "transfer.h"
 #include "transport_udp.h"
@@ -41,10 +43,15 @@ LOG_MODULE_REGISTER(udp_push, LOG_LEVEL_WRN);
 #define RETRY_BASE_S         15
 #define RETRY_MAX_S          300
 #define RETRY_MAX_ATTEMPTS   8
+#define PREEMPT_TIMEOUT_MS   15000
+#define PREEMPT_POLL_MS      100
 
 static struct sockaddr_in server_addr;
 static bool server_valid;
-static bool window_expected;      /* the next/running STA session is an upload window */
+static volatile bool window_expected; /* the next/running STA session is an upload window */
+static atomic_t preempt_active = ATOMIC_INIT(0);
+static bool preempt_off_sent;
+static int64_t preempt_deadline_ms;
 static uint8_t retry_attempts;
 static uint8_t announce_left;
 static char announce_json[320];
@@ -53,6 +60,7 @@ static struct k_work_delayable announce_work;
 static struct k_work_delayable kick_work;
 static struct k_work_delayable retry_work;
 static struct k_work_delayable window_work;
+static struct k_work_delayable preempt_work;
 
 void udp_push_refresh(void)
 {
@@ -165,6 +173,13 @@ static void announce_work_fn(struct k_work *work)
 
 void udp_push_announce(bool up)
 {
+	if (!up) {
+		/* Any teardown (window expiry, manual off, router drop, preempt)
+		 * ends the upload window so a later manual WiFi session is not
+		 * mistaken for an auto window. */
+		window_expected = false;
+		k_work_cancel_delayable(&window_work);
+	}
 	if (!server_valid) {
 		return;
 	}
@@ -188,7 +203,8 @@ void udp_push_announce(bool up)
  * event and let the dispatcher/worker do it. */
 static void start_window(void)
 {
-	if (!auto_wanted() || wifi_ap_is_running() || wifi_on_pending() ||
+	if (!auto_wanted() || atomic_get(&preempt_active) != 0 ||
+	    wifi_ap_is_running() || wifi_on_pending() ||
 	    clip_event_get_state() != CLIP_STATE_IDLE ||
 	    !storage_has_unsynced_sessions()) {
 		return;
@@ -242,8 +258,8 @@ static void window_work_fn(struct k_work *work)
 	if (!window_expected || !wifi_ap_is_running()) {
 		return;
 	}
-	if (transfer_is_active()) {
-		/* A pull is in progress: keep the link up. */
+	if (transfer_is_active() || rtc_stream_session_active()) {
+		/* A pull or RTC stream is in progress: keep the link up. */
 		k_work_reschedule(&window_work, K_SECONDS(30));
 		return;
 	}
@@ -260,12 +276,81 @@ void udp_push_window_start(void)
 	k_work_reschedule(&window_work, K_SECONDS(CONFIG_CLIP_STA_WINDOW_S));
 }
 
+bool udp_push_window_active(void)
+{
+	return window_expected;
+}
+
+/* Non-blocking polling state machine on the system workqueue: never block the
+ * workqueue waiting on wifi_wait_ops_done() because DHCP / net_mgmt callbacks
+ * share this queue. Tears down the unattended STA window and starts recording
+ * once the WiFi worker is idle and its heap is back. */
+static void preempt_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!atomic_get(&preempt_active)) {
+		return;
+	}
+	if (k_uptime_get() > preempt_deadline_ms) {
+		LOG_WRN("auto sync: preempt timed out");
+		atomic_set(&preempt_active, 0);
+		display_post_error("Cannot Record", "WiFi Is On");
+		return;
+	}
+	if (transfer_is_active()) {
+		transfer_cancel();
+		k_work_reschedule(&preempt_work, K_MSEC(PREEMPT_POLL_MS));
+		return;
+	}
+	if (wifi_on_pending()) {
+		k_work_reschedule(&preempt_work, K_MSEC(PREEMPT_POLL_MS));
+		return;
+	}
+	if (clip_event_get_state() == CLIP_STATE_WIFI_SYNC && !preempt_off_sent) {
+		preempt_off_sent = true;
+		(void)clip_post_event(CLIP_EVENT_WIFI_OFF);
+		k_work_reschedule(&preempt_work, K_MSEC(PREEMPT_POLL_MS));
+		return;
+	}
+	if (wifi_ap_is_running() || wifi_ops_busy() ||
+	    clip_event_get_state() == CLIP_STATE_WIFI_SYNC) {
+		k_work_reschedule(&preempt_work, K_MSEC(PREEMPT_POLL_MS));
+		return;
+	}
+
+	atomic_set(&preempt_active, 0);
+	if (clip_event_get_state() == CLIP_STATE_IDLE) {
+		(void)clip_post_event(CLIP_EVENT_START);
+	}
+}
+
+void udp_push_preempt_for_recording(void)
+{
+	window_expected = false;
+	k_work_cancel_delayable(&kick_work);
+	k_work_cancel_delayable(&retry_work);
+	k_work_cancel_delayable(&window_work);
+	k_work_cancel_delayable(&announce_work);
+
+	if (!atomic_cas(&preempt_active, 0, 1)) {
+		return;
+	}
+	preempt_off_sent = false;
+	preempt_deadline_ms = k_uptime_get() + PREEMPT_TIMEOUT_MS;
+	if (transfer_is_active()) {
+		transfer_cancel();
+	}
+	k_work_reschedule(&preempt_work, K_NO_WAIT);
+}
+
 int udp_push_init(void)
 {
 	k_work_init_delayable(&announce_work, announce_work_fn);
 	k_work_init_delayable(&kick_work, kick_work_fn);
 	k_work_init_delayable(&retry_work, retry_work_fn);
 	k_work_init_delayable(&window_work, window_work_fn);
+	k_work_init_delayable(&preempt_work, preempt_work_fn);
 	udp_push_refresh();
 	return 0;
 }

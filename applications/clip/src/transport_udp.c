@@ -42,6 +42,7 @@ static socklen_t udp_client_len;
 
 /* Sequence tracking (for frame identification, not ACK) */
 static uint16_t next_seq;
+static uint16_t udp_stream_seq;
 
 /* FILE_ACK signaling: recv thread notifies via notify_file_ack() */
 static struct k_sem file_ack_sem;
@@ -544,6 +545,63 @@ int transport_udp_send_file_end(void)
 int transport_udp_send_transfer_done(const char *session_id, uint32_t file_count)
 {
     return udp_send_transfer_done_impl(session_id, file_count);
+}
+
+int transport_udp_send_stream_start(const char *session_id)
+{
+    if (!udp_ready || !session_id) {
+        return -ENOTCONN;
+    }
+
+    size_t sid_len = strlen(session_id);
+    if (sid_len > 63) {
+        sid_len = 63;
+    }
+
+    uint8_t frame[2 + 63];
+    frame[0] = UDP_FRAME_STREAM_START;
+    frame[1] = (uint8_t)sid_len;
+    memcpy(&frame[2], session_id, sid_len);
+
+    udp_stream_seq = 0;
+    int ret = raw_sendto(frame, 2 + sid_len);
+    return (ret > 0) ? 0 : ret;
+}
+
+int transport_udp_send_stream_data(const uint8_t *data, uint16_t len)
+{
+    if (!udp_ready || !data || len == 0) {
+        return -ENOTCONN;
+    }
+    if (len > CONFIG_CLIP_RTC_FRAME_MAX_BYTES) {
+        return -EMSGSIZE;
+    }
+
+    uint8_t frame[5 + CONFIG_CLIP_RTC_FRAME_MAX_BYTES];
+    frame[0] = UDP_FRAME_STREAM_DATA;
+    frame[1] = udp_stream_seq & 0xFF;
+    frame[2] = (udp_stream_seq >> 8) & 0xFF;
+    frame[3] = len & 0xFF;
+    frame[4] = (len >> 8) & 0xFF;
+    memcpy(&frame[5], data, len);
+
+    int ret = raw_sendto(frame, 5 + len);
+    if (ret > 0) {
+        udp_stream_seq++;
+        return 0;
+    }
+    return ret;
+}
+
+int transport_udp_send_stream_end(uint8_t reason)
+{
+    if (!udp_ready) {
+        return -ENOTCONN;
+    }
+
+    uint8_t frame[2] = { UDP_FRAME_STREAM_END, reason };
+    int ret = raw_sendto(frame, sizeof(frame));
+    return (ret > 0) ? 0 : ret;
 }
 
 int transport_udp_send_response(const uint8_t *data, uint16_t len)
