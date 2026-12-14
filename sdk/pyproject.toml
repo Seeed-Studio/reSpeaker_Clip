@@ -26,6 +26,7 @@ dependencies = []
 
 [project.optional-dependencies]
 ble = ["bleak>=3.0"]
+dfu = ["pyserial>=3.5"]
 web = ["fastapi>=0.115", "uvicorn[standard]>=0.30"]
 wifi = []
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
@@ -33,6 +34,7 @@ examples = ["opuslib>=2.0.0", "numpy>=1.26"]
 
 [project.scripts]
 clip-sdk = "clip.cli:main"
+"clip.dfu" = "clip.tools.dfu:main"
 "clip.terminal" = "clip.tools.terminal:main"
 "clip.sync" = "clip.tools.sync:main"
 "clip.record" = "clip.tools.record:main"

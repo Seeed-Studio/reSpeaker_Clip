@@ -1,6 +1,14 @@
 """Public API for the independently packaged reSpeaker Clip SDK."""
 
 from .client import ClipClient
+from .dfu import (
+    ClipUsbPort,
+    DfuError,
+    DfuResult,
+    ImageSlot,
+    SerialDfuClient,
+    flash_serial,
+)
 from .exceptions import (
     ClipError,
     CommandError,
@@ -51,17 +59,21 @@ __all__ = [
     "Bookmark",
     "ClipClient",
     "ClipError",
+    "ClipUsbPort",
     "CleanupResult",
     "CommandError",
     "CommandTimeoutError",
     "ConnectionError",
     "DeviceAnnouncement",
     "DeviceIdentity",
+    "DfuError",
+    "DfuResult",
     "DownloadResult",
     "DownloadedFile",
     "HostWifiError",
     "HostWifiUnsupportedError",
     "HostWifiConnection",
+    "ImageSlot",
     "LanSyncServer",
     "MacOSBackend",
     "NetworkManagerBackend",
@@ -69,6 +81,7 @@ __all__ = [
     "ProtocolError",
     "PurgeResult",
     "RouterConnection",
+    "SerialDfuClient",
     "Session",
     "SessionDetails",
     "Status",
@@ -82,6 +95,7 @@ __all__ = [
     "WifiAccessPoint",
     "WifiNetwork",
     "WindowsBackend",
+    "flash_serial",
     "handoff_to_wifi",
     "select_host_wifi_backend",
 ]
