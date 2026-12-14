@@ -30,6 +30,7 @@ from .models import (
     WifiAccessPoint,
     WifiNetwork,
 )
+from .sync_server import DeviceAnnouncement, LanSyncServer, SyncOutcome
 from .transports import BaseTransport, BleTransport, UdpTransport
 from .wifi import (
     HostWifiConnection,
@@ -54,12 +55,14 @@ __all__ = [
     "CommandError",
     "CommandTimeoutError",
     "ConnectionError",
+    "DeviceAnnouncement",
     "DeviceIdentity",
     "DownloadResult",
     "DownloadedFile",
     "HostWifiError",
     "HostWifiUnsupportedError",
     "HostWifiConnection",
+    "LanSyncServer",
     "MacOSBackend",
     "NetworkManagerBackend",
     "PairingStatus",
@@ -70,6 +73,7 @@ __all__ = [
     "SessionDetails",
     "Status",
     "Storage",
+    "SyncOutcome",
     "SyncServer",
     "TransferError",
     "TransferTimeoutError",

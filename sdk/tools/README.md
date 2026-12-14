@@ -14,8 +14,9 @@ python -m pip install -e '.[ble]'
 |---|---|
 | `clip.terminal` | Interactive current-firmware AT terminal over BLE or Wi-Fi UDP |
 | `clip.sync` | Download newest, selected, or all sessions; optional post-success delete |
+| `clip.sync-server` | Unattended LAN sync server (`LanSyncServer`): listens for `0x40` announcements and pulls sessions over UDP |
 | `clip.record` | Start/stop a recording with optional duration and periodic bookmarks |
-| `clip.stream` | Live RTC audio streaming over BLE; `.bin` received-packet capture + stream diagnostics (streaming only) |
+| `clip.stream` | Live RTC audio streaming over BLE or Wi-Fi UDP; `.bin` received-packet capture + stream diagnostics (streaming only) |
 | `clip.web` | Local browser control panel; requires the `web` extra |
 | `clip.wifi` | BLE-to-Wi-Fi handoff using the host platform's native Wi-Fi tool |
 
@@ -27,6 +28,8 @@ clip.terminal --transport udp
 clip.sync --transport udp --all --output recordings
 clip.record --transport ble --mode enhanced --duration 60
 clip.stream --transport ble --address AA:BB:CC:DD:EE:FF
+clip.stream --transport udp --host 192.168.199.242 --duration 30
+clip.sync-server --output recordings --delete --close-wifi
 clip.web --transport udp
 clip.wifi --address AA:BB:CC:DD:EE:FF
 ```
@@ -50,8 +53,9 @@ recording and delete sessions.
 
 `clip.stream` does one job: it runs an RTC session and writes the
 received-packet log — `rtc-<session>.bin.part` while streaming, atomically
-renamed to `rtc-<session>.bin` on a normal stream end. RTC streaming is
-BLE-only; the tool rejects `--transport udp` up front.
+renamed to `rtc-<session>.bin` on a normal stream end. Both `--transport ble`
+and `--transport udp` are supported (over Wi-Fi, the firmware streams in
+non-enhanced Opus mode so the encoder fits beside the Wi-Fi stack).
 
 When `clip.web` starts with `--transport ble`, its **Switch transfer to Wi-Fi**
 button starts the device AP over BLE, automatically joins the host to it, and

@@ -32,6 +32,8 @@ clip.terminal --transport ble --address AA:BB:CC:DD:EE:FF
 clip.sync --transport udp --all --output recordings
 clip.record --transport ble --mode enhanced --duration 60
 clip.stream --transport ble --address AA:BB:CC:DD:EE:FF
+clip.stream --transport udp --host 192.168.199.242 --duration 30
+clip.sync-server --output recordings --delete --close-wifi
 clip.wifi --address AA:BB:CC:DD:EE:FF
 clip.web --transport udp
 ```
@@ -44,13 +46,15 @@ when it controls a BLE device).
 ## RTC live streaming
 
 `AT+START=rtc` runs the microphone pipeline without touching the SD card;
-`AT+DOWNLOAD=<session>` then streams live Opus frames over BLE (BLE only —
-the tools reject other transports). The device produces; your code consumes.
+`AT+DOWNLOAD=<session>` then streams live Opus frames over **BLE** or **Wi-Fi
+UDP** (when Wi-Fi is up, the firmware runs normal non-enhanced Opus so the
+encoder fits beside the Wi-Fi stack). The device produces; your code consumes.
 
 **`clip.stream`** streams and captures — nothing else:
 
 ```sh
 clip.stream --transport ble --address AA:BB:CC:DD:EE:FF
+clip.stream --transport udp --host 192.168.199.242 --duration 30
 ```
 
 Frames are written as a received-packet log — 2-byte little-endian length +

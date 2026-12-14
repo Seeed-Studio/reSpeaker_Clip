@@ -12,11 +12,16 @@ from ..exceptions import CommandTimeoutError, ConnectionError, ProtocolError
 from ..protocol import (
     FRAME_AT_RESPONSE,
     FRAME_DATA,
+    FRAME_EVENT,
     FRAME_FILE_ACK,
     FRAME_FILE_END,
     FRAME_FILE_START,
     FRAME_HEARTBEAT,
+    FRAME_STREAM_DATA,
+    FRAME_STREAM_END,
+    FRAME_STREAM_START,
     FRAME_TRANSFER_DONE,
+    decode_udp_event_frame,
 )
 from .base import BaseTransport
 
@@ -115,10 +120,23 @@ class UdpTransport(BaseTransport):
         frame_type = data[0]
         if frame_type == FRAME_AT_RESPONSE:
             self._on_at_response(data)
-        elif frame_type in (FRAME_DATA, FRAME_FILE_START, FRAME_FILE_END, FRAME_TRANSFER_DONE):
+        elif frame_type in (
+            FRAME_DATA,
+            FRAME_FILE_START,
+            FRAME_FILE_END,
+            FRAME_TRANSFER_DONE,
+            FRAME_STREAM_START,
+            FRAME_STREAM_DATA,
+            FRAME_STREAM_END,
+        ):
             self._emit_file_frame(data)
         elif frame_type == FRAME_HEARTBEAT:
             return
+        elif frame_type == FRAME_EVENT:
+            try:
+                self._emit_event(decode_udp_event_frame(data))
+            except ProtocolError:
+                return
 
     def _on_at_response(self, frame: bytes) -> None:
         if len(frame) < 3:

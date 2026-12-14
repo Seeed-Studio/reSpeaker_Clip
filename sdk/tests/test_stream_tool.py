@@ -75,7 +75,21 @@ def _use(monkeypatch, transport) -> None:
     )
 
 
-async def test_run_rejects_udp_before_any_side_effect(monkeypatch, tmp_path):
+async def test_run_accepts_udp_transport(monkeypatch, tmp_path):
+    transport = StreamTransport([])
+    _use(monkeypatch, transport)
+    monkeypatch.chdir(tmp_path)
+    rc = await run(_args(transport="udp"))
+    assert rc == 0
+    assert transport.commands == [
+        "AT+START=rtc",
+        f"AT+DOWNLOAD={SESSION}",
+        "AT+STOP",
+    ]
+    assert (tmp_path / f"rtc-{SESSION}.bin").is_file()
+
+
+async def test_run_rejects_unknown_transport_before_any_side_effect(monkeypatch, tmp_path):
     called = []
 
     def boom(_args):
@@ -83,8 +97,8 @@ async def test_run_rejects_udp_before_any_side_effect(monkeypatch, tmp_path):
 
     monkeypatch.setattr(stream_tool, "make_client", boom)
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(ValueError, match="BLE-only"):
-        await run(_args(transport="udp"))
+    with pytest.raises(ValueError, match="ble or --transport udp"):
+        await run(_args(transport="usb"))
     assert called == []
     assert list(tmp_path.iterdir()) == []  # no files, no connections
 

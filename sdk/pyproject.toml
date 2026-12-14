@@ -39,6 +39,7 @@ clip-sdk = "clip.cli:main"
 "clip.web" = "clip.tools.web:main"
 "clip.wifi" = "clip.tools.wifi:main"
 "clip.stream" = "clip.tools.stream:main"
+"clip.sync-server" = "clip.tools.sync_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/clip"]

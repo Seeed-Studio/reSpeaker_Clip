@@ -97,11 +97,10 @@ async def _at_after(client, delay: float, method) -> None:
 
 
 async def run(args: argparse.Namespace) -> int:
-    # RTC streaming is BLE-only; reject before any resource is acquired,
-    # dependency imported, or connection opened.
-    if args.transport != "ble":
+    # RTC streaming supports BLE and Wi-Fi UDP (non-enhanced beside Wi-Fi).
+    if args.transport not in ("ble", "udp"):
         raise ValueError(
-            "clip.stream requires --transport ble: RTC live streaming is BLE-only"
+            "clip.stream requires --transport ble or --transport udp"
         )
     if args.duration is not None and args.duration <= 0:
         raise ValueError("--duration must be positive")

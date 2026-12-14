@@ -191,10 +191,10 @@ cleanup can never clobber a successor transfer.  The legacy
 `StreamReceiver(on_frame)` hands every Opus frame payload to the callback as
 it arrives and tracks `frames_received`, `bytes_received`, and
 `sequence_gaps` — the count of observed sequence-DISCONTINUITY events (0
-then 3 is one event).  This is a protocol-drift defense, not a device-loss
-metric: the firmware advances `seq` only after a frame is successfully handed
-to the BLE link, so queue/transmit drops do not consume sequence numbers and
-cannot be measured this way.  Arrival timing is exposed via
+then 3 is one event).  Because the firmware advances `seq` only after a frame
+is successfully handed to the link, device-side queue drops do not consume
+sequence numbers (over BLE a gap flags protocol drift; over UDP a gap reflects
+datagrams lost on the wireless link).  Arrival timing is exposed via
 `inter_frame_gaps_ms`, `avg_inter_frame_ms`, `max_inter_frame_ms`, and
 `first_frame_delay_s`.  `end_reason` exposes the `STREAM_END` reason byte;
 the currently known values are `STREAM_END_STOPPED`, `STREAM_END_TIMEOUT`,
@@ -377,6 +377,8 @@ clip.terminal --transport udp
 clip.sync --transport udp --all --output recordings
 clip.record --transport ble --duration 60
 clip.stream --transport ble --duration 30
+clip.stream --transport udp --host 192.168.199.242 --duration 30
+clip.sync-server --output recordings --delete --close-wifi
 clip.web --transport udp
 ```
 
@@ -385,7 +387,8 @@ or a device-side stream end.
 
 `clip-sdk command` is available for development and accepts only a single
 `AT+...` command string.  The installable `clip.terminal`, `clip.sync`,
-`clip.record`, `clip.stream`, and `clip.wifi` tools use the same package API.
+`clip.sync-server`, `clip.record`, `clip.stream`, and `clip.wifi` tools use
+the same package API.
 `clip.stream` only streams and captures; applications can consume the raw
 Opus packets through the public streaming API.
 `clip.web` adds a local browser panel when installed with the `web` extra;

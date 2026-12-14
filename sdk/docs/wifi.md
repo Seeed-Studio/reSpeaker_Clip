@@ -151,10 +151,22 @@ async def collect() -> None:
   then joins the router by itself after a recording stops, at boot and after
   the router dropped it — only while the card holds recordings that were not
   downloaded — and leaves again `window_seconds` (90) after the last transfer.
+  Holding the physical button to start a recording during that window cancels
+  the pull, closes Wi-Fi and starts recording automatically.
 - In router mode the device takes commands from the configured server only.
   On its own access point every station is served, server or not.
 - `clear_sync_server()` forgets the server. Both settings survive a reboot;
   `factory_reset()` clears them.
 
-`applications/clip/tests/tools/udp_sync_server.py` is a ready-made server of
-this kind (it uses the legacy Python library).
+The SDK includes a ready-made async sync server — **`LanSyncServer`** (exported
+from `clip`) and the **`clip.sync-server`** CLI:
+
+```sh
+clip.sync-server --output recordings --delete --close-wifi
+```
+
+It listens for `0x40` announcements, deduplicates the three staggered copies,
+pulls every session via `UdpTransport` with CRC32 verification, and optionally
+deletes verified sessions (`--delete`) and closes Wi-Fi right away
+(`--close-wifi`). The legacy `applications/clip/tests/tools/udp_sync_server.py`
+still works as well.

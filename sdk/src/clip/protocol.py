@@ -26,6 +26,7 @@ FRAME_STREAM_DATA = 0x14
 FRAME_STREAM_END = 0x15
 FRAME_AT_RESPONSE = 0x20
 FRAME_HEARTBEAT = 0x30
+FRAME_EVENT = 0x40
 
 
 class JsonNotificationDecoder:
@@ -214,3 +215,19 @@ def decode_file_frame(data: bytes, *, udp: bool = False) -> TransferFrame:
         return StreamEndFrame(reason=data[1])
 
     raise ProtocolError(f"unexpected transfer frame type 0x{frame_type:02x}")
+
+
+def decode_udp_event_frame(data: bytes) -> dict[str, Any]:
+    """Decode an unsolicited UDP 0x40 event frame (``[0x40][len_le16][json]``)."""
+    if len(data) < 3 or data[0] != FRAME_EVENT:
+        raise ProtocolError("not a UDP event frame")
+    payload_size = struct.unpack_from("<H", data, 1)[0]
+    if payload_size == 0 or len(data) != 3 + payload_size:
+        raise ProtocolError("UDP event frame length does not match its header")
+    try:
+        value = json.loads(data[3:].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ProtocolError("UDP event frame payload is not valid UTF-8 JSON") from exc
+    if not isinstance(value, dict):
+        raise ProtocolError("UDP event frame payload must be a JSON object")
+    return value
