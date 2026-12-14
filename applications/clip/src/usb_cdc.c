@@ -19,6 +19,7 @@
 #include "transfer.h"
 #include "clip_event.h"
 #include "clip_usb_dfu.h"
+#include "display.h"
 
 LOG_MODULE_REGISTER(usb, LOG_LEVEL_WRN); /* flash budget: INF kept for battery/wifi/storage/button/audio/main */
 
@@ -265,6 +266,7 @@ int usb_cdc_enable(void)
 	LOG_INF("USB enabled");
 
 	ble_notify_event("usb", "on");
+	display_notify_usb_mode(true);
 
 	/* Start auto-disable timeout if no VBUS */
 	if (!usb_vbus_present) {
@@ -284,6 +286,13 @@ int usb_cdc_disable(void)
 	usbd_disable(&clip_usbd);
 	usb_active = false;
 	LOG_INF("USB disabled");
+	display_notify_usb_mode(false);
+
+	/* Let usbd_msc finish any in-flight sector I/O and drain cancelled
+	 * endpoint buffers before storage_ensure_mounted() power-cycles
+	 * LDO2 / suspends SPI4 — cutting the bus under an active SCSI read
+	 * causes a precise data bus fault (fatal 25). */
+	k_msleep(150);
 
 	/* Remount SD card for app use (handles SD idle-powered-off case) */
 	storage_ensure_mounted();

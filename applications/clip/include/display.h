@@ -60,7 +60,9 @@ enum ui_event {
 	UI_EVENT_BONDED,               /**< BLE bonded */
 	UI_EVENT_PAIRING_SHOW,        /**< Show pairing guide */
 	UI_EVENT_POWER_OFF_SHOW,       /**< Show power-off screen */
-	UI_EVENT_USB_CONNECTED,        /**< USB cable plugged in */
+	UI_EVENT_USB_CONNECTED,        /**< USB power applied (charging base) */
+	UI_EVENT_USB_MODE_ON,          /**< USB drive / console mode switched on (AT+USB=on) */
+	UI_EVENT_USB_MODE_OFF,         /**< USB drive / console mode switched off */
 	UI_EVENT_OTA_START,            /**< OTA update started */
 	UI_EVENT_OTA_DONE,             /**< OTA update completed */
 	UI_EVENT_TIMEOUT,              /**< State timeout */
@@ -218,5 +220,14 @@ void display_set_transferring(bool transferring);
  * off (and idle), briefly wakes the status bar so the AP/STA icon is visible.
  */
 void display_notify_wifi(bool on);
+
+/**
+ * @brief Notify display that the USB drive / console mode was switched on or off
+ *
+ * USB drive on wakes the status bar for DISPLAY_CONNECT_TIMEOUT_MS (the cable
+ * icon is the USB-drive indicator, above Wi-Fi in the status bar). Off only
+ * refreshes a status bar that is already up.
+ */
+void display_notify_usb_mode(bool on);
 
 #endif /* CLIP_DISPLAY_H */

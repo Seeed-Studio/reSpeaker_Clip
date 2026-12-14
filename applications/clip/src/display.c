@@ -23,6 +23,7 @@
 #include "battery.h"
 #include "storage.h"
 #include "haptic.h"
+#include "usb_cdc.h"
 
 LOG_MODULE_REGISTER(display, LOG_LEVEL_WRN); /* flash budget: INF kept for battery/wifi/storage/button/audio/main */
 
@@ -730,19 +731,24 @@ static void render_status_bar(uint8_t *buf)
 	draw_percent(buf, digit_x + 2, digit_y);
 
 	/* Status icon at the right end.
-	 * Query live Wi-Fi state so the mode icon updates immediately (not once
-	 * per 60 s battery poll) and outranks idle BLE / unsynced indicators:
-	 * Wi-Fi is the active high-power mode (and blocks SD recording), with
-	 * distinct icons for STA (router fan) vs AP (hotspot rings). */
+	 * Query live USB-drive and Wi-Fi state so the mode icon updates
+	 * immediately (not once per 60 s battery poll) and outranks idle BLE /
+	 * unsynced indicators: the USB drive and Wi-Fi are the active modes that
+	 * block SD recording, each with its own icon (cable / STA fan / AP
+	 * rings). Plain charging is the lightning bolt on the battery at the
+	 * left end and takes no icon here. */
+	bool usb_mode = usb_cdc_is_enabled();
 	bool wifi_up = wifi_ap_is_running();
 	bool wifi_sta = wifi_is_sta_mode();
 	icon_id_t icon_id;
 
-	LOG_DBG("icon: wf=%d sta=%d xf=%d ble=%d chg=%d utx=%d",
-		wifi_up, wifi_sta, g_status.transferring,
+	LOG_DBG("icon: usb=%d wf=%d sta=%d xf=%d ble=%d chg=%d utx=%d",
+		usb_mode, wifi_up, wifi_sta, g_status.transferring,
 		g_status.ble_connected, g_status.battery_charging,
 		g_has_untransferred);
-	if (wifi_up) {
+	if (usb_mode) {
+		icon_id = ICON_WIRED_TRANSFER;
+	} else if (wifi_up) {
 		icon_id = wifi_sta ? ICON_WIFI_CONNECTED : ICON_WIFI_AP;
 	} else if (g_status.transferring) {
 		icon_id = ICON_ARROW;
@@ -750,8 +756,6 @@ static void render_status_bar(uint8_t *buf)
 		icon_id = ICON_DISCONNECT_NOT_TRANSFORM;
 	} else if (g_status.ble_connected) {
 		icon_id = ICON_ARROW;
-	} else if (g_status.battery_charging) {
-		icon_id = ICON_WIRED_TRANSFER;
 	} else {
 		return;
 	}
@@ -1202,6 +1206,25 @@ static void handle_event(enum ui_event event)
 		}
 		break;
 
+	case UI_EVENT_USB_MODE_ON:
+		if (g_ui_state == UI_STATE_STATUS_BAR) {
+			display_post_event(UI_EVENT_STATUS_REFRESH);
+		} else if (g_ui_state == UI_STATE_OFF && !g_recording && !g_ota_active) {
+			/* USB drive on: briefly show the status bar so the cable
+			 * icon is seen at once. */
+			set_ui_state(UI_STATE_STATUS_BAR);
+			g_brief_show = true;
+			k_work_schedule(&display_timeout_work,
+					K_MSEC(DISPLAY_CONNECT_TIMEOUT_MS));
+		}
+		break;
+
+	case UI_EVENT_USB_MODE_OFF:
+		if (g_ui_state == UI_STATE_STATUS_BAR) {
+			display_post_event(UI_EVENT_STATUS_REFRESH);
+		}
+		break;
+
 	case UI_EVENT_OTA_START:
 		g_ota_active = true;
 		g_ota_percent = 0;
@@ -1436,7 +1459,7 @@ static void render_current_state(void)
 		flush_display();
 		break;
 
-	case UI_STATE_USB_CONNECTED: /* USB connected */
+	case UI_STATE_USB_CONNECTED: /* USB power applied (charging base) */
 	{
 		clear_screen(display_buffer);
 		const uint8_t *usb_icon = icon_get_bitmap(ICON_WIRED_TRANSFER, NULL, NULL);
@@ -1737,6 +1760,17 @@ void display_notify_wifi(bool on)
 		}
 	} else if (g_ui_state == UI_STATE_STATUS_BAR) {
 		display_post_event(UI_EVENT_WIFI_OFF);
+	}
+}
+
+void display_notify_usb_mode(bool on)
+{
+	if (on) {
+		if (g_ui_state == UI_STATE_OFF || g_ui_state == UI_STATE_STATUS_BAR) {
+			display_post_event(UI_EVENT_USB_MODE_ON);
+		}
+	} else if (g_ui_state == UI_STATE_STATUS_BAR) {
+		display_post_event(UI_EVENT_USB_MODE_OFF);
 	}
 }
 
