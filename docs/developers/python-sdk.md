@@ -86,7 +86,8 @@ Installing the SDK registers these commands:
 | `clip.terminal --transport ble` | Interactive AT terminal over Bluetooth or UDP |
 | `clip.sync --transport udp --all --output recordings` | Downloads the newest, a selected, or all sessions; optional delete after success |
 | `clip.record --transport ble --mode enhanced --duration 60` | Starts and stops a recording, with optional periodic bookmarks |
-| `clip.stream --transport ble --duration 30` | [RTC live streaming](rtc-streaming.md): captures the received packets to a log |
+| `clip.stream --transport ble --duration 30` | [RTC live streaming](rtc-streaming.md) over BLE or Wi-Fi UDP (`--transport udp --host <ip>`): captures packets to a log |
+| `clip.sync-server --output recordings --delete --close-wifi` | LAN sync server (`LanSyncServer`): listens for `0x40` announcements and pulls sessions from every Clip that joins the router |
 | `clip.wifi --address AA:BB:CC:DD:EE:FF` | Bluetooth-to-Wi-Fi hand-off |
 | `clip.web --transport udp` | A local browser panel; needs the `web` extra |
 
@@ -104,7 +105,7 @@ The same tools can be run from the source tree without installing:
 | Download | `start_download()`, `cancel_download()`, `download_session()` |
 | Wi-Fi and USB | `wifi()`, `start_wifi()`, `stop_wifi()`, `wifi_config()`, `set_wifi_config()`, `usb_enabled()`, `set_usb_enabled()` |
 | Router mode | `scan_networks()`, `router()`, `join_router(ssid, password)`, `rejoin_router()`, `leave_router()` |
-| Sync server | `sync_server()`, `set_sync_server(host, port)`, `set_unattended_sync(enabled)`, `clear_sync_server()` — phone-less pulls from a computer on the LAN |
+| Sync server | `sync_server()`, `set_sync_server(host, port)`, `set_unattended_sync(enabled)`, `clear_sync_server()`, plus `LanSyncServer` / `clip.sync-server` for unattended LAN pulls |
 | Factory tooling | `device_identity()`, `write_serial_number(sn, mac=None)` |
 | Power and maintenance | `reboot()`, `enter_dfu()`, `power_off(confirm=True)`, `format_storage(confirm=True)`, `reset_pairing(confirm=True)`, `factory_reset(confirm=True)` |
 | Live stream | `start_rtc()`, `stream_rtc()`, `StreamReceiver`, `JitterBuffer` — see [RTC live streaming](rtc-streaming.md) |
@@ -146,7 +147,8 @@ The complete reference, with every model and exception, lives with the SDK:
   and WPA2-personal; WPA3-only, WEP and enterprise are listed but cannot be
   joined), `needs_password` whether to ask for one. A scan is refused while
   the device's Wi-Fi is up, a recording runs or the battery is low.
-- **The sync-server setting has no helper.** `AT+UDP` is
-  `await clip.request("AT+UDP=192.168.1.10,8089")`. `auto_delete_days()` works
-  (`AT+AUTODEL` is accepted again), but the firmware only stores that policy;
-  nothing is deleted automatically.
+- **Unattended LAN sync is built in.** Configure the device with
+  `set_sync_server(host, port)` and `set_unattended_sync(True)`, and run
+  `clip.sync-server` (or embed `LanSyncServer`) on a host on the same LAN.
+  `auto_delete_days()` works (`AT+AUTODEL` is accepted again), but the
+  firmware only stores that policy; nothing is deleted automatically.

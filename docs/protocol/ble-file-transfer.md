@@ -26,15 +26,15 @@ File transfer uses a binary frame protocol over the File Data characteristic (`0
 | FILE_START | `0x10` | Device→App | Begin file transfer |
 | FILE_END | `0x11` | Device→App | End file (with full-file CRC32) |
 | TRANSFER_DONE | `0x12` | Device→App | All files complete |
-| STREAM_START | `0x13` | Device→App | Begin RTC live stream (BLE only) |
-| STREAM_DATA | `0x14` | Device→App | RTC live Opus frame (BLE only) |
-| STREAM_END | `0x15` | Device→App | End RTC live stream (BLE only) |
+| STREAM_START | `0x13` | Device→App | Begin RTC live stream (BLE or UDP) |
+| STREAM_DATA | `0x14` | Device→App | RTC live Opus frame (BLE or UDP) |
+| STREAM_END | `0x15` | Device→App | End RTC live stream (BLE or UDP) |
 
 **BLE-specific behavior:**
 - No per-frame CRC (BLE link layer guarantees reliable delivery)
 - No FILE_ACK (no retransmission needed)
 - No HEARTBEAT (BLE connection management handles keepalive)
-- `STREAM_*` frames exist on BLE only (RTC over WiFi/UDP is not supported)
+- `STREAM_*` frames use the same wire format on BLE and Wi-Fi UDP (`AT+START=rtc` over UDP requires Wi-Fi to be up and runs without SpeexDSP)
 
 ### 4.3 Frame Formats
 
@@ -253,45 +253,54 @@ When the device is actively recording, the client can start a transfer that cont
 
 ### 4.8 RTC Live Streaming
 
-RTC mode streams microphone audio live over BLE without writing anything to
-the SD card. It favors low latency over completeness: the device keeps only a
-small bounded queue of encoded frames and drops the oldest ones when the
-consumer is absent or too slow.
+RTC mode streams microphone audio live over **BLE** or **Wi-Fi UDP** without
+writing anything to the SD card. It favors low latency over completeness: the
+device keeps only a small bounded queue of encoded frames and drops the oldest
+ones when the consumer is absent or too slow.
 
-**Preconditions:** BLE connected **and** the File Data characteristic CCCD
-subscribed (notify enabled) before `AT+START=RTC`.
+**Preconditions:**
+- **Over BLE:** BLE connected **and** the File Data characteristic CCCD
+  subscribed (notify enabled) before `AT+START=RTC`.
+- **Over Wi-Fi UDP:** Wi-Fi up (AP or STA) and UDP transport active (a datagram
+  received from the client, e.g. `AT+START=RTC` itself). `AT+DOWNLOAD` must
+  arrive on the **same transport** that sent `AT+START=RTC`.
+- When Wi-Fi is up (even for a BLE RTC stream), the firmware automatically
+  bypasses SpeexDSP and runs normal Opus encoding (~15.2 KB heap) so the codec
+  fits alongside Wi-Fi without changing the saved `AT+MODE?` setting.
 
 **Flow:**
-1. Client connects and subscribes to File Data notifications
+1. Client connects (and subscribes to File Data notifications on BLE)
 2. `AT+START=RTC` → response carries the session id, mic pipeline starts
    (device state broadcast: `"STREAMING"`). Frames are encoded immediately
    but only buffered (bounded, drop-oldest).
 3. `AT+DOWNLOAD=<session_id>` → device **discards** whatever was queued
    before this point (RTC delivers "now" — pre-DOWNLOAD audio is never
    sent), sends `STREAM_START`, then `STREAM_DATA` frames in real time
-4. `AT+STOP` → `STREAM_END` (reason 0), session torn down
+4. `AT+STOP` → `STREAM_END` (reason 0), session torn down (returns to
+   `WIFI_SYNC` if Wi-Fi is up, otherwise `IDLE`)
 
 **Pause/resume:** `AT+PAUSE` discards all buffered data and stops emission
 (the mic pipeline keeps running); `AT+RESUME` continues from the current
 frame. `AT+MARK` is rejected in RTC mode.
 
-**Automatic teardown:** the session aborts itself (event `rtc`/`timeout`) if
-`AT+DOWNLOAD` does not arrive within 5 s of `AT+START=RTC`, or immediately on
-BLE disconnect.
+**Automatic teardown:** the session aborts itself (BLE event `rtc`/`timeout`
+on BLE sessions) if `AT+DOWNLOAD` does not arrive within 5 s of
+`AT+START=RTC`, on BLE disconnect (for BLE RTC), or when Wi-Fi disconnects /
+turns off (for UDP RTC).
 
 **Notes:**
 - RTC sessions never appear in `AT+LIST` (nothing is stored)
 - Re-sending `AT+DOWNLOAD=<rtc_session>` while the stream runs is idempotent
   (answered ok, stream continues) — same rule as file transfer
-- The stream shares the File Data characteristic with file transfer; the two
-  are mutually exclusive in both directions (CLIP-015-002): `AT+START=RTC`
-  and the RTC `AT+DOWNLOAD` answer `"Transfer active, stop it first"` while a
-  file transfer runs, and a file `AT+DOWNLOAD` answers
-  `"RTC stream active, stop it first"` while an RTC session is active
+- The stream shares the file-data path with file transfer; the two are mutually
+  exclusive in both directions (CLIP-015-002): `AT+START=RTC` and the RTC
+  `AT+DOWNLOAD` answer `"Transfer active, stop it first"` while a file transfer
+  runs, and a file `AT+DOWNLOAD` answers `"RTC stream active, stop it first"`
+  while an RTC session is active
 - Backpressure policy: dropped frames are counted, never retried. Because
-  `seq` only advances on successful send, frame loss appears as missing
-  frames (sequence discontinuities should not occur under current firmware
-  and the reliable BLE link; treat any as protocol drift)
+  `seq` only advances on a successful send, device-side queue drops do not
+  create sequence gaps (over BLE, a gap signals protocol drift; over UDP, a
+  gap indicates a datagram lost on the wireless link)
 
 
 ---

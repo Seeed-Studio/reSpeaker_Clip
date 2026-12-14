@@ -14,7 +14,7 @@ at FILE_END via an accumulated CRC32, with a FILE_ACK response from the client.
 **Network**: Device acts as WiFi AP (IP: 192.168.4.1), client connects to UDP
 port 8089. All communication is bidirectional on a single socket.
 
-In **STA mode** (`AT+WSTA=<ssid>,<psk>`, see `docs/protocol.md`) the device is a
+In **STA mode** (`AT+WSTA=<ssid>,<psk>`, see [AT Command Reference](at-commands.md)) the device is a
 station on the user's router instead: same socket, same port 8089, same frames —
 only the device address changes to the one leased by the router (returned in the
 `AT+WSTA` response and in `AT+WSTA?`). Tools take it with `--host <ip>` / an
@@ -39,6 +39,9 @@ transfer are in the [AT Command Reference](at-commands.md).
 | FILE_START | 0x10 | S→C | Begin file transfer |
 | FILE_END | 0x11 | S→C | End file transfer (full-file CRC32) |
 | TRANSFER_DONE | 0x12 | S→C | All files complete |
+| STREAM_START | 0x13 | S→C | Begin RTC live stream (same wire format as BLE) |
+| STREAM_DATA | 0x14 | S→C | RTC live Opus packet (same wire format as BLE; no per-frame ACK) |
+| STREAM_END | 0x15 | S→C | End RTC live stream (same wire format as BLE) |
 | AT_RESP | 0x20 | S→C | AT command response (JSON) |
 | HEARTBEAT | 0x30 | C→S | Keepalive (client→device only; the device never sends it) |
 | EVENT | 0x40 | S→C | Unsolicited JSON event (sync server only; see below) |
@@ -194,9 +197,24 @@ an AT response (0x20) nor file data, so a client with a command in flight is
 never confused. The announcement does not change where the device sends its
 replies: a command that reaches it between two copies is answered to the
 socket that sent it. On receipt the server pulls the device at `ip:port` with
-the normal protocol (`tools/udp_sync_server.py`); several devices are told
+the normal protocol (`clip.sync-server` / `LanSyncServer` in the Python SDK,
+or the legacy `tools/udp_sync_server.py`); several devices are told
 apart by `dev` and addressed from the datagram's source address (DHCP
 addresses and the nRF70 station MAC are not stable identifiers).
+
+### STREAM_START (0x13), STREAM_DATA (0x14), STREAM_END (0x15) — Server→Client
+
+Live RTC streaming (`AT+START=rtc` + `AT+DOWNLOAD=<session>`) over UDP reuses
+the exact wire format defined in [BLE File Transfer §4.8](ble-file-transfer.md#48-rtc-live-streaming):
+
+- `STREAM_START (0x13)`: `[0x13][id_len:1][session_id:id_len]`
+- `STREAM_DATA (0x14)`: `[0x14][seq_lo:1][seq_hi:1][len_lo:1][len_hi:1][opus_payload:len]`
+- `STREAM_END (0x15)`: `[0x15][reason:1]` (`0` = stopped, `1` = timeout, `2` = disconnect)
+
+Frames are fire-and-forget (no `FILE_ACK`, no retransmit), sent to the UDP peer
+that issued `AT+START=rtc` / `AT+DOWNLOAD`. While Wi-Fi is up, the firmware
+automatically runs RTC without SpeexDSP enhancement so the encoder and Wi-Fi
+stack fit in the system heap together.
 
 ### HEARTBEAT (0x30) — Client→Server
 

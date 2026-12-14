@@ -17,7 +17,7 @@
 | SD Card Idle Power-Gating | 45 s without an access: unmount, disk release, LDO2 off; the next access mounts it again (architecture.md §3.6) |
 | SD Card Log Persistence | `LOG_BACKEND_FS`, `/SD:/LOG/`, 128 KB files × 20; `AT+LOG=off\|info\|debug` |
 | Bookmark System | `marks.bin` per session; a click while recording sets one |
-| RTC Live Streaming | `AT+START=rtc`: Opus frames over the BLE File Data characteristic, nothing stored; AT-only |
+| RTC Live Streaming | `AT+START=rtc`: Opus frames over BLE File Data or Wi-Fi UDP (port 8089, non-enhanced beside Wi-Fi), nothing stored; AT-only |
 | BLE GATT Service | Command, Response, File Data (files and the live stream); Battery, Device Information and SMP upload beside it |
 | BLE Event Notifications | State, bookmark, battery, storage, Wi-Fi, USB and power events — to the BLE client only |
 | AT Command Protocol | 36 commands (protocol/at-commands.md owns the list) |
@@ -27,12 +27,12 @@
 | Wi-Fi Access Point | `ClipAP_XXXX`, a password generated per device at first boot, 192.168.4.1:8089 |
 | Wi-Fi Router Mode | `AT+WSTA`: join with credentials, on/off, `AT+WSCAN` to list the networks in range |
 | Wi-Fi Power Rule | On battery the Wi-Fi closes 5 minutes after the last command or transfer, access point and router alike; on the charger it stays |
-| Sync Server | `AT+UDP`: the device announces itself when the Wi-Fi comes up and the server pulls; `auto,1` joins the router by itself after a recording stops |
+| Sync Server | `AT+UDP`: the device announces itself when the Wi-Fi comes up and the server (`clip.sync-server`) pulls; `auto,1` joins the router by itself after a recording stops, and holding the button preempts the window to record |
 | USB | CDC ACM serial (a third AT channel) and the card as a mass-storage drive; off by default, `AT+USB` |
 | Settings | Zephyr settings on LittleFS; a setter answers before its write, which follows in about a second |
 | Battery Monitoring | NPM1300 + nRF Fuel Gauge; the displayed percentage is smoothed; automatic power-off at 3.1 V for 2 minutes |
 | Button Handler | Hold and release to start, hold to stop, click for a bookmark or the status, double-click to pause and resume, hold 3 s for the power-off screen |
-| OLED Display | CH1115 (88×48, I2C): boot animation, status bar, ten seconds of bars then one dot while recording, the paused screen, two-line prompts, the pairing guide, update progress |
+| OLED Display | CH1115 (88×48, I2C): boot animation, status bar (distinct AP hotspot vs STA Wi-Fi fan icons), ten seconds of bars then one dot while recording, the paused screen, two-line prompts, the pairing guide, update progress |
 | Haptic Motor | Short, double, long and alert patterns; a failure that follows a press of the button buzzes |
 | Event System | Table-driven state machine on the main thread; Wi-Fi bring-up on a worker thread |
 | Hardware Watchdog | Reset 60 s after a hang; the fault record names the cause after the reboot |
@@ -45,9 +45,9 @@
 
 The threads with their stacks and measured high-water marks are in
 architecture.md §5.1; what the static memory is spent on is in §9.1.
-Flash: the debug image is 924796 B and the production image 920548 B, against
-the bound of 950272 B (the SN page). RAM: about 2.5 KB free of 440 KB in the
-debug image; the system heap is 70912 B.
+Flash: the debug image is 927252 B and the production image 922972 B, against
+the bound of 950272 B (the SN page). RAM: about 2.4 KB free of 440 KB in the
+debug image (2.6 KB production); the system heap is 70912 B.
 
 ### Recording Presets
 
@@ -71,8 +71,8 @@ minicom -D /dev/ttyACM0 -b 921600
 
 | Feature | Notes |
 |---------|-------|
-| Recording while the Wi-Fi is up | Refused in both directions: the codec state and a Wi-Fi session do not fit in the heap together (the numbers are in architecture.md §9.1) |
-| A live stream over Wi-Fi, or one started from the button | The stream is BLE-only and AT-only |
+| Stored SD recording while the Wi-Fi is up | Refused in both directions (enhanced mode + Wi-Fi does not fit in the 70 KB heap; see architecture.md §9.1). Non-enhanced RTC live streaming (`AT+START=rtc`) does run beside Wi-Fi |
+| An RTC live stream started from the button | The stream is AT-only (BLE or Wi-Fi UDP); a button hold always starts a stored SD recording |
 | Events to a client on UDP | Only the sync server gets an unsolicited frame (the announcement); state and bookmark events go to the BLE client |
 | SD card insertion and removal | The card sits inside the housing; there is no detection |
 | A clock that runs while the device is off | No timekeeper: the clock stands still, so a recording made after a night switched off carries an earlier time |

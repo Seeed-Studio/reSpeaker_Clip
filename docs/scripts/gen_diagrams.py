@@ -599,8 +599,8 @@ def state_machine(c):
     c.label(300, 296, "WIFI_OFF", cls="t")
     # No PAUSED -> WIFI_SYNC: Wi-Fi is refused while a recording runs or is
     # paused (clip_event.c transition_table), as in RECORDING.
-    c.text(c.w - 22, 402, "Wi-Fi is refused while a recording", 12, "end", "t2", italic=True)
-    c.text(c.w - 22, 420, "runs or is paused.", 12, "end", "t2", italic=True)
+    c.text(c.w - 22, 404, "Wi-Fi is refused while a recording runs or is paused.", 12, "end", "t2", italic=True)
+    c.text(c.w - 22, 422, "In WIFI_SYNC, only AT+START=rtc (non-enhanced) runs.", 12, "end", "t2", italic=True)
     # bookmark: a self-loop on RECORDING
     c.curve(f"M{rec[0] + 50} {rec[1] - 3} C{rec[0] + 50} {rec[1] - 70}, {rec[0] + 140} "
             f"{rec[1] - 70}, {rec[0] + 140} {rec[1] - 3}", "ln")
@@ -710,7 +710,7 @@ def rtc_lifecycle(c):
     message(c, a, b, 218, "stream_rtc(session)  →  AT+DOWNLOAD=<session>", "lnb")
     c.label(a + 40, 252, "older queued audio is discarded", anchor="start", cls="t2")
     message(c, b, a, 288, "STREAM_START", "ln")
-    band(c, 306, 64, "while the stream runs", "BLE only")
+    band(c, 306, 64, "while the stream runs", "BLE or Wi-Fi UDP")
     message(c, b, a, 340, "STREAM_DATA × N — one Opus packet per frame, about every 20 ms", "ln")
     message(c, a, b, 398, "stop_recording()  →  AT+STOP", "lnb")
     message(c, b, a, 426, "STREAM_END", "ln")

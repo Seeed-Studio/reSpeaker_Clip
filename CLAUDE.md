@@ -72,7 +72,7 @@ Snippets are in `applications/clip/snippets/`. Each snippet has a conf file, opt
 
 The default (no-snippet) build is the **debug** image: UART console on, FS log to `/SD:/LOG` at INF level (`CLIP_LOG_FS_DEFAULT_ON` defaults to `LOG_BACKEND_UART`); DBG (`AT+LOG=debug`) is compiled for the `audio` and `wifi` modules only. Use the `production` snippet for battery/production builds where the console leak matters.
 
-**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (measured on the 1.0.0 tree after `AT+PURGE`, the stack fix, the SD-card fix, the new screens and the heap/reentrancy fix: debug 924796 B — 25.5 KB of headroom — and production 920548 B; SRAM is the tight one: about 2.5 KB and 2.7 KB free of 440 KB). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. The room is the supplicant's: its own debug output is compiled out (`CONFIG_WIFI_NM_WPA_SUPPLICANT_NO_DEBUG=y`, 25 KB; the firmware's Wi-Fi diagnostics are its own and stay), and before that the debug image sat 156 B under the limit. When the budget is hit again, cut logging first — the app's logs, not the diagnostics.
+**Image size budget (hard):** the factory SN page sits at 0xFE000 inside `mcuboot_primary`, so `zephyr.signed.bin` must be **≤ 950272 B** in every variant (measured on the 1.0.0 tree after `AT+PURGE`, the stack/SD/heap/reentrancy fixes, auto-sync preemption, non-enhanced RTC over Wi-Fi/UDP, and the AP/STA OLED icons: debug 927252 B — 23.0 KB of headroom — and production 922972 B; SRAM is the tight one: about 2.4 KB and 2.6 KB free of 440 KB). The link fails with `app image overruns the SN backup page` otherwise (`applications/clip/linker/sn_reserve.ld`). Neither the page nor the partition may move — SN layout and MCUboot are frozen in the field. The room is the supplicant's: its own debug output is compiled out (`CONFIG_WIFI_NM_WPA_SUPPLICANT_NO_DEBUG=y`, 25 KB; the firmware's Wi-Fi diagnostics are its own and stay), and before that the debug image sat 156 B under the limit. When the budget is hit again, cut logging first — the app's logs, not the diagnostics.
 
 Build with snippet: `west build ... -- -DSNIPPET_ROOT=$(pwd)/applications/clip -DSNIPPET=production` (under sysbuild the app dir is not searched for snippets — SNIPPET_ROOT must point at it, absolute path).
 
@@ -193,7 +193,7 @@ Central event dispatcher (`clip_event.c`) with async (non-blocking, from button 
 
 ### States
 
-IDLE ⇄ RECORDING ⇄ PAUSED, and IDLE ⇄ WIFI_SYNC (`transition_table` in `clip_event.c`). A download runs beside that and does not change the state; TRANSMITTING, ERROR and OTA are in the table but never entered. Recording and Wi-Fi exclude each other in both directions — Wi-Fi is refused while a recording runs **or is paused**.
+IDLE ⇄ RECORDING ⇄ PAUSED, and IDLE ⇄ WIFI_SYNC (`transition_table` in `clip_event.c`). A download runs beside that and does not change the state; TRANSMITTING, ERROR and OTA are in the table but never entered. Stored SD recording and Wi-Fi exclude each other in both directions — Wi-Fi is refused while a recording runs **or is paused**, and stored `START` is refused in `WIFI_SYNC`. Live RTC streaming (`AT+START=rtc`) is accepted in `WIFI_SYNC` (non-enhanced Opus only, ~15.2 KB heap), returns to `WIFI_SYNC` on `STOP`, and tears down to `IDLE` if `WIFI_OFF` arrives during a UDP RTC stream. Holding the physical button during an unattended `AT+UDP=auto,1` sync window preempts the window (cancels transfer, closes Wi-Fi via non-blocking `preempt_work`, then posts `START`).
 
 ### Transport Abstraction
 
@@ -208,16 +208,21 @@ Opus frames go to a bounded drop-oldest queue (`CONFIG_CLIP_RTC_QUEUE_FRAMES`
 × `CONFIG_CLIP_RTC_FRAME_MAX_BYTES`). `AT+DOWNLOAD=<session>` on the active
 RTC session **discards** whatever was queued before it (RTC delivers "now" —
 pre-DOWNLOAD audio is never sent) and streams `STREAM_START/DATA/END` frames
-(0x13/0x14/0x15) over the BLE FILE_DATA characteristic — BLE only, no UDP.
+(0x13/0x14/0x15) over either the **BLE** FILE_DATA characteristic or **Wi-Fi
+UDP** (port 8089; `AT+DOWNLOAD` must match the transport that sent `AT+START=RTC`).
+When Wi-Fi is up (AP or STA), `audio.c` sets `no_dsp = true` (bypassing SpeexDSP
+without altering `AT+MODE?`) so the ~15.2 KB normal Opus encoder fits beside
+Wi-Fi (~32.7 KB heap free beside STA, ~18.1 KB beside AP).
 Backpressure drops frames (never blocks/retries); since `seq` advances only
-after a successful BLE send, drops don't create seq jumps — the SDK counts
-seq discontinuities as a protocol-drift defense, not a loss metric.
-Session auto-aborts 5 s after START without DOWNLOAD, or on BLE disconnect.
+after a successful send, device-side drops don't create seq jumps (over BLE,
+gaps flag protocol drift; over UDP, gaps indicate lost datagrams).
+Session auto-aborts 5 s after START without DOWNLOAD, on BLE disconnect (BLE RTC),
+or on Wi-Fi stop/disconnect (UDP RTC).
 AT+PAUSE/RESUME pause/resume the stream (pause discards queued data);
 AT+MARK is rejected. The audio `data_callback` hook (audio.c) feeds the
 queue from the audio thread — callbacks there must stay O(1).
 
-The stream and file transfers share the BLE File Data characteristic and are
+The stream and file transfers share the file-data path and are
 **mutually exclusive** (CLIP-015-002): `AT+START=RTC` / RTC `AT+DOWNLOAD` are
 refused ("Transfer active, stop it first") during a transfer; a file
 `AT+DOWNLOAD` is refused ("RTC stream active, stop it first") while an RTC
@@ -243,7 +248,7 @@ All commands return JSON responses. Key commands:
 - `AT+PURGE` - Deletes every recording on the card, synced or not (the command the app's purge sends; bare `AT+PURGE`, no confirm argument). `AT+GC` is the one that keeps the unsynced ones. Refused by the same guards as `AT+GC` (`reject_if_card_busy`, which also remounts an idle card)
 - `AT+PAIR=reset` / `AT+FACTORY=confirm` - Data resets. The reply is sent before anything is cleared (clearing the bonds drops the link the reply travels on — that was "unpair takes forever"); the wipe runs as background work and the device is back ~14 s after the command. Until the reboot `clip_data_reset_pending()` makes `AT+START`, the button and `AT+DOWNLOAD` answer "Data reset in progress, wait for the reboot"
 - `AT+WIFI=on|off` - WiFi AP control (start is refused while discharging below `CLIP_WIFI_MIN_BATTERY_PERCENT` (15%) / `_MV` (3500 mV); charging/VBUS bypasses; an already-running AP is not torn down). On battery the Wi-Fi closes itself `CLIP_WIFI_IDLE_TIMEOUT_S` (300 s) after the last UDP command or file frame, or a client joining or leaving — AP and STA alike, with a client associated too; it stays up on the charger, and below the Wi-Fi battery floor it closes when nothing is transferred (`wifi_activity_touch()`, counted as `idle_offs` in `AT+WSTA=diag`). Over UDP, `off` (and `AT+WSTA=off`) answers first and tears the Wi-Fi down 300 ms later (`after_reply` in `struct at_cmd_ctx`): sent after the teardown, the reply travelled over the Wi-Fi it had just turned off and never arrived
-- `AT+UDP=<ip>,<port>|auto,<0|1>|off|?` - Sync server for phone-less LAN sync (`udp_push.c`): when WiFi comes up the device announces itself (UDP frame 0x40, same JSON as the BLE `wifi` event + `dev` FICR id); a server (`tests/tools/udp_sync_server.py`) pulls with the Python SDK. `auto,1`: the device joins the router by itself after a recording stops / at boot / after router loss, for `CLIP_STA_WINDOW_S` (90 s) after the last transfer. In STA mode with a server configured, UDP commands from other hosts are dropped; on the device's own access point every station is served.
+- `AT+UDP=<ip>,<port>|auto,<0|1>|off|?` - Sync server for phone-less LAN sync (`udp_push.c`): when WiFi comes up the device announces itself (UDP frame 0x40, same JSON as the BLE `wifi` event + `dev` FICR id); the Python SDK provides `LanSyncServer` / `clip.sync-server` (`sdk/src/clip/sync_server.py`, plus legacy `tests/tools/udp_sync_server.py`). `auto,1`: the device joins the router by itself after a recording stops / at boot / after router loss, for `CLIP_STA_WINDOW_S` (90 s) after the last transfer; holding the button during an unattended window preempts it (cancels transfer, closes Wi-Fi, starts recording). In STA mode with a server configured, UDP commands from other hosts are dropped; on the device's own access point every station is served.
 - `AT+WSTA=<ssid>,<psk>|on|off|?` - STA mode: the device joins the user's router (phone and device share the LAN); the UDP server then runs on the router-leased IP (port 8089 unchanged). Closes by the same idle rule as the AP; a router disconnect ends the session and powers the RPU down; 802.11 power save is enabled while associated (`CLIP_STA_PS_TIMEOUT_MS`); `AT+WIFI` keeps meaning AP and tears a STA session down first. Diagnostics: `AT+WSTA=scan` (dual-band scan), `AT+WSTA=diag` (supplicant state, event/heap counters); `AT+WIFI?` carries `mode`/`supp`/`last_error`.
 - `AT+WSCAN|?<page>` - the networks in range, for choosing a router from a list: both bands, the 14 strongest, one entry per SSID (its strongest BSS: a network on both bands appears once, as the stronger BSS), strongest first, 7 per page; `sec` is `open` / `wpa2` (joinable — a WPA2/WPA3 network included) / `wpa3` (WPA3-only, not joinable: the supplicant is built without SAE — `CONFIG_WIFI_NM_WPA_SUPPLICANT_WPA3_IMPLEMENTATION_NONE`, off since 04-21 for its ~23 KB of flash) / `wpa` / `wep` / `enterprise` / `other`. Refused while recording or paused, below the Wi-Fi battery floor and while the Wi-Fi is up. A scan takes 4–8 s
 - `AT+LOG=off|info|debug` - SD log backend (debug default: info; `debug` only on the debug image — production is compiled at INF and rejects it); off lets the SD card idle power-gate
@@ -262,13 +267,13 @@ All commands return JSON responses. Key commands:
 ### UDP File Transfer Protocol
 
 Binary frame protocol with per-file CRC32 verification:
-- Frame types: DATA (0x01), FILE_ACK (0x03), FILE_START (0x10), FILE_END (0x11), TRANSFER_DONE (0x12), AT_RESP (0x20), HEARTBEAT (0x30)
+- Frame types: DATA (0x01), FILE_ACK (0x03), FILE_START (0x10), FILE_END (0x11), TRANSFER_DONE (0x12), STREAM_START (0x13), STREAM_DATA (0x14), STREAM_END (0x15), AT_RESP (0x20), HEARTBEAT (0x30), EVENT (0x40)
 - FILE_DATA: type(1) + seq(2) + length(2) + data(variable)
 - FILE_ACK: type(1) + status(1) + received_count(2) + crc32(4)
 
 ### Display & UI
 
-- `display.c` - CH1115 OLED (88x48) with custom icon rendering. Recording screen: 10 s of fourteen rounded bars in fixed positions that stretch and shrink with the log-scaled mic level (`audio_get_energy_fine()`), then one still REC dot for the whole recording (no periodic redraw — power; an elapsed-time display beside it was tried and withdrawn on request) — the same in both modes; paused: the bars with the elapsed time, drawn once. Errors are prompts — the exclamation mark above two lines, `display_post_error(headline, reason)` (plays the alert vibration: a start that failed must be felt) and `display_post_notice()` (no vibration: what the phone asked for, the shutdown): *Cannot Record* / {Battery Low, WiFi Is On, USB Drive On, SD Card Error, Storage Full, Try Again}, *Rec Stopped* / *Storage Full*, *WiFi Error* / …, *Powering Off* / *Battery Empty*. A paired phone or computer connecting wakes the screen for 3 s only (`DISPLAY_CONNECT_TIMEOUT_MS`, `g_brief_show`), and a transfer never wakes it (`display_set_transferring` only refreshes a status bar that is already up)
+- `display.c` - CH1115 OLED (88x48) with custom icon rendering. Status bar queries live Wi-Fi state (`wifi_ap_is_running()` / `wifi_is_sta_mode()`) with top priority over idle BLE/unsynced indicators: STA mode draws the standard 3-arc Wi-Fi fan (`ICON_WIFI_CONNECTED`), AP mode draws concentric hotspot rings (`ICON_WIFI_AP`). Recording screen: 10 s of fourteen rounded bars in fixed positions that stretch and shrink with the log-scaled mic level (`audio_get_energy_fine()`), then one still REC dot for the whole recording (no periodic redraw — power; an elapsed-time display beside it was tried and withdrawn on request) — the same in both modes; paused: the bars with the elapsed time, drawn once. Errors are prompts — the exclamation mark above two lines, `display_post_error(headline, reason)` (plays the alert vibration: a start that failed must be felt) and `display_post_notice()` (no vibration: what the phone asked for, the shutdown): *Cannot Record* / {Battery Low, WiFi Is On, USB Drive On, SD Card Error, Storage Full, Try Again}, *Rec Stopped* / *Storage Full*, *WiFi Error* / …, *Powering Off* / *Battery Empty*. A paired phone/computer connecting or Wi-Fi turning on (`display_notify_wifi`) wakes the screen for 3 s only (`DISPLAY_CONNECT_TIMEOUT_MS`, `g_brief_show`), and a transfer never wakes it (`display_set_transferring` only refreshes a status bar that is already up)
 - `icons.c` - XBM-format display icons
 - `button.c` - Multi-press, long-press support via custom input driver; double-click pauses a recording and resumes a paused one (the pause buzzes only after the microphones are off)
 - `haptic.c` - Vibration motor feedback via PMIC GPIO

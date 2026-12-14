@@ -480,7 +480,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **SC-1**: No WiFi during a recording: `WIFI_ON` is refused in RECORDING and in PAUSED (a paused recording still holds the codec state on the heap); Wi-Fi can only be started from IDLE
 
-**SC-2**: No recording during WiFi: `START` is refused while a Wi-Fi session is up
+**SC-2**: No stored recording during WiFi: stored `START` (`normal`/`enhanced`) is refused while a Wi-Fi session is up; non-enhanced `AT+START=rtc` is allowed beside Wi-Fi (returning to `WIFI_SYNC` on `STOP`), and holding the button during an unattended `AT+UDP=auto,1` window preempts the window to start recording
 
 **SC-3**: Pause/resume only during recording
 
@@ -756,7 +756,7 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 
 **UI-3.3**: Paused screen: the pause bars beside the elapsed time, drawn once
 
-**UI-3.4**: Status bar: battery level (24x24 icons with 0/25/50/75/100% + charging), connection status (BLE/WiFi/client), mode, OTA. Shown for 3 s when a paired phone or computer connects while the screen is off (it was the full 10 s); a transfer does not wake the screen
+**UI-3.4**: Status bar: battery level (24x24 icons with 0–100% fill + charging) and right-hand state icon — Wi-Fi takes top priority with distinct icons for router STA (standard 3-arc Wi-Fi fan) vs access-point AP (concentric hotspot rings), followed by active BLE transfer, unsynced recordings, BLE connected, and charging. Shown for 3 s when a paired phone/computer connects or Wi-Fi comes up while the screen is off (it was the full 10 s); a transfer does not wake the screen
 
 **UI-3.5**: Power-off confirmation screen: the power symbol and *Power Off* (releasing switches off)
 

@@ -20,6 +20,7 @@ The Clip has two Wi-Fi modes.
 | Who reaches it | One client that has joined the Clip's network | Anything on the same network |
 | Who uses it | The phone app's Fast Sync; computers and tools that join the Clip | Computers, servers and your own clients — nothing has to leave its network |
 | Switches itself off | Five minutes after the last sync or command — not on the charger | The same rule; otherwise until `AT+WSTA=off`, or when the router is gone |
+| Status bar icon | Hotspot rings (concentric arcs around a dot) | Standard Wi-Fi fan |
 | Firmware | Always | 1.0.0 and later |
 
 The UDP port is `8089` in both modes and the transfer protocol is the same —
@@ -37,9 +38,12 @@ see [UDP File Transfer](../protocol/udp.md).
   the password.
 - **Battery.** Wi-Fi refuses to start below 15 % battery or 3.5 V. On the
   charger this limit does not apply.
-- **Recording.** Wi-Fi and recording are mutually exclusive: `AT+START` is
-  refused while Wi-Fi is up, and `AT+WIFI=on` (or `AT+WSTA`) while a recording
-  runs or is paused. Stop the recording first.
+- **Recording.** Stored SD-card recordings and Wi-Fi are mutually exclusive:
+  `AT+START` (normal/enhanced) is refused while Wi-Fi is up, and `AT+WIFI=on`
+  (or `AT+WSTA`) is refused while a recording runs or is paused. Stop the
+  recording first. Live streaming (`AT+START=rtc`) is the one exception: it
+  runs in normal (non-enhanced) mode beside Wi-Fi and streams over UDP or BLE —
+  see [RTC Live Streaming](../developers/rtc-streaming.md).
 - **Timeout.** The Wi-Fi switches itself off five minutes after the last
   sync or command — also with a phone still connected. On the charger it stays
   on. Switch it on again from the app or with `AT+WIFI=on`.
@@ -88,7 +92,11 @@ Notes:
   together.
 - **The credentials are saved.** `AT+WSTA=on` reconnects with the stored
   network. `AT+FACTORY` clears them.
-- **Recording is refused** while the Clip is connected to a router.
+- **Stored recording is refused** while the Clip is connected to a router
+  (live streaming with `AT+START=rtc` is allowed in non-enhanced mode over UDP
+  or BLE). During an unattended auto-sync window (`AT+UDP=auto,1`), holding
+  the button to start a new recording automatically closes Wi-Fi first and
+  starts recording.
 - **Timeout.** The same rule as the access point: five minutes without a
   command or a transfer switch it off on battery. `AT+WSTA=on` brings it back.
 - `AT+WIFI` keeps meaning the access point: it ends a router session first.
@@ -106,22 +114,35 @@ Notes:
 
 A computer or a server on the same network can pull recordings by itself. The
 device never pushes files: it announces itself, and the server does the
-pulling with the regular protocol. A ready-made server is part of the
-[Python library and tools](../developers/python-lib.md): `udp_sync_server.py`
-listens for the announcements and downloads every recording of every device
-that shows up.
+pulling with the regular protocol. The [Python SDK](../developers/python-sdk.md)
+ships `clip.sync-server` (`LanSyncServer`), and a legacy script
+(`udp_sync_server.py`) also lives in the
+[Python library and tools](../developers/python-lib.md); both listen for the
+announcements and download every recording of every device that shows up.
 
-1. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>` — in the
+1. Start the server on a computer on the same LAN:
+
+   ```sh
+   clip.sync-server --output recordings --delete --close-wifi
+   ```
+
+   (`--delete` removes each session from the Clip after CRC32 verification;
+   `--close-wifi` sends `AT+WSTA=off` right after pulling so the Clip does not
+   wait out the 90-second window.)
+2. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>` — in the
    [Python SDK](../developers/python-sdk.md), `set_sync_server(host, port)`.
-2. Whenever its Wi-Fi comes up, the Clip sends its announcement to that
+3. Whenever its Wi-Fi comes up, the Clip sends its announcement to that
    address — three copies within about 0.7 s, each with its ID, its firmware,
    its address and the number of recordings.
-3. The server then downloads the recordings.
+4. The server then downloads the recordings.
 
 With `AT+UDP=auto,1` the Clip does this unattended: after a recording stops,
 at boot and after the router dropped it, it joins the saved router by itself —
 only while the card holds recordings that were not downloaded — and leaves
-again 90 seconds after the last transfer. `AT+UDP=off` clears the server,
+again 90 seconds after the last transfer. If you hold the button to start a
+new recording while that unattended window is open, the Clip cancels the
+window, closes Wi-Fi and starts recording automatically (anything not yet
+synced stays on the card for the next window). `AT+UDP=off` clears the server,
 `AT+UDP?` shows the setting.
 
 > **No authentication.** The Wi-Fi command port has no password of its own. On

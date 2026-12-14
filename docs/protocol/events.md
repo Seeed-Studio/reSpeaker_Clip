@@ -45,8 +45,11 @@ table is in the
 - WiFi cannot be started while a recording runs **or is paused**: `AT+WIFI=on`
   and `AT+WSTA` answer `Cannot start WiFi in current state`. Stop the
   recording first.
-- A recording cannot be started while WiFi is up, in either mode: `AT+START`
-  is refused.
+- A stored SD recording cannot be started while WiFi is up, in either mode:
+  `AT+START` (normal/enhanced) is refused. `AT+START=rtc` (non-enhanced live
+  stream) **is** allowed from `WIFI_SYNC` (moves to `RECORDING`, and `STOP`
+  returns to `WIFI_SYNC` while Wi-Fi remains up; `WIFI_OFF` during a UDP RTC
+  stream stops the stream and returns to `IDLE`).
 - `PAUSE` only from `RECORDING`; `RESUME` only from `PAUSED`.
 
 > A download does not change the state: there is no `TRANSMITTING` state in
@@ -289,9 +292,9 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 2. Continue holding → Enter power-off flow
 
 **Idle / Error / WiFi Sync:**
-1. At 1s hold → Vibrate to confirm threshold
+1. At 1s hold → Vibrate to confirm threshold (in `WIFI_SYNC`, only when an unattended `AT+UDP=auto,1` sync window is active; manual Wi-Fi refuses recording)
 2. Continue holding to about 3s → Enter power-off flow
-3. On release before that → Start recording
+3. On release before that → Start recording (in an unattended `AT+UDP=auto,1` window, cancels any pull, closes Wi-Fi and starts recording automatically; in manual `WIFI_SYNC`, shows *Cannot Record* / *WiFi Is On*)
 
 **Charging:** Power-off is blocked on USB power (VBUS), whatever the battery says.
 

@@ -248,7 +248,7 @@ IDLE              REC     --     --     --    --    WIFI       --
 RECORDING           --   IDLE   PAUSED   --   SAME     --       --
 TRANSMITTING        --     --     --     --    --    WIFI       --
 WIFI_SYNC           --     --     --     --    --     SAME     IDLE
-PAUSED              --   IDLE    --    REC   SAME   WIFI       --
+PAUSED              --   IDLE    --    REC   SAME     --       --
 ERROR             IDLE     --     --     --    --    WIFI       --
 OTA                 --     --     --     --    --    WIFI       --
 ```
@@ -258,12 +258,17 @@ in every row, and `OTA_DONE` takes OTA back to IDLE. Only IDLE, RECORDING,
 PAUSED and WIFI_SYNC are entered today: nothing writes TRANSMITTING, ERROR or
 OTA — a download runs while the device state stays where it was.
 
-Recording and Wi-Fi exclude each other in both directions: `START` is refused
-while a Wi-Fi session is up, and `WIFI_ON` is refused in RECORDING **and in
-PAUSED**. A paused recording still holds the Opus encoder and the preprocessor
-on the system heap, which the Wi-Fi bring-up needs; and a Wi-Fi session that
-started from PAUSED used to end in IDLE with the pipeline still paused — the
-button could neither start nor stop a recording until `AT+STOP`.
+Stored SD recording and Wi-Fi exclude each other in both directions: stored
+`START` (`normal`/`enhanced`) is refused while a Wi-Fi session is up, and
+`WIFI_ON` is refused in RECORDING **and in PAUSED**. A paused recording still
+holds the Opus encoder and the preprocessor on the system heap, which the Wi-Fi
+bring-up needs; and a Wi-Fi session that started from PAUSED used to end in
+IDLE with the pipeline still paused — the button could neither start nor stop a
+recording until `AT+STOP`. Live RTC streaming (`AT+START=rtc`) is the one
+exception: it is accepted in `WIFI_SYNC` (moving to `RECORDING` with SpeexDSP
+bypassed so only the ~15.2 KB normal Opus encoder is allocated), `STOP` returns
+to `WIFI_SYNC` while Wi-Fi remains up, and `WIFI_OFF` during a UDP RTC stream
+tears the stream down and returns to `IDLE`.
 
 **CPU Boost System:**
 ```c
@@ -815,17 +820,19 @@ enum ui_state {
   *Battery Empty*. The power-off screen is the power symbol and *Power Off*
 - Bookmark: flash animation
 - Status: auto-timeout after 10 seconds (`CONFIG_CLIP_DISPLAY_STATUS_TIMEOUT_MS`, default 10000);
-  3 seconds when a paired phone or computer connected while the screen was off
-  (`g_brief_show`). A transfer never wakes the screen — only a status bar that
-  is already up picks up its icon
+  3 seconds when a paired phone/computer connects or Wi-Fi comes up while the
+  screen is off (`g_brief_show`). A transfer never wakes the screen — only a
+  status bar that is already up picks up its icon
 - Low battery: fullscreen warning when battery falls to 15% or below (one-shot until recharged)
 
-**Status Bar Icons** (24x24 XBM):
-- Battery level (0/25/50/75/100% + charging)
-- BLE connected
-- WiFi AP active + client connected
-- Recording mode (normal/enhanced)
-- OTA in progress
+**Status Bar Icons** (24x24 XBM, priority order on the right):
+1. Wi-Fi active (live `wifi_ap_is_running()` / `wifi_is_sta_mode()`): **STA** uses the standard 3-arc Wi-Fi fan (`ICON_WIFI_CONNECTED`); **AP** uses the concentric hotspot rings (`ICON_WIFI_AP`)
+2. Active BLE file transfer (`ICON_ARROW`)
+3. Unsynced recordings on SD (`ICON_DISCONNECT_NOT_TRANSFORM`)
+4. BLE connected (`ICON_ARROW`)
+5. Charging (`ICON_WIRED_TRANSFER`)
+
+Left side: battery level icon (0–100% fill + charging bolt) and 8x16 percentage.
 
 **Brightness**: Configurable via `CONFIG_KEY_BRIGHTNESS` (0-255).
 
@@ -1045,6 +1052,8 @@ including the rows it never enters, is in §5 and in the
   PAUSED --STOP--> IDLE
 
   IDLE --WIFI_ON--> WIFI_SYNC --WIFI_OFF--> IDLE
+  WIFI_SYNC --START(rtc)--> RECORDING --STOP--> WIFI_SYNC
+  RECORDING(udp-rtc) --WIFI_OFF--> IDLE
 
   (MARK, STATUS_SHOW, USB and the power-off screen events keep the state)
 ```
@@ -1054,20 +1063,24 @@ including the rows it never enters, is in §5 and in the
 | From | To | Trigger | Side Effects |
 |------|-----|---------|-------------|
 | IDLE | RECORDING | START | audio_start, display rec |
-| RECORDING | IDLE | STOP | audio_stop, haptic (two buzzes), display idle |
+| RECORDING | IDLE / WIFI_SYNC | STOP | audio_stop, haptic (two buzzes), display status (returns to WIFI_SYNC if Wi-Fi is still up) |
 | RECORDING | PAUSED | PAUSE | audio_pause, haptic, display pause |
 | PAUSED | RECORDING | RESUME | audio_resume, haptic, display rec |
-| PAUSED | IDLE | STOP | audio_stop, haptic (two buzzes), display idle |
+| PAUSED | IDLE / WIFI_SYNC | STOP | audio_stop, haptic (two buzzes), display status |
 | IDLE | WIFI_SYNC | WIFI_ON | wifi_request_async(on) — worker runs wifi_on() |
+| WIFI_SYNC | RECORDING | START (RTC only) | audio_start_rtc (no_dsp), rtc_stream_session_begin, display rec |
 | WIFI_SYNC | IDLE | WIFI_OFF | wifi_request_async(off) / pure state commit (see wifi.c) |
+| RECORDING (UDP RTC) | IDLE | WIFI_OFF | rtc_stream_stop + audio_stop + wifi_request_async(off) |
 | Any | (same) | MARK | audio_add_bookmark, haptic, display mark |
 | Any | (same) | STATUS_SHOW | display status |
 | Any | (same) | POWER_OFF_SHOW | display power-off screen |
 | Any | (same) | power-off release | `clip_request_shutdown()`: stop recording, cancel a transfer, save the gauge state, PMIC ship mode |
 
 **Refused** (`CLIP_EVENT_INVALID`, the state does not change): `WIFI_ON` in
-RECORDING or PAUSED; `START` in WIFI_SYNC; `PAUSE` outside RECORDING;
-`RESUME` outside PAUSED.
+RECORDING or PAUSED; stored `START` (`normal`/`enhanced`) in WIFI_SYNC; `PAUSE`
+outside RECORDING; `RESUME` outside PAUSED. During an unattended `AT+UDP=auto,1`
+window, holding the physical button preempts the window (cancels any pull,
+closes Wi-Fi and then posts `START` once `IDLE`).
 
 ### 6.2 Transfer State Machine
 
@@ -1233,15 +1246,16 @@ on the bench with the block lifted and the Wi-Fi up first:
 | A router session | 36.8 KB used, about 33 KB free | the same | 73.3 KB: does not fit |
 | The access point | 51.4 KB used, about 18 KB free | the same | 87.9 KB: the start runs out of memory and the device restarts |
 
-In normal mode a recording would fit beside either today. The block stays
-for enhanced mode, which is one `AT+MODE` away, and because a recording
-next to a Wi-Fi session has not been through the product's tests.
-`CONFIG_CLIP_STA_RECORDING` lifts it for a router session on a build with
-the headroom; it is off.
+In normal mode a recording fits beside either Wi-Fi mode. Live RTC streaming
+(`AT+START=rtc`) takes advantage of that directly: when Wi-Fi is up, the
+firmware forces `no_dsp` (bypassing SpeexDSP without altering `AT+MODE?`),
+leaving ~32.7 KB heap free beside STA and ~18.1 KB beside AP. Stored SD
+recordings stay blocked while Wi-Fi is up (unless experimental
+`CONFIG_CLIP_STA_RECORDING` is enabled, off by default).
 
 Measured at link time on the 1.0.0 tree: the RAM region is 440 KB, of which
-the image uses 448 056 bytes in the debug build and 447 808 bytes in the
-production build — about 2.5 KB and 2.7 KB free. The application is built for
+the image uses 448 160 bytes in the debug build and 447 912 bytes in the
+production build — about 2.4 KB and 2.6 KB free. The application is built for
 the secure domain (`clip/nrf5340/cpuapp`), so the 192 KB non-secure SRAM
 split of the nRF5340 is not in play.
 

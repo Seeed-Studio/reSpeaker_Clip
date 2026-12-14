@@ -29,7 +29,7 @@
 <text x="480.0" y="274.0" font-size="12.5" text-anchor="middle" class="t">STREAM_START</text>
 <rect x="22.0" y="306.0" width="916.0" height="64.0" rx="8" class="soft"/>
 <text x="36.0" y="328.0" font-size="13" text-anchor="start" font-weight="600" class="tb">while the stream runs</text>
-<text x="924.0" y="328.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">BLE only</text>
+<text x="924.0" y="328.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">BLE or Wi-Fi UDP</text>
 <path d="M628.0 340.0 L332.0 340.0" fill="none" class="ln" marker-end="url(#rtc-lifecycle-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="261.8" y="314.2" width="436.5" height="16.5" rx="4" class="card"/>
 <text x="480.0" y="326.0" font-size="12.5" text-anchor="middle" class="t">STREAM_DATA × N — one Opus packet per frame, about every 20 ms</text>

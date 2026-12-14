@@ -356,9 +356,13 @@ AT+START=normal
 
 **Parameters:**
 - `mode`: "normal", "enhanced", or "rtc" (legacy alias: "merge" = enhanced; case-insensitive). Omitted → current mode.
-  `rtc` starts a live stream instead of an SD recording — BLE only, with the
-  File Data characteristic subscribed ([Section 4.8](ble-file-transfer.md#48-rtc-live-streaming)). The button cannot start
-  RTC; a button hold-release always starts the SD pipeline.
+  `rtc` starts a live stream instead of an SD recording — over **BLE** (with
+  the File Data characteristic subscribed) or **Wi-Fi UDP** (port `8089`,
+  [Section 4.8](ble-file-transfer.md#48-rtc-live-streaming)). While Wi-Fi is up
+  (AP or STA), stored SD recordings are refused, but `AT+START=rtc` is allowed
+  in normal (non-enhanced) Opus mode — SpeexDSP is bypassed automatically
+  without modifying `AT+MODE?` — and `AT+STOP` returns to `WIFI_SYNC`. The
+  button cannot start RTC; a button hold-release always starts the SD pipeline.
 
 **Response:**
 ```json
@@ -1564,8 +1568,9 @@ Tells the device where a "sync server" lives so recordings can be pulled
 without a phone. The device never uploads by itself: **whenever WiFi comes
 up** (STA or AP) it sends one announcement to the server — the same event the
 phone gets over BLE, plus its id — and the server then pulls with the regular
-UDP protocol and the Python SDK (`tests/tools/udp_sync_server.py`). CRC32,
-ACK and retransmission are exactly those of the phone flow.
+UDP protocol (`clip.sync-server` / `LanSyncServer` in the Python SDK, or the
+legacy `tests/tools/udp_sync_server.py`). CRC32, ACK and retransmission are
+exactly those of the phone flow.
 
 **Request (set the server):**
 ```
@@ -1599,9 +1604,13 @@ AT+UDP?
 - `auto`: unattended sync. When set, the device joins the saved router by
   itself (`AT+WSTA` credentials) **after a recording stops**, **at boot** and
   **after the router dropped it** — but only while the card holds recordings.
-  Recording and WiFi are mutually exclusive, so such a session is a short
-  window: it closes `window_s` seconds after the last transfer (a transfer in
-  progress keeps it open) and the device sends the `off` event before leaving.
+  Stored recording and WiFi are mutually exclusive, so such a session is a short
+  window: it closes `window_s` seconds after the last transfer (a transfer or
+  active RTC stream keeps it open) and the device sends the `off` event before
+  leaving. Holding the physical button to start a new recording during an
+  unattended window preempts the window: the device cancels any in-flight pull,
+  closes Wi-Fi and starts the recording automatically (unsynced files remain on
+  the card for the next window).
 - `window_s`: `CONFIG_CLIP_STA_WINDOW_S` (default 90).
 
 Both settings persist in settings (cleared by `AT+FACTORY`, like the other

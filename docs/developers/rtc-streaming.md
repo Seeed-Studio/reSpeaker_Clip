@@ -11,13 +11,15 @@ while it is recorded — about one Opus packet every 20 milliseconds.
 
 > RTC here means *reSpeaker Clip streaming*, not WebRTC. There is no browser,
 > no SDP and no ICE — a Clip producing Opus frames and a Python program
-> consuming them over BLE.
+> consuming them over BLE or Wi-Fi UDP.
 
 ## What you need
 
-- A Clip with firmware **0.1.5 or later** (`AT+VERSION` to check;
+- A Clip with firmware **0.1.5 or later** for BLE streaming, or **1.0.0 or
+  later** for Wi-Fi UDP streaming (`AT+VERSION` to check;
   `clip.firmware_version()` in the SDK).
-- Python 3.10 or newer, and a working Bluetooth LE adapter.
+- Python 3.10 or newer, and either a Bluetooth LE adapter or a Wi-Fi
+  connection to the Clip (access point or router mode).
 - The [Python SDK](python-sdk.md) with its examples:
 
 ```sh
@@ -25,8 +27,13 @@ cd sdk
 python -m pip install -e '.[ble,examples]'
 ```
 
-RTC streaming is **BLE only**: the frames travel on the File Data
-characteristic, not over Wi-Fi.
+RTC streaming runs over **BLE** (File Data characteristic) **or Wi-Fi UDP**
+(port `8089`, same `STREAM_START`/`STREAM_DATA`/`STREAM_END` binary frames).
+When Wi-Fi is up, the firmware automatically runs RTC in **normal
+(non-enhanced) Opus mode** — bypassing SpeexDSP noise suppression so the
+encoder and Wi-Fi stack share the system heap comfortably — without changing
+your saved `AT+MODE` setting. On BLE with Wi-Fi off, your configured mode
+(`normal` or `enhanced`) applies as usual.
 
 ## Try it first
 
@@ -44,6 +51,7 @@ packets to a log file and prints the statistics:
 
 ```sh
 clip.stream --transport ble --duration 10
+clip.stream --transport udp --host 192.168.199.242 --duration 10   # router (STA) or AP (192.168.4.1)
 ```
 
 ## The minimal program
@@ -136,13 +144,20 @@ frames, 100 ms.
 
 ## Rules of the stream
 
-- **It is a session.** `start_rtc()` has to be followed by `stream_rtc()`; a
-  session that nobody subscribes to is aborted five seconds after it started.
+- **It is a session.** `start_rtc()` has to be followed by `stream_rtc()` on
+  the **same transport** (BLE or UDP); a session that nobody subscribes to is
+  aborted five seconds after it started.
 - **It shares the channel with downloads.** A file transfer and an RTC stream
-  both use the File Data characteristic, so they are mutually exclusive —
-  `AT+DOWNLOAD` for a file is refused while the stream runs, and vice versa.
+  both use the file-data path, so they are mutually exclusive — `AT+DOWNLOAD`
+  for a file is refused while the stream runs, and vice versa.
+- **It works beside Wi-Fi in non-enhanced mode.** While Wi-Fi (AP or router)
+  is active, stored SD recordings are refused, but `AT+START=rtc` succeeds
+  over UDP or BLE (with SpeexDSP bypassed). `AT+STOP` returns the device to
+  `WIFI_SYNC`; closing Wi-Fi while a UDP RTC stream runs stops the stream and
+  returns to `IDLE`.
 - **It ends with a normal stop.** `AT+STOP` (or `clip.stop_recording()`), a
-  disconnect, or the timeout ends the stream with `STREAM_END`.
+  transport disconnect, or the 5-second timeout ends the stream with
+  `STREAM_END`.
 - **AT+PAUSE and AT+RESUME work**, and pause discards queued frames.
 - **The button does not start it.** A button recording always goes to the
   storage — a gesture that silently skips it would be too easy to trigger.

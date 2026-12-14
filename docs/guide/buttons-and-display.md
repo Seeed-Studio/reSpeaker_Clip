@@ -50,7 +50,7 @@ base and try again.
 
 | Screen | Meaning |
 |--------|---------|
-| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: charging, Bluetooth connected, Wi-Fi on, a transfer in progress, USB connected, or recordings that have not been synced yet. It disappears after about ten seconds — after three when the paired phone or computer connected while the screen was off. |
+| **Status bar** | Battery percentage and battery icon, plus a symbol for what is going on: **Wi-Fi router mode** (standard Wi-Fi fan), **Wi-Fi access-point mode** (hotspot rings), a transfer in progress, recordings that have not been synced yet, Bluetooth connected, or USB charging. An active Wi-Fi icon takes priority over idle Bluetooth and unsynced indicators so you can see immediately which Wi-Fi mode is running. It disappears after about ten seconds — after three when a paired phone/computer connects or Wi-Fi comes up while the screen was off. |
 | **Recording** | A row of rounded bars that stretch and shrink with your voice for the first ten seconds, then a single still dot for as long as the recording runs. |
 | **Paused** | The pause symbol with the elapsed time (`12:34`), standing still. |
 | **USB connected** | A cable icon for three seconds when the charger or a computer is plugged in, then the status bar with the charging symbol. |
@@ -64,7 +64,7 @@ what and why on two lines under it:
 | The screen says | When |
 |-----------------|------|
 | *Cannot Record* / *Battery Low* | The battery is too low to record. Charge the device. |
-| *Cannot Record* / *WiFi Is On* | Wi-Fi is on (a sync is running or waiting). Switch it off in the app, or wait five minutes for the Wi-Fi to switch itself off. |
+| *Cannot Record* / *WiFi Is On* | Wi-Fi was switched on manually (a sync is running or waiting). Switch it off in the app, or wait five minutes for the Wi-Fi to switch itself off. *(During an unattended auto-sync window after a recording, holding the button closes Wi-Fi and starts the new recording automatically.)* |
 | *Cannot Record* / *USB Drive On* | The computer has the card as a drive. Eject it first. |
 | *Cannot Record* / *SD Card Error* | The card could not be read. Try again; if it stays, check or replace the card. |
 | *Cannot Record* / *Storage Full* | No room left. Delete recordings. |
@@ -76,9 +76,9 @@ what and why on two lines under it:
 The display is off most of the time to save power. It lights up for what
 happens to the device — a button press, a recording starting or stopping, the
 charger being plugged in — and briefly when the paired phone or computer
-connects. What the app does after that (reading the status, listing or
-syncing recordings) does not wake it. Its brightness can be set from 0 to 255
-with `AT+BRIGHTNESS` (the default is 32).
+connects or when Wi-Fi comes up. What the app does after that (reading the
+status, listing or syncing recordings) does not wake it. Its brightness can be
+set from 0 to 255 with `AT+BRIGHTNESS` (the default is 32).
 
 ## Vibrations
 
