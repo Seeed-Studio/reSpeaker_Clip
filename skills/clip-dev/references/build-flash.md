@@ -29,6 +29,7 @@ Flash with `west flash --build-dir <dir> && nrfutil device reset`. Use
 device, including both cores. Build and flash the network core as part of the
 sysbuild image when validating BLE.
 
-Use `scripts/build_release.sh` for release artifacts. It builds debug and
-production variants and exports the merged app/netcore HEX, OTA ZIP, and signed
-binary into `output/$VERSION/`.
+Release artifacts come from the tag-triggered `release.yml` (the 8 files:
+debug and production merged HEX, `merged_CPUNET.hex`, OTA ZIP and signed
+binary). For a local export, copy the block "Manual local export" from
+`docs/firmware/release.md`; there is no release script in the repository.

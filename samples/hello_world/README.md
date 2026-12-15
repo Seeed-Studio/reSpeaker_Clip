@@ -26,10 +26,10 @@ clip.dfu build-hello/hello_world/zephyr/zephyr.signed.bin
 Open the USB serial port (check the port name with `clip.dfu --ports`):
 
 ```
-Hello World! clip/nrf5340/cpuapp (USB CDC console)
-Tip: flash another image anytime with `clip.dfu <firmware.signed.bin>`.
-[hello_world] uptime=2s
-[hello_world] uptime=4s
+Hello World! clip/nrf5340/cpuapp
+USB CDC console active (touch 1200 baud or run clip.dfu to reflash).
+[1] Hello from reSpeaker Clip (uptime 2 s)
+[2] Hello from reSpeaker Clip (uptime 4 s)
 ```
 
 To flash via J-Link instead:

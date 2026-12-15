@@ -3,6 +3,8 @@
 # reSpeaker Clip
 
 [![firmware](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml)
+[![firmware-images](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware-images.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware-images.yml)
+[![python-tests](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/python-tests.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/python-tests.yml)
 [![mobile-ci](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/mobile-ci.yml)
 [![Documentation](https://img.shields.io/badge/documentation-online-43801a)](https://seeed-studio.github.io/reSpeaker_Clip/)
 [![Release](https://img.shields.io/github/v/release/Seeed-Studio/reSpeaker_Clip?include_prerelease)](https://github.com/Seeed-Studio/reSpeaker_Clip/releases)
@@ -106,8 +108,8 @@ asyncio.run(main())
 ```
 
 It also installs command-line tools for the everyday tasks —
-`clip.terminal`, `clip.record`, `clip.sync`, `clip.stream`, `clip.wifi`,
-`clip.web` and the JSON-oriented `clip-sdk`. Details:
+`clip.terminal`, `clip.record`, `clip.sync`, `clip.sync-server`, `clip.stream`,
+`clip.wifi`, `clip.web`, `clip.dfu` and the JSON-oriented `clip-sdk`. Details:
 [Python SDK](https://seeed-studio.github.io/reSpeaker_Clip/developers/python-sdk).
 
 ### Build your own app
@@ -219,20 +221,24 @@ Drawings and the 3D model: [Hardware](https://seeed-studio.github.io/reSpeaker_C
 
 ```sh
 # Python SDK — no device needed
-cd sdk && python -m pip install -e '.[dev,ble]' && pytest
+cd sdk && python -m pip install -e '.[dev,ble,dfu,web]' && pytest
 
 # Older Python library — the unit tests need no device
-cd applications/clip/tests && python -m pip install -r requirements.txt && pytest -m unit
+cd applications/clip/tests && python -m pip install -r requirements.txt pytest pytest-asyncio && pytest -m unit
+
+# The app — analysis and widget tests
+cd mobile/app && flutter analyze --no-pub && flutter test --no-pub
 
 # A hardware test image, flashed with a probe
 west build --build-dir build-test --pristine --board clip/nrf5340/cpuapp tests/clip
 west flash --build-dir build-test && nrfutil device reset
 ```
 
-CI compiles the firmware and builds the mobile SDKs, and runs the mobile unit
-tests on pull requests. The Python suites and the hardware images are not run
-there. What each image is for, and the audio quality standard:
-[Testing](https://seeed-studio.github.io/reSpeaker_Clip/firmware/testing).
+CI runs on pull requests and on pushes to `main` and the release branches:
+it compiles the application and every sample and test image, runs both Python
+host suites, and analyzes and unit-tests the mobile SDKs and the app. The
+device suites are not run there. What each image is for, and the audio quality
+standard: [Testing](https://seeed-studio.github.io/reSpeaker_Clip/firmware/testing).
 
 ## Contributing
 

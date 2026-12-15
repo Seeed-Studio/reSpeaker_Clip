@@ -25,13 +25,16 @@ AT+COMMAND=value
 | Status | `GSTAT`, `BATT`, `STORAGE`, `DEVICE`, `VERSION`, `TIME` |
 | Settings | `MODE`, `AUTODEL`, `BRIGHTNESS`, `NAME`, `LOG`, `WIFICFG` |
 | Recording | `START`, `STOP`, `PAUSE`, `RESUME`, `MARK` |
-| Sessions | `LIST`, `MARKS`, `DOWNLOAD`, `CANCEL`, `DELETE`, `FORMAT` |
-| System | `POWEROFF`, `FACTORY`, `PAIR`, `REBOOT`, `DFU` |
-| Interfaces | `WIFI`, `USB` |
+| Sessions | `LIST`, `MARKS`, `DOWNLOAD`, `CANCEL`, `DELETE`, `FORMAT`, `GC`, `PURGE` |
+| Wi-Fi | `WIFI`, `WSTA`, `WSCAN`, `UDP` |
+| System | `POWEROFF`, `FACTORY`, `PAIR`, `REBOOT`, `DFU`, `SN` |
+| Interfaces | `USB` |
 
 Do not add host wrappers for removed runtime controls (`BITRATE`, `COMPLEXITY`,
-`NOISE`, `AGC`, `DEREVERB`, `PURGE`, or `PROGRESS`). Normal/enhanced codec and
-DSP behavior are firmware configuration, not an AT tuning interface.
+`NOISE`, `AGC`, `DEREVERB`, or `PROGRESS`). Normal/enhanced codec and DSP
+behavior are firmware configuration, not an AT tuning interface. `AUTODEL` and
+`PURGE` exist: `AUTODEL` stores and reports a policy nothing acts on, and
+`PURGE` (bare, no argument) deletes every recording.
 
 ## Session and download validation
 
@@ -59,5 +62,8 @@ TRANSFER_DONE 0x12 [sid_len:u8][session][count:u32 LE]
 ```
 
 BLE has no application ACK, but clients must check final file length and CRC32.
+`TRANSFER_DONE` carries no status: the device sends it after `AT+CANCEL` and
+after a failed file too, so a client judges completeness by the files it
+verified against the session's listed file count, never by the frame alone.
 Serialize host commands: the protocol carries no request identifier, so after a
 timeout reconnect before issuing a new command.
