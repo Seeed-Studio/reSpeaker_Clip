@@ -44,6 +44,22 @@
   scroll-margin-top: 80px;
 }
 
+/* Phones: the default theme lets a table scroll sideways inside its block. A
+   long identifier in a cell (a Kconfig symbol, a thread priority) could not
+   wrap and pushed the other columns off the screen — in a cell it wraps. */
+@media (max-width: 860px) {
+  .vp-doc th,
+  .vp-doc td {
+    padding: 8px 10px;
+  }
+
+  .vp-doc th code,
+  .vp-doc td code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* ----------------------------------------------------------------------- */
 /* Archived copy of a release (theme/ArchiveBanner.vue)                    */
 /* ----------------------------------------------------------------------- */

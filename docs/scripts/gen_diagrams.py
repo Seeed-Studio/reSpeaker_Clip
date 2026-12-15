@@ -1025,6 +1025,39 @@ def mobile_app_architecture(c):
                     "stay in the app.", 12.5, "start", "t2", italic=True)
 
 
+@diagram("usb-modes", 960, 452, "What the USB connection carries",
+         "Through its charging base the Clip charges whenever the cable has power. "
+         "AT+USB=on brings up a CDC serial port with the same AT commands and the "
+         "recording storage as a drive — the card then belongs to the computer. The "
+         "bootloader's recovery mode needs none of that: it is entered with the button "
+         "held while plugging in, or by the 1200-baud trigger.")
+def usb_modes(c):
+    c.box(22, 150, 210, 130, ["Charging base"], ["USB-C data cable", "four magnetic contacts"],
+          size=16)
+    c.link(235, 215, 300, 215, "lnb")
+    c.box(303, 150, 213, 130, ["reSpeaker Clip"], ["USB off until asked:", "a cable alone only charges"],
+          cls="hi", size=17)
+    rows = [
+        (22, 78, ["Charging"], ["always, whenever the cable has power"], "ln", None, "soft"),
+        (116, 92, ["Serial port — CDC ACM"],
+         ["with AT+USB=on: the same AT commands,", "one per line (ttyACM0, COM)"], "lnb", None, "hi"),
+        (224, 100, ["Storage as a drive — MSC"],
+         ["with AT+USB=on: REC/ and LOG/ on the", "computer; the device cannot read", "the card meanwhile"],
+         "lnb", None, "hi"),
+        (340, 78, ["Bootloader recovery"],
+         ["no AT+USB=on: button held while plugging", "in, or the 1200-baud trigger"], "lnm", "4 5", "box"),
+    ]
+    for y, h, title, sub, cls, dash, box_cls in rows:
+        c.box(600, y, 338, h, title, sub, cls=box_cls, size=15, dash=dash)
+    c.elbow([(519, 180), (558, 180), (558, 61), (597, 61)], "ln")
+    c.elbow([(519, 205), (558, 205), (558, 162), (597, 162)], "lnb")
+    c.elbow([(519, 245), (558, 245), (558, 274), (597, 274)], "lnb")
+    c.elbow([(409, 283), (409, 379), (597, 379)], "lnm", dash="4 5")
+    c.text(22, 440, "AT+USB=on brings the serial port and the drive up together; unplugging the "
+                    "cable — or ten minutes without one — takes them down again.", 12.5, "start",
+           "t2", italic=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
