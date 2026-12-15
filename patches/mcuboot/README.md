@@ -2,9 +2,12 @@
 
 This directory contains patches to be applied to the MCUboot source tree in NCS.
 The patches are against **NCS v3.3.0** (`~/ncs/v3.3.0/bootloader/mcuboot`).
-In CI they are applied inline (idempotently, via a `git apply --check` loop) by
-`.github/workflows/firmware.yml` and `.github/workflows/release.yml` before the
-build. Local/dev builds need the manual `git apply` steps below.
+In CI they are applied before every build — idempotently, via a `git apply --check`
+loop — by `.github/actions/setup-ncs` (`firmware.yml`, `firmware-images.yml`) and
+inline in `.github/workflows/release.yml`; both then fail unless every patch is in
+the tree (a reverse `--check` each). Local/dev builds need the manual steps below.
+What they are for, in user terms, is in the documentation:
+`docs/firmware/build.md`, "The MCUboot patches".
 
 ## Applying Patches (Required After Fresh NCS Install)
 
@@ -17,11 +20,18 @@ git apply /path/to/reSpeaker_Clip/patches/mcuboot/0004-add-custom-mcumgr-command
 git apply /path/to/reSpeaker_Clip/patches/mcuboot/0005-add-swap-copy-progress-hook.patch
 ```
 
-To verify a patch is already applied:
+To verify the patches are applied — every one, and nothing else drifted:
 ```sh
 cd ~/ncs/v3.3.0/bootloader/mcuboot
-git status
+git status --short          # 6 modified files, 2 new ones
+for p in /path/to/reSpeaker_Clip/patches/mcuboot/0*.patch; do
+  git apply --check --reverse "$p" && echo "applied: $(basename "$p")"
+done
 ```
+The reverse check compares the tree with the patch text. Two comment lines in the
+patches were re-cased by the 2026-07-01 "ReSpeaker → reSpeaker" rename, so a tree
+patched before that date fails the reverse check of `0001` and `0004` on those
+lines only; the code is identical.
 
 ## Patch Development Workflow
 

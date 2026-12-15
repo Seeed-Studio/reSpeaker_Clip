@@ -329,7 +329,7 @@ Names + one-liners for AI recall; full symptom→cause→fix detail in **docs/fi
 
 MCUboot source is in the NCS tree (`~/ncs/v3.3.0/bootloader/mcuboot`). Patches are stored in `patches/mcuboot/` and the bootloader image is configured by the board sysbuild files in `boards/seeed/clip/sysbuild/` (`mcuboot.conf`, `mcuboot.overlay`, `ipc_radio/prj.conf`, signing key `root-rsa-2048.pem` — a copy of the mcuboot default key; generate your own for production). See `docs/firmware/custom-app.md` for the full custom app / OTA / recovery guide.
 
-The full development workflow (modify NCS-tree source → pristine build → verify on hardware → export patch via `git diff` + the sed trick for new files → verify clean apply on a fresh tree → update the README) lives in **patches/mcuboot/README.md** ("Patch development workflow"). CI (`.github/actions/setup-ncs`) applies these patches idempotently (`git apply --check` loop) before building.
+The full development workflow (modify NCS-tree source → pristine build → verify on hardware → export patch via `git diff` + the sed trick for new files → verify clean apply on a fresh tree → update the README) lives in **patches/mcuboot/README.md** ("Patch development workflow"). CI (`.github/actions/setup-ncs`) applies these patches idempotently (`git apply --check` loop) before building, and fails when one is not in the tree afterwards.
 
 ### Current patches (`patches/mcuboot/`)
 

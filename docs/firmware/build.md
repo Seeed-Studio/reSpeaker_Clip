@@ -71,6 +71,50 @@ If `west init` is not your thing, install NCS with
 [nRF Connect for Desktop](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/installation.html)
 instead; any NCS v3.3.0 installation works.
 
+## The MCUboot patches
+
+Step 6 is not optional. NCS's stock bootloader does not know this board: the
+five patches in `patches/mcuboot/` give it what the product needs, and the
+board's own bootloader configuration (`boards/seeed/clip/sysbuild/mcuboot.conf`)
+switches their features on.
+
+| Patch | What the bootloader gains |
+|-------|----------------------------|
+| `0001` — VBUS for serial recovery | The button enters recovery only with USB power present; a long press on battery boots normally |
+| `0002` — OLED display | The boot animation, *Recovery Mode*, the progress of an update on the screen |
+| `0003` — serial upload progress hook | The progress while an image arrives over USB |
+| `0004` — custom mcumgr commands | Erasing the SD card and the settings area from recovery — what the factory reset uses |
+| `0005` — swap progress hook | The progress while the new image is copied into place |
+
+**Without them the build still succeeds.** It just produces a bootloader
+without a screen, without the VBUS gate and without the erase commands, and
+the build log carries a Kconfig warning about the undefined `MCUBOOT_DISPLAY`.
+So count the lines once after step 6:
+
+```sh
+git -C ~/ncs/v3.3.0/bootloader/mcuboot status --short
+#  M boot/boot_serial/src/boot_serial.c
+#  M boot/bootutil/src/loader.c
+#  M boot/zephyr/CMakeLists.txt
+#  M boot/zephyr/Kconfig
+#  M boot/zephyr/io.c
+#  M boot/zephyr/main.c
+# ?? boot/zephyr/boot_serial_extension_clip.c
+# ?? boot/zephyr/io_display.c
+```
+
+Eight lines: six patched files and two new ones. Fewer means a patch did not
+apply — the loop in step 6 skips a patch silently whenever its check fails.
+
+- **Apply them again** after a fresh NCS install, or after a `west update`
+  that moved `bootloader/mcuboot`. The loop is idempotent: a patch that is
+  already in the tree is skipped.
+- **The patches are against NCS v3.3.0.** With another version a patch may
+  stop applying, and the loop would skip it — hence the count above.
+- **What each patch changes, and how to change a patch**, is in
+  [`patches/mcuboot/README.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/patches/mcuboot/README.md).
+  CI applies the same five before every build and fails when one is missing.
+
 ## Build
 
 ```sh

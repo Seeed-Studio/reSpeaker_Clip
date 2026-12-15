@@ -86,6 +86,15 @@ jobs:
               echo "skip (already applied): $(basename "$p")"
             fi
           done
+          # The skip above also covers a patch that no longer applies (another NCS
+          # version, a moved file): that must fail here, not ship a bootloader
+          # without it.
+          for p in "$GITHUB_WORKSPACE/respeaker_clip"/patches/mcuboot/0*.patch; do
+            if ! git apply --check --reverse "$p" 2>/dev/null; then
+              echo "::error file=patches/mcuboot/$(basename "$p")::not applied to the NCS tree"
+              exit 1
+            fi
+          done
 
       - name: Build debug + production
         run: |
