@@ -1,14 +1,16 @@
 name: mobile-ci
 
-# Fast checks for the mobile SDKs — runs on every PR (and push to main).
-# Analyze + unit tests for all three platforms, no hardware and no full app
-# builds. Full APK / iOS smoke builds run in mobile-verify.yml (push/manual).
+# Fast checks for the mobile SDKs and the app — runs on every PR and on every
+# push to main and the release branches. Analyze + unit tests for all three
+# SDK platforms and for the SenseCraft Voice app (analyze + widget tests), no
+# hardware and no full app builds. Full APK / iOS smoke builds of the SDK
+# example run in mobile-verify.yml (push/manual).
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
 
 concurrency:
   group: mobile-ci-${{ github.ref }}
@@ -64,3 +66,23 @@ jobs:
       - name: Swift package tests
         working-directory: mobile/sdk/ios
         run: swift test
+
+  app:
+    name: SenseCraft Voice app — analyze + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: true
+      - name: App — pub get / analyze / test
+        working-directory: mobile/app
+        # The analyzer's infos are not fatal here: the app carries about 30
+        # of them (BuildContext across async gaps, deprecated members). An
+        # error or a warning fails the job.
+        run: |
+          flutter pub get
+          flutter analyze --no-pub --no-fatal-infos
+          flutter test --no-pub

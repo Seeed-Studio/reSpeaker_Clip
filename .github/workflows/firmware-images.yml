@@ -1,0 +1,112 @@
+name: firmware-images
+
+# Compile check for everything else that builds for the board: the eleven
+# samples under samples/ and the ten test / bench images under tests/. The
+# application itself is firmware.yml.
+#
+# Every image is a full build through the board's own sysbuild configuration
+# (MCUboot + app core + network-core radio; the factory and RF test images
+# switch the bootloader off in their sysbuild.conf, and the DTM image runs on
+# the network core), so the images are spread over shards that each set up the
+# NCS workspace once and build their share one after the other.
+#
+# Path filter: only what these images are made of. An application-only change
+# does not rebuild them.
+
+on:
+  push:
+    branches: [main, 'release/**']
+    paths: &image-paths
+      - 'samples/**'
+      - 'tests/**'
+      - 'boards/**'
+      - 'lib/**'
+      - 'drivers/**'
+      - 'include/**'
+      - 'dts/**'
+      - 'snippets/**'
+      - 'Kconfig'
+      - 'Kconfig.*'
+      - 'CMakeLists.txt'
+      - 'zephyr/**'
+      - 'sysbuild/**'
+      - 'patches/**'
+      - '.github/workflows/firmware-images.yml'
+      - '.github/actions/**'
+  pull_request:
+    branches: [main, 'release/**']
+    paths: *image-paths
+  workflow_dispatch:
+
+concurrency:
+  group: firmware-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: samples 1/4
+            images: >-
+              samples/hello_world
+              samples/oled_button_haptic
+              samples/sd_card_storage
+          - name: samples 2/4
+            images: >-
+              samples/mic_vu_meter
+              samples/opus_stream
+              samples/voice_recorder
+          - name: samples 3/4
+            images: >-
+              samples/ble_peripheral
+              samples/lua_repl
+              samples/usb_mass_storage
+          - name: samples 4/4
+            images: >-
+              samples/wifi_sta_scanner
+              samples/wifi_http_files
+          - name: test images 1/3
+            images: >-
+              tests/dtm
+              tests/clip
+              tests/re
+              tests/battery_cycle
+          - name: test images 2/3
+            images: >-
+              tests/wifi_radio
+              tests/wifi_shell
+              tests/suspend_to_ram
+          - name: test images 3/3
+            images: >-
+              tests/wifi_ap_iperf
+              tests/wifi_sta_iperf
+              tests/wifi_ble_coex
+    steps:
+      - name: Checkout this module
+        uses: actions/checkout@v4
+
+      - name: Set up NCS v3.3.0, the Zephyr SDK and the MCUboot patches
+        uses: ./.github/actions/setup-ncs
+
+      - name: Build ${{ matrix.images }}
+        # ZEPHYR_EXTRA_MODULES must be an ENV var, not -D: Kconfig module
+        # discovery runs before CMake configure. tests/dtm is the one image
+        # for the network core (the app core only bridges it to the UART).
+        shell: bash
+        run: |
+          cd ncs
+          export ZEPHYR_EXTRA_MODULES="$GITHUB_WORKSPACE"
+          for img in ${{ matrix.images }}; do
+            board=clip/nrf5340/cpuapp
+            if [ "$img" = tests/dtm ]; then
+              board=clip/nrf5340/cpunet
+            fi
+            dir="build/$(echo "$img" | tr / _)"
+            echo "::group::west build $img ($board)"
+            west build -b "$board" "$ZEPHYR_EXTRA_MODULES/$img" --build-dir "$dir" --pristine=always
+            echo "::endgroup::"
+          done

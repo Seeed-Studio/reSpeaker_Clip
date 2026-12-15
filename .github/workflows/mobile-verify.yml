@@ -2,13 +2,14 @@ name: mobile-verify
 
 # Full clean-checkout build for the mobile SDKs — debug APK (Flutter),
 # assembleDebug (Android), Swift build + iOS sample build + no-hardware smoke.
-# Runs on push to main and manually; heavier than mobile-ci.yml so it is not
-# gated on every PR. Full BLE / Wi-Fi / OTA validation still needs a phone +
-# Clip device; see mobile/docs/native-sdk-verification.md.
+# Runs on push to main and the release branches, and manually; heavier than
+# mobile-ci.yml so it is not gated on every PR. Full BLE / Wi-Fi / OTA
+# validation still needs a phone + Clip device; see
+# mobile/docs/native-sdk-verification.md.
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   workflow_dispatch:
 
 concurrency:

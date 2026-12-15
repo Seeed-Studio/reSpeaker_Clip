@@ -1,0 +1,71 @@
+name: python-tests
+
+# The host test suites of the two Python clients — no device needed.
+#
+#   legacy  applications/clip/tests, `pytest -m unit`: the older library and
+#           its tools (WiFiSync, SessionSync, clip-cli, udp_sync_server).
+#   sdk     sdk/, the respeaker-clip-sdk package: the typed async client,
+#           transports, file receiver and the clip.* tools.
+#
+# The device suites in applications/clip/tests/tests (every AT command, the
+# state x command combinations, transfers, storage) need a paired Clip and run
+# on the bench, not here. test_edge_cases.py is a local, git-ignored file.
+
+on:
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'applications/clip/tests/**'
+      - 'sdk/**'
+      - '.github/workflows/python-tests.yml'
+  pull_request:
+    branches: [main, 'release/**']
+    paths:
+      - 'applications/clip/tests/**'
+      - 'sdk/**'
+      - '.github/workflows/python-tests.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: python-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  legacy:
+    name: Legacy library unit tests (applications/clip/tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the library and pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r applications/clip/tests/requirements.txt pytest pytest-asyncio
+      - name: Run the unit tests
+        working-directory: applications/clip/tests
+        run: python -m pytest -m unit
+
+  sdk:
+    name: Python SDK tests (sdk, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install the SDK with its test dependencies
+        # dev (pytest), ble (bleak), dfu (pyserial) and web (fastapi): the
+        # tests import the transports and the web tool. The examples extra
+        # (numpy, opuslib) is left out, so the FFT example test skips.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e 'sdk[dev,ble,dfu,web]'
+      - name: Run the tests
+        working-directory: sdk
+        run: python -m pytest
