@@ -41,7 +41,7 @@ If the current is much higher, common causes are:
 - **Flash not in Deep Power-Down** — leaks a few µA.
 
 This sample intentionally does **not** control those — it only
-measures the SoC-side suspend current. For whole-board suspend
-current, see `tests/sysoff` (System OFF) or add a follow-up sample
-that drives NPM1300 regulators and the SPI flash into DPD before
-yielding to idle.
+measures the SoC-side suspend current. For whole-board idle current,
+measure the production image instead (the budget and the procedure are
+in `docs/firmware/power.md`); a follow-up sample would have to drive the
+NPM1300 regulators and the SPI flash into DPD before yielding to idle.

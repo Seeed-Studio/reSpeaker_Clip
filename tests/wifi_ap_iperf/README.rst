@@ -39,7 +39,7 @@ Building and Flashing
 .. code-block:: bash
 
    # Set environment
-   source ~/ncs/v3.2.1/zephyr/zephyr-env.sh
+   source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
    export ZEPHYR_EXTRA_MODULES=$(pwd)
 
    # Build
@@ -55,8 +55,10 @@ Test Procedure:
 
 1. **Connect PC to the AP**
 
-   - SSID: ``ClipAP_XXXX`` (last 4 hex of chip ID)
-   - Password: ``12345678``
+   - SSID: ``ClipTest_XXXX`` (last 4 hex of chip ID; this test image has its
+     own prefix, the production firmware's access point is ``ClipAP_XXXX``)
+   - Password: ``12345678`` (fixed in this test image, ``WIFI_AP_PASSWORD``
+     in ``src/main.c``)
    - PC will get IP: 192.168.4.x (via DHCP)
 
 2. **Start iperf server on PC**
@@ -146,6 +148,9 @@ Network Settings
 
 Serial Output Example
 =====================
+
+Recorded on an earlier toolchain; a current build prints
+``*** Booting Zephyr OS build v4.3.0-ncs1 ***``.
 
 .. code-block:: console
 

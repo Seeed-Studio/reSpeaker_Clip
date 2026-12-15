@@ -31,15 +31,17 @@
 
 LOG_MODULE_REGISTER(ble_peripheral, LOG_LEVEL_INF);
 
-/* Custom demo service & characteristics: "SEED-CLIP-0001-..." */
+/* Custom demo service & characteristics: "SEED-CLIP-0001-...". The last
+ * field must be a 64-bit literal: the encoder shifts it by 32, and a hex
+ * value small enough to fit an int would be shifted past its width. */
 #define BT_UUID_DEMO_SVC_VAL \
-	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000000)
+	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000000ULL)
 #define BT_UUID_DEMO_STATUS_VAL \
-	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000001)
+	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000001ULL)
 #define BT_UUID_DEMO_CMD_VAL \
-	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000002)
+	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000002ULL)
 #define BT_UUID_DEMO_BTN_VAL \
-	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000003)
+	BT_UUID_128_ENCODE(0x53454544, 0x434C, 0x4950, 0x0001, 0x000000000003ULL)
 
 static struct bt_uuid_128 uuid_demo_svc = BT_UUID_INIT_128(BT_UUID_DEMO_SVC_VAL);
 static struct bt_uuid_128 uuid_demo_status = BT_UUID_INIT_128(BT_UUID_DEMO_STATUS_VAL);

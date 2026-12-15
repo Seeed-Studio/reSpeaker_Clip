@@ -28,6 +28,9 @@ clip.dfu build-ble/ble_peripheral/zephyr/zephyr.signed.bin
 ```
 
 The OLED displays `BLE READY` and your device's unique name `ClipDemo_XXXX`.
+The image's log lines (advertising, a connection, a command written) go to
+the USB serial port — open it as in [hello_world](../hello_world/README.md)
+to watch them.
 
 ### Connect from PC (`ble_client.py`)
 

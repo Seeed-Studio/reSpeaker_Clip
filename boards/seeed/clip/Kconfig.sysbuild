@@ -53,9 +53,13 @@ endchoice
 config NETCORE_IPC_RADIO_BT_HCI_IPC
 	default y
 
-# Secure boot for the network-core image.
+# Secure boot for the network-core image — only when there is one to boot.
+# SUPPORT_NETCORE is y for a cpuapp main board. With cpunet as the main board
+# (tests/dtm) the symbol has no prompt, so the n such an image assigns could
+# not apply, and an unconditional default here made it y with no netcore image
+# name behind it (NCS sysbuild then fails in set_config_bool).
 config SECURE_BOOT_NETCORE
-	default y
+	default y if SUPPORT_NETCORE
 
 # RSA-2048 signing with the project key (the public half is baked into the
 # MCUboot on every shipped device). BOOT_SIGNATURE_TYPE defaults to RSA.

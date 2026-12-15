@@ -19,7 +19,7 @@ nrfutil device program --firmware clip-wifi-sta-iperf-merged.hex --serial-number
 nrfutil device reset --serial-number <SN>
 ```
 
-测试完成后恢复产线固件：用 `output/0.1.5/clip-0.1.5-production-merged.hex` 同样方式重烧。
+测试完成后恢复产线固件：用对应版本的 `output/<版本>/clip-<版本>-production-merged.hex`（例如 1.0.0 为 `output/1.0.0/clip-1.0.0-production-merged.hex`，或从 GitHub Release 下载）同样方式重烧。
 
 ## 2. 连接与命令
 
