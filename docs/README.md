@@ -23,7 +23,7 @@ people reading the repository on GitHub and is not part of the site.
 | Write a client in a language without an SDK | [protocol/at-commands.md](protocol/at-commands.md) |
 | Build the firmware from source | [firmware/build.md](firmware/build.md) |
 | Build my own application on this board | [firmware/custom-app.md](firmware/custom-app.md) |
-| Understand the firmware | [firmware/index.md](firmware/index.md), [firmware/architecture.md](firmware/architecture.md) |
+| Understand the firmware | [firmware/index.md](firmware/index.md), [firmware/architecture/index.md](firmware/architecture/index.md) |
 | Debug power draw | [firmware/power.md](firmware/power.md) |
 | Fix a stuck device or a build problem | [firmware/troubleshooting.md](firmware/troubleshooting.md) |
 | Publish a release | [firmware/release.md](firmware/release.md) |
@@ -77,7 +77,11 @@ people reading the repository on GitHub and is not part of the site.
 
 - [firmware/index.md](firmware/index.md) — what the firmware does, its layers, its limits
 - [firmware/build.md](firmware/build.md) — toolchain, build, flash, console, image size budget
-- [firmware/architecture.md](firmware/architecture.md) — system architecture and design
+- [firmware/architecture/index.md](firmware/architecture/index.md) — system architecture: the overview and a map of its pages
+- [firmware/architecture/modules.md](firmware/architecture/modules.md) — every module: purpose, data structures, API
+- [firmware/architecture/data-and-states.md](firmware/architecture/data-and-states.md) — the flows, the state machines, error handling
+- [firmware/architecture/threads-and-memory.md](firmware/architecture/threads-and-memory.md) — threads, stacks, memory, flash layout
+- [firmware/architecture/hardware-and-config.md](firmware/architecture/hardware-and-config.md) — Kconfig, settings, buses, pins, regulators
 - [firmware/extend-at.md](firmware/extend-at.md) — add a custom AT command
 - [firmware/custom-app.md](firmware/custom-app.md) — custom apps, signing, OTA, DFU recovery
 - [firmware/power.md](firmware/power.md) — power measurements and idle budget
@@ -97,21 +101,33 @@ people reading the repository on GitHub and is not part of the site.
 - **Placeholders go in backticks**: `` `AT+UDP=<ip>,<port>` ``, `` `<session_id>` ``.
   A bare `<...>` outside code is parsed as an HTML element — the site build
   fails, and on GitHub the placeholder silently disappears.
-- **In-page links use GitHub-style anchors** (`#atwsta---wifi-sta-join-a-router`);
+- **In-page links use GitHub-style anchors** (`#atwsta---wi-fi-sta-join-a-router`);
   the site generates the same ids.
 - **Links stay relative inside `docs/`** (`../protocol/at-commands.md`). For
   a file elsewhere in the repository use the full GitHub URL.
 - **One page owns a fact; the others link to it** — see the table below.
+- **Every page starts with a `description`** in its frontmatter: one line, in
+  the words a reader would search for. It is the page's meta description and
+  the text of a shared link; `.vitepress/config.mts` builds the Open Graph and
+  Twitter tags from it, with `public/images/og-image.jpg` as the picture.
 - **Pictures** live in `assets/` and are referenced relatively, so they show
   on GitHub and on the site; `scripts/fetch_assets.py` downloads and
-  compresses them from Seeed's CDN. The two files only the site uses — the
-  hero image and the favicon — are in `public/images/`.
+  compresses them from Seeed's CDN. The three files only the site uses — the
+  hero image, the favicon and the social preview — are in `public/images/`
+  (the preview is generated: `python3 scripts/gen_og_image.py`, needs Pillow).
+- **Spelling**: `Wi-Fi` in prose and headings; `WiFi` only where it is an
+  identifier — an AT command (`AT+WIFI`), a JSON key, a Kconfig symbol, a file
+  or image name.
 - **Framework diagrams are generated**, in `assets/diagrams/`:
   `python3 scripts/gen_diagrams.py` rewrites every SVG (standard library
   only; `--theme light|dark` renders a PNG to check the layout). Change the
   generator, never the SVG.
 - **A new release** needs `release_notes/vX.Y.Z.md` and a row in
   `release_notes/index.md`; the site's sidebar picks the file up by itself.
+  Keep the note short — the file is the body of the GitHub Release too: the
+  features and the fixes a user notices, a line or two each, then the known
+  limitations and the upgrade notes. Not every change belongs in it (the pages
+  document the features; the history has the rest).
 - **Internal records are not published.** `srcExclude` in `.vitepress/config.mts`
   leaves this file and the development log out of the site; do not link them
   from a published page.

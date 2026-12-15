@@ -1,3 +1,7 @@
+---
+description: "The parts of the reSpeaker Clip: nRF5340 and nRF7002, two PDM microphones, the 88×48 OLED, the microSD card, the magnetic charging base. Specifications, wearing, charging."
+---
+
 # Hardware
 
 A round clip-on recorder, 0.5-inch OLED on the front, two microphones on top
@@ -107,7 +111,7 @@ these in detail.
 | USB | nRF5340 USB device | CDC ACM serial port and SD-card mass storage |
 
 The buses, pins and regulators are listed in
-[Architecture §10](../firmware/architecture.md#10-hardware-interfaces) and in
+[Architecture](../firmware/architecture/hardware-and-config.md#hardware-interfaces) and in
 [Power Management](../firmware/power.md#regulator-map).
 
 ## Documents

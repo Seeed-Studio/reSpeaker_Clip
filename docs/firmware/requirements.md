@@ -1,3 +1,7 @@
+---
+description: "The product requirements of the reSpeaker Clip as implemented in firmware 1.0.0: user stories, functional and non-functional requirements, the state machine, storage, the interface."
+---
+
 # reSpeaker Clip - Product Requirements Document
 
 > **This document follows the firmware as it is in 1.0.0.** It began as the
@@ -9,7 +13,7 @@
 > [BLE File Transfer](../protocol/ble-file-transfer.md),
 > [UDP File Transfer](../protocol/udp.md),
 > [States, Events and the Button](../protocol/events.md),
-> [Architecture](architecture.md) and
+> [Architecture](architecture/index.md) and
 > [Power Management](power.md) — those pages win if they and this one
 > ever disagree.
 
@@ -17,7 +21,7 @@
 
 ### 1.1 Product Vision
 
-reSpeaker Clip is a portable Bluetooth recording device that provides high-quality audio capture with seamless mobile app integration. The device enables users to record lectures, meetings, and personal notes with intelligent audio processing, convenient bookmarking, and wireless synchronization via BLE or WiFi UDP.
+reSpeaker Clip is a portable Bluetooth recording device that provides high-quality audio capture with seamless mobile app integration. The device enables users to record lectures, meetings, and personal notes with intelligent audio processing, convenient bookmarking, and wireless synchronization via BLE or Wi-Fi UDP.
 
 ### 1.2 Target Users
 
@@ -29,16 +33,16 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 ### 1.3 Use Case Scenarios
 
 1. **Lecture Recording**: Student records a 2-hour lecture, adds bookmarks for important topics, syncs to phone for transcription
-2. **Meeting Capture**: Professional records a team meeting, marks key decisions, transfers via WiFi UDP for faster download
+2. **Meeting Capture**: Professional records a team meeting, marks key decisions, transfers via Wi-Fi UDP for faster download
 3. **Interview**: Journalist records an interview, bookmarks significant quotes, transfers for editing
 4. **Voice Memo**: Quick capture of personal ideas with a single button press
-5. **WiFi Bulk Sync**: User connects to device WiFi AP, downloads all recordings at high speed via UDP
+5. **Wi-Fi Bulk Sync**: User connects to device Wi-Fi AP, downloads all recordings at high speed via UDP
 
 ### 1.4 Product Positioning
 
 - Portable, clip-on form factor
 - High-quality audio processing (SpeexDSP + Opus encoding)
-- Dual transport: BLE for mobile app, WiFi UDP for high-speed local sync
+- Dual transport: BLE for mobile app, Wi-Fi UDP for high-speed local sync
 - Simple single-button operation with OLED display feedback
 - Long battery life (14–18 hours of continuous recording per charge is the product specification figure — 14 h in enhanced mode, 18 h in normal mode, with the 240 mAh cell; production idle ~350µA at 3.7V, 170µA steady baseline)
 
@@ -76,11 +80,11 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 - **US-032**: As a user, I want to resume file transfers so I can manage bandwidth *(resume starts again from the file that was not completed; a transfer cannot be paused)*
 - **US-033**: As a user, I want to see available storage so I know how much recording time remains
 
-### 2.5 WiFi UDP Transfer
+### 2.5 Wi-Fi UDP Transfer
 
-- **US-040**: As a user, I want to connect to the device's WiFi AP so I can transfer recordings at high speed
+- **US-040**: As a user, I want to connect to the device's Wi-Fi AP so I can transfer recordings at high speed
 - **US-041**: As a user, I want to download sessions via UDP so I can sync faster than BLE
-- **US-042**: As a user, I want to start/stop WiFi from the BLE app or AT commands so I can control when WiFi is active
+- **US-042**: As a user, I want to start/stop Wi-Fi from the BLE app or AT commands so I can control when Wi-Fi is active
 - **US-043**: As a user, I want to use an interactive UDP terminal for debugging so I can troubleshoot issues
 
 ## 3. Functional Requirements
@@ -227,15 +231,15 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.2.7**: The system shall support audio visualization data via BLE (7-byte packed energy level history, sent every ~200ms)
 
-**FR-3.2.8**: The system shall send BLE event notifications for real-time state monitoring. Events shall include: state changes (IDLE/RECORDING/PAUSED with session ID and duration), bookmark additions (session ID, mark count), and status events (BLE connected/disconnected, WiFi on/off, USB on/off). Events are JSON objects sent via GATT notify on the Response characteristic.
+**FR-3.2.8**: The system shall send BLE event notifications for real-time state monitoring. Events shall include: state changes (IDLE/RECORDING/PAUSED with session ID and duration), bookmark additions (session ID, mark count), and status events (BLE connected/disconnected, Wi-Fi on/off, USB on/off). Events are JSON objects sent via GATT notify on the Response characteristic.
 
 **FR-3.2.9**: BLE event notifications shall be dispatched immediately when events occur (not deferred), enabling the mobile app to update its UI without polling.
 
-#### 3.3.3 WiFi UDP Communication
+#### 3.3.3 Wi-Fi UDP Communication
 
-**FR-3.3.1**: The system shall support WiFi AP mode via nRF7002 (SSID: `ClipAP_XXXX`; the password is a random 8-character string generated per device at first boot — since 1.0.0 there is no universal default, read it with `AT+WIFI?`). Channel and regulatory domain are runtime settings (`AT+WIFICFG=channel:CC`)
+**FR-3.3.1**: The system shall support Wi-Fi AP mode via nRF7002 (SSID: `ClipAP_XXXX`; the password is a random 8-character string generated per device at first boot — since 1.0.0 there is no universal default, read it with `AT+WIFI?`). Channel and regulatory domain are runtime settings (`AT+WIFICFG=channel:CC`)
 
-**FR-3.3.2**: WiFi AP shall use static IP `192.168.4.1` with DHCP server
+**FR-3.3.2**: Wi-Fi AP shall use static IP `192.168.4.1` with DHCP server
 
 **FR-3.3.3**: UDP file transfer server shall listen on port 8089
 
@@ -243,13 +247,13 @@ the session directory and named `{NNNN}.opus` (e.g., `0/0001.opus`,
 
 **FR-3.3.5**: Frame types: DATA (0x01), FILE_ACK (0x03), FILE_START (0x10), FILE_END (0x11), TRANSFER_DONE (0x12), AT_RESP (0x20), HEARTBEAT (0x30)
 
-**FR-3.3.6**: WiFi shall be started manually (not auto-start) to save power when not in use
+**FR-3.3.6**: Wi-Fi shall be started manually (not auto-start) to save power when not in use
 
 **FR-3.3.6a**: On battery the Wi-Fi shall switch itself off after a configurable idle time (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S`, 300 s), in AP and in STA mode alike, with or without a client: the count restarts at every command or file frame over UDP and when a client joins or leaves. While VBUS is present it stays up. Below the Wi-Fi battery floor an open session closes after 30 s without a transfer; a transfer in progress finishes first. Set to 0 to disable
 
-**FR-3.3.6b**: WiFi start shall be refused while discharging below `CONFIG_CLIP_WIFI_MIN_BATTERY_PERCENT` (default 15%) or `CONFIG_CLIP_WIFI_MIN_BATTERY_MV` (default 3500 mV); charging or VBUS bypasses both. `AT+WIFI=on` returns `Battery too low, charge first`.
+**FR-3.3.6b**: Wi-Fi start shall be refused while discharging below `CONFIG_CLIP_WIFI_MIN_BATTERY_PERCENT` (default 15%) or `CONFIG_CLIP_WIFI_MIN_BATTERY_MV` (default 3500 mV); charging or VBUS bypasses both. `AT+WIFI=on` returns `Battery too low, charge first`.
 
-**FR-3.3.7**: WiFi driver shall use WiFi/BLE coexistence (MPSL_CX + NRF70_SR_COEX)
+**FR-3.3.7**: Wi-Fi driver shall use Wi-Fi/BLE coexistence (MPSL_CX + NRF70_SR_COEX)
 
 **FR-3.3.8**: The device shall list the networks in range for choosing a router (`AT+WSCAN`): both bands, the strongest first, one entry per SSID, in pages, with name, band, channel, signal and security of the network's strongest BSS (a network on both bands is one entry, as the stronger BSS). `open` and `wpa2` are joinable with `AT+WSTA`, WPA3-only and enterprise networks are marked as such. The scan is refused while a recording runs or is paused, below the Wi-Fi battery floor and while the Wi-Fi is up
 
@@ -407,7 +411,7 @@ The device has 36 commands in 1.0.0, each specified in the
 
 **FR-5.4.2**: OLED power (`oled_reg`, gpio1.8) is switched on at boot and stays on; no code turns it off
 
-**FR-5.4.3**: The WiFi RF switch rail (`rfsw_reg`, gpio0.29) is declared always-on; no code switches it
+**FR-5.4.3**: The Wi-Fi RF switch rail (`rfsw_reg`, gpio0.29) is declared always-on; no code switches it
 
 **FR-5.4.4**: The system shall communicate with NPM1300 PMIC via I2C (address 0x6b)
 
@@ -439,7 +443,7 @@ The device has 36 commands in 1.0.0, each specified in the
 
 **FR-6.6**: The mobile app shall display session bookmarks with pagination
 
-**FR-6.7**: The mobile app shall start/stop WiFi AP for high-speed transfer
+**FR-6.7**: The mobile app shall start/stop Wi-Fi AP for high-speed transfer
 
 ## 4. State Machine
 
@@ -451,7 +455,7 @@ The device has 36 commands in 1.0.0, each specified in the
 | IDLE | Ready, not recording, no Wi-Fi session |
 | RECORDING | Active audio recording |
 | TRANSMITTING | In the transition table, never entered: a download runs while the device state stays where it was |
-| WIFI_SYNC | WiFi session active (access point or router mode), UDP transfer available |
+| WIFI_SYNC | Wi-Fi session active (access point or router mode), UDP transfer available |
 | PAUSED | Recording paused — still a recording: the codec state stays allocated |
 | ERROR | In the transition table, never entered |
 | OTA | In the transition table, never entered: an upload reports its progress without changing the state |
@@ -480,9 +484,9 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 ### 4.3 State Constraints
 
-**SC-1**: No WiFi during a recording: `WIFI_ON` is refused in RECORDING and in PAUSED (a paused recording still holds the codec state on the heap); Wi-Fi can only be started from IDLE
+**SC-1**: No Wi-Fi during a recording: `WIFI_ON` is refused in RECORDING and in PAUSED (a paused recording still holds the codec state on the heap); Wi-Fi can only be started from IDLE
 
-**SC-2**: No stored recording during WiFi: stored `START` (`normal`/`enhanced`) is refused while a Wi-Fi session is up; non-enhanced `AT+START=rtc` is allowed beside Wi-Fi (returning to `WIFI_SYNC` on `STOP`), and holding the button during an unattended `AT+UDP=auto,1` window preempts the window to start recording
+**SC-2**: No stored recording during Wi-Fi: stored `START` (`normal`/`enhanced`) is refused while a Wi-Fi session is up; non-enhanced `AT+START=rtc` is allowed beside Wi-Fi (returning to `WIFI_SYNC` on `STOP`), and holding the button during an unattended `AT+UDP=auto,1` window preempts the window to start recording
 
 **SC-3**: Pause/resume only during recording
 
@@ -496,7 +500,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **NFR-1.2**: File transfer speed over BLE shall be > 20 KB/s
 
-**NFR-1.3**: File transfer speed over WiFi UDP shall be significantly faster than BLE
+**NFR-1.3**: File transfer speed over Wi-Fi UDP shall be significantly faster than BLE
 
 **NFR-1.4**: Battery life for continuous recording: 14 hours in enhanced mode and 18 hours in normal mode per charge — the product specification figures, with the 240 mAh cell. No bench measurement of a full discharge is recorded in this repository (the earlier ">8 hours" figure was derived from a wrong 500 mAh assumption); production idle is ~350µA at 3.7V / 170µA steady baseline
 
@@ -544,7 +548,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **NFR-4.4**: The system shall support SDHC cards
 
-**NFR-4.5**: WiFi AP default: 5GHz channel 36, US regulatory domain (runtime-configurable via AT+WIFICFG, channels 1-13 or 36-165)
+**NFR-4.5**: Wi-Fi AP default: 5GHz channel 36, US regulatory domain (runtime-configurable via AT+WIFICFG, channels 1-13 or 36-165)
 
 ### 5.5 Maintainability Requirements
 
@@ -606,7 +610,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **HC-4.3**: BLE via nRF5340 radio
 
-**HC-4.4**: QSPI: nRF7002 WiFi module
+**HC-4.4**: QSPI: nRF7002 Wi-Fi module
 
 **HC-4.5**: GPIO1.15: User button (with custom input driver)
 
@@ -792,7 +796,7 @@ time published for the product are in [Product: Hardware](../product/hardware.md
 | Bookmark | User-marked timestamp within a recording |
 | Chunk | Segment file (time-based split of a recording) |
 | Transport | Abstraction layer for BLE, UDP, and USB CDC communication |
-| UDP | User Datagram Protocol (WiFi file transfer) |
+| UDP | User Datagram Protocol (Wi-Fi file transfer) |
 
 ## 11. References
 

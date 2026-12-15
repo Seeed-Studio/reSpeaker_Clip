@@ -1,3 +1,7 @@
+---
+description: "The reSpeaker Clip firmware: a Zephyr RTOS application for the nRF5340 with a nRF7002 Wi-Fi radio. What it does, its layers, its limits, where to read more."
+---
+
 # Firmware
 
 The reSpeaker Clip runs a Zephyr RTOS application on the nRF5340 — the
@@ -64,8 +68,9 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
 ## In this section
 
 - [Build and Flash](build.md) — toolchain, build, flash, console, image budget.
-- [Architecture](architecture.md) — layers, modules, data flow, threads,
-  state machine, memory, hardware interfaces.
+- [Architecture](architecture/index.md) — the overview, with links to its
+  pages: modules, data flow and state machines, threads and memory, hardware
+  interfaces and configuration.
 - [Power Management](power.md) — the idle budget and the regulator map.
 - [Add a Custom AT Command](extend-at.md) — the protocol from the firmware side.
 - [Custom App Guide](custom-app.md) — your own application on this board:

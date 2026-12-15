@@ -14,7 +14,7 @@
 | SpeexDSP Processing | Noise suppression and dereverberation in `enhanced`; `normal` bypasses it (the integer AGC and the high-pass run in both) |
 | Audio Modes | `normal` and `enhanced`, both mono; chosen with `AT+MODE` |
 | SD Card Storage | FAT32 on the card inside the housing, timestamp buckets under `/SD:/REC/`; a session is `session.json`, numbered Opus files and `marks.bin` |
-| SD Card Idle Power-Gating | 45 s without an access: unmount, disk release, LDO2 off; the next access mounts it again (architecture.md §3.6) |
+| SD Card Idle Power-Gating | 45 s without an access: unmount, disk release, LDO2 off; the next access mounts it again (firmware/architecture/modules.md) |
 | SD Card Log Persistence | `LOG_BACKEND_FS`, `/SD:/LOG/`, 128 KB files × 20; `AT+LOG=off\|info\|debug` |
 | Bookmark System | `marks.bin` per session; a click while recording sets one |
 | RTC Live Streaming | `AT+START=rtc`: Opus frames over BLE File Data or Wi-Fi UDP (port 8089, non-enhanced beside Wi-Fi), nothing stored; AT-only |
@@ -44,7 +44,7 @@
 ### Threads and memory
 
 The threads with their stacks and measured high-water marks are in
-architecture.md §5.1; what the static memory is spent on is in §9.1.
+firmware/architecture/threads-and-memory.md; what the static memory is spent on is on the same page.
 Flash: the debug image is 928012 B and the production image 923708 B, against
 the bound of 950272 B (the SN page). RAM: about 2.3 KB free of 440 KB in the
 debug image (2.6 KB production); the system heap is 70912 B.
@@ -71,7 +71,7 @@ minicom -D /dev/ttyACM0 -b 921600
 
 | Feature | Notes |
 |---------|-------|
-| Stored SD recording while the Wi-Fi is up | Refused in both directions (enhanced mode + Wi-Fi does not fit in the 70 KB heap; see architecture.md §9.1). Non-enhanced RTC live streaming (`AT+START=rtc`) does run beside Wi-Fi |
+| Stored SD recording while the Wi-Fi is up | Refused in both directions (enhanced mode + Wi-Fi does not fit in the 70 KB heap; see firmware/architecture/threads-and-memory.md). Non-enhanced RTC live streaming (`AT+START=rtc`) does run beside Wi-Fi |
 | An RTC live stream started from the button | The stream is AT-only (BLE or Wi-Fi UDP); a button hold always starts a stored SD recording |
 | Events to a client on UDP | Only the sync server gets an unsolicited frame (the announcement); state and bookmark events go to the BLE client |
 | SD card insertion and removal | The card sits inside the housing; there is no detection |
@@ -105,7 +105,7 @@ the list); what shaped the firmware, in order:
   the voice, prompts that say why, a double-click for pause and resume).
 - The SD card that stayed dead after a format: the disk layer's reference
   count, traced on the bench (troubleshooting.md, Storage).
-- Stacks sized from their measured high-water marks (architecture.md §5.1).
+- Stacks sized from their measured high-water marks (firmware/architecture/threads-and-memory.md).
 
 ### 2026-06-16 - v0.0.5 Release
 
@@ -129,8 +129,8 @@ the list); what shaped the firmware, in order:
 - Version reset to 0.0.1 for initial release
 - SD card log persistence: LOG_BACKEND_FS writes WRN+ERR logs to /SD:/LOG/, 64KB files x10 max, circular overwrite
 - USB CDC security: disabled by default, controlled via AT+USB command, auto-disables on USB disconnect
-- BLE event notifications: state changes (recording/idle/paused), bookmark marks, BLE/WiFi/USB status events sent as JSON via GATT notify
-- WiFi auto-off: 3 minute timeout (CONFIG_CLIP_WIFI_TIMEOUT_MS=180000), timer resets on client disconnect
+- BLE event notifications: state changes (recording/idle/paused), bookmark marks, BLE/Wi-Fi/USB status events sent as JSON via GATT notify
+- Wi-Fi auto-off: 3 minute timeout (CONFIG_CLIP_WIFI_TIMEOUT_MS=180000), timer resets on client disconnect
 - BLE security: LE Secure Connections pairing, encrypted link required
 - Partition resize: mcuboot 96KB -> 84KB, app core slot0 940KB (268KB secure + 192KB non-secure + 256KB OTA slot + 192KB OTA non-secure)
 - AT+NAME command: custom BLE device name, stored in NVS
@@ -141,10 +141,10 @@ the list); what shaped the firmware, in order:
 
 - UI overhaul: 24x24 icons, 8x16 font, battery fix, charging display
 - Low battery (<10%) full-screen display
-- Disable idle BT/WiFi icons, add OTA icon, instant transfer display refresh
+- Disable idle BT/Wi-Fi icons, add OTA icon, instant transfer display refresh
 - Fuel gauge: nRF Fuel Gauge integration, SoC smoothing, charging status
 - OTA progress display
-- WiFi client connected icon
+- Wi-Fi client connected icon
 - Fix FILE_ACK NACK: skip CRC update on UDP send failure
 - Fix AT+CANCEL race: cancel handled in transfer thread via volatile flag
 - Fix AT+LIST sorting: sessions sorted newest-first with shared cache
@@ -163,10 +163,10 @@ the list); what shaped the firmware, in order:
 - Added DSP timing to encode log (avg/min/max for both Opus and DSP)
 - Updated all documentation to match current codebase
 
-### 2026-03-27 - WiFi/BLE Coexistence and Transport Refactoring
+### 2026-03-27 - Wi-Fi/BLE Coexistence and Transport Refactoring
 
-- Added WiFi/BLE coexistence configuration (nrf_wifi_coex_config_pta/non_pta)
-- Added WiFi/BLE coex hardware reset on WiFi stop
+- Added Wi-Fi/BLE coexistence configuration (nrf_wifi_coex_config_pta/non_pta)
+- Added Wi-Fi/BLE coex hardware reset on Wi-Fi stop
 - Fixed compiler warnings: net_if_ipv4_addr_add return type, deprecated net_if_ipv4_set_netmask
 - Refactored transport layer: transport.h abstraction with BLE + UDP backends
 - Rewrote UDP protocol: fire-and-forget with per-file CRC32 (replaced sliding window)

@@ -1,3 +1,7 @@
+---
+description: "Build and flash the reSpeaker Clip firmware: the NCS v3.3.0 toolchain, west build with sysbuild, flashing, the debug console, the debug and production images, the image size budget."
+---
+
 # Build and Flash
 
 How the repository becomes a firmware image, and how that image gets onto a
@@ -155,7 +159,9 @@ logging first.
 ## Where to go next
 
 - [Firmware overview](index.md) — what the firmware does and what limits it.
-- [Architecture](architecture.md) — how the firmware is put together.
+- [Architecture](architecture/index.md) — how the firmware is put together: an
+  overview and four pages (modules, data flow and state machines, threads and
+  memory, hardware interfaces and configuration).
 - [Custom Apps](custom-app.md) — build your own application on this board.
 - [Power Management](power.md) — what the idle budget is made of.
 - [Troubleshooting](troubleshooting.md) — build, console and recovery problems.

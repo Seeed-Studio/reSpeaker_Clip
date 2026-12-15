@@ -25,7 +25,7 @@ preprocessor (about 36 KB more) are taken from the 70.9 KB system heap when a
 recording starts and released when it stops — also when a start fails after
 the codec was created (`release_codec_state()`). A Wi-Fi session holds 22–36 KB
 of the same heap, which is why recording and Wi-Fi exclude each other and why
-the state must never stay cached between recordings (architecture.md §9.1 has
+the state must never stay cached between recordings (docs/firmware/architecture/threads-and-memory.md has
 the measured table).
 
 ## Segmentation and transfer

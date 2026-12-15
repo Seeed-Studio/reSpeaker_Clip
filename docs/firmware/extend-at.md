@@ -1,3 +1,7 @@
+---
+description: "Add a custom AT command to the reSpeaker Clip firmware: the handler contract, a worked example, the tests, and how to keep the clients in step."
+---
+
 # Add a Custom AT Command
 
 How to extend the [AT command protocol](../protocol/index.md) from the firmware
@@ -133,7 +137,7 @@ both variants, with zero compiler warnings.
 
 ## Keep the clients in step
 
-- **This documentation**: add the full command section under 3.3.x of the
+- **This documentation**: add the command, under its group, to the
   [AT command reference](../protocol/at-commands.md) and a row in its
   [quick-reference table](../protocol/at-commands.md#appendix-a-complete-command-reference),
   in the same change.

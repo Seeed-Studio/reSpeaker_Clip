@@ -449,5 +449,5 @@ jobs:
 ## Additional Resources
 
 - [Protocol Documentation](../../../../docs/protocol/index.md)
-- [Architecture Documentation](../../../../docs/firmware/architecture.md)
+- [Architecture Documentation](../../../../docs/firmware/architecture/index.md)
 - [Development Notes](../../../../docs/firmware/development-log.md)

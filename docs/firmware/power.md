@@ -1,3 +1,7 @@
+---
+description: "Power management of the reSpeaker Clip: the idle power budget of the production and debug images, where each microamp goes, the regulator map, and how to measure it."
+---
+
 # Power Management
 
 > **This file owns the power figures.** Other docs quote these numbers;
@@ -28,10 +32,10 @@ All measurements are on the **3V3 rail** (firmware 1.0.0 baseline).
   `applications/clip/Kconfig`) of no SD access: unmount → disk release → SPI4
   runtime-PM suspend → CS pin parked low → LDO2 off. The next access mounts the
   card again through `storage_ensure_mounted()`; the power-off then waits at
-  least 3 s, and as long as an AT command is running (architecture.md §3.6).
-- **nRF70 (WiFi) QSPI low power** — `CONFIG_NRF70_QSPI_LOW_POWER` is `n`: the
+  least 3 s, and as long as an AT command is running (architecture/modules.md, *Storage*).
+- **nRF70 (Wi-Fi) QSPI low power** — `CONFIG_NRF70_QSPI_LOW_POWER` is `n`: the
   low-power mode raced the per-transaction re-initialisation of the bus, so
-  QSPI is not parked when WiFi is off.
+  QSPI is not parked when Wi-Fi is off.
 - **BLE advertising** — slow advertising uses a **100–150 ms** interval
   (`BT_GAP_ADV_FAST_INT_MIN_2`/`MAX_2` in `ble.c`); its current is included in
   the ~350µA at 3.7V. (The earlier “~1 s / ~0.1 mA” note was stale: a
@@ -102,5 +106,5 @@ GPIO-controlled regulators:
 
 Measure on the 3V3 rail (series ammeter / power analyzer on BUCK2 output or
 the 3V3 net). Ensure the device has been idle for >45s so SD power-gating has
-engaged, WiFi is off, and (for the ~170µA figure) the production snippet build
+engaged, Wi-Fi is off, and (for the ~170µA figure) the production snippet build
 is flashed. Compare against the summary table above.

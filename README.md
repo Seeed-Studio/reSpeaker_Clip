@@ -197,7 +197,7 @@ events and the error codes is the
 | USB | CDC ACM serial port (AT commands) and SD-card mass storage, through the magnetic charging base |
 
 Pins, buses and regulators:
-[Architecture](https://seeed-studio.github.io/reSpeaker_Clip/firmware/architecture)
+[Architecture](https://seeed-studio.github.io/reSpeaker_Clip/firmware/architecture/)
 and [Power Management](https://seeed-studio.github.io/reSpeaker_Clip/firmware/power).
 Drawings and the 3D model: [Hardware](https://seeed-studio.github.io/reSpeaker_Clip/product/hardware).
 

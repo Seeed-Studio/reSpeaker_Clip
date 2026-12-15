@@ -1,3 +1,7 @@
+---
+description: "Every AT command of the reSpeaker Clip firmware with its arguments, JSON replies and errors: recording, sessions, transfers, Wi-Fi, USB, settings, system."
+---
+
 # AT Command Reference
 
 Every registered command of the Clip firmware, in the grammar of
@@ -7,11 +11,9 @@ failure is `{"ok":false,"msg":"..."}` — and identical over BLE, UDP and USB.
 File data itself is not part of this page: see [BLE File Transfer](ble-file-transfer.md)
 and [UDP File Transfer](udp.md).
 
-## 3. Command Protocol
+## Command Types (EXEC, SET, GET)
 
-### 3.1 Command Types (EXEC, SET, GET)
-
-#### EXEC Commands (No Parameters)
+### EXEC Commands (No Parameters)
 Format: `AT+XX`
 
 Execute an operation or retrieve status:
@@ -35,7 +37,7 @@ Execute an operation or retrieve status:
 - `AT+PURGE` - Delete every recording on the card (synced or not)
 - `AT+WSCAN` - Scan both bands and list the strongest networks (page 1)
 
-#### SET Commands (With Parameters)
+### SET Commands (With Parameters)
 Format: `AT+XX=<value>`
 
 Set configuration or execute with parameters:
@@ -52,14 +54,14 @@ Set configuration or execute with parameters:
 - `AT+LIST=<session>` - List session details (and the files, paginated: `<session>?<page>&<per_page>`)
 - `AT+MARKS=<session>` - Get session bookmarks (bare `AT+MARKS` answers `Missing session_id`)
 - `AT+DOWNLOAD=<session/file>` - Start the transfer (bare `AT+DOWNLOAD` answers `Missing session_id`)
-- `AT+WIFI=<on|off>` - Start/stop WiFi AP
+- `AT+WIFI=<on|off>` - Start/stop Wi-Fi AP
 - `AT+WSTA=<ssid>,<psk>` - Join a router (STA mode); `on`/`off`/`scan`/`diag` variants
 - `AT+UDP=<ip>,<port>` - Sync server for phone-less LAN sync; `auto,<0|1>` / `off` variants
 - `AT+USB=<on|off>` - Enable/disable USB CDC+MSC
 - `AT+LOG=<off|info|debug>` - Set SD log backend level
 - `AT+AUTODEL=<days|off>` - Auto-delete policy (stored and reported; nothing is deleted — see 3.3.6)
 
-#### GET Commands (Query)
+### GET Commands (Query)
 Format: `AT+XX?`
 
 Query current configuration:
@@ -70,8 +72,8 @@ Query current configuration:
 - `AT+TIME?` - Get current time
 - `AT+PAIR?` - Get pairing status
 - `AT+SN?` - Get serial number + device MAC
-- `AT+WIFI?` - Get WiFi status (AP or STA, with `mode`, `supp`, `last_error`)
-- `AT+WSTA?` - Get WiFi STA status
+- `AT+WIFI?` - Get Wi-Fi status (AP or STA, with `mode`, `supp`, `last_error`)
+- `AT+WSTA?` - Get Wi-Fi STA status
 - `AT+UDP?` - Get the sync server configuration
 - `AT+USB?` - Get USB status
 - `AT+LOG?` - Get SD log backend status
@@ -82,7 +84,7 @@ Query current configuration:
 - `AT+WIFICFG?` - Wi-Fi channel and regulatory domain
 - `AT+WSCAN?<page>` - A page of the networks found by the last `AT+WSCAN`
 
-### 3.2 JSON Message Format
+## JSON Message Format
 
 All responses use JSON with consistent structure:
 
@@ -113,11 +115,9 @@ All responses use JSON with consistent structure:
 
 **Note:** File transfer progress is communicated via binary frames on the File Data characteristic ([Section 4](ble-file-transfer.md)), not as JSON responses.
 
-### 3.3 Command Reference
+## Status Commands
 
-#### 3.3.1 Status Commands
-
-##### AT+GSTAT - Get Device Status
+### AT+GSTAT - Get Device Status
 
 Get current device state and information.
 
@@ -164,9 +164,7 @@ AT+GSTAT
 **Error Cases:**
 - Never fails (always returns current state)
 
----
-
-##### AT+TIME - System Time
+### AT+TIME - System Time
 
 Get or set system time (Unix timestamp).
 
@@ -215,9 +213,7 @@ AT+TIME?
 **Error Cases:**
 - `{"ok":false,"msg":"Missing timestamp"}` / `"Invalid timestamp"` / `"Invalid time"`
 
----
-
-##### AT+VERSION - Version Information
+### AT+VERSION - Version Information
 
 Get firmware version.
 
@@ -237,9 +233,7 @@ AT+VERSION
 **Fields:**
 - `firmware`: Firmware version string (the only field returned)
 
----
-
-##### AT+BATT - Battery Status
+### AT+BATT - Battery Status
 
 Get the current battery status (SoC %, charging state, voltage, temperature).
 
@@ -288,9 +282,7 @@ AT+BATT
 
 > Values come from the battery module's periodic poll (NPM1300 + nRF Fuel Gauge); `AT+BATT` replays the last snapshot, it does not sample on demand (polls every 60 s, on PMIC events, ~3 s after VBUS appears and on UI events). Useful for field/debug thermal monitoring.
 
----
-
-##### AT+STORAGE - SD Card Storage Info
+### AT+STORAGE - SD Card Storage Info
 
 Get SD card storage statistics: `AT+STORAGE?`, bare `AT+STORAGE` and
 `AT+STORAGE=?` all answer the same.
@@ -343,9 +335,9 @@ AT+STORAGE?
 
 ---
 
-#### 3.3.2 Recording Control
+## Recording Control
 
-##### AT+START - Start Recording
+### AT+START - Start Recording
 
 Start a new recording session.
 
@@ -392,7 +384,7 @@ RTC sessions additionally report the mode:
 - `{"ok":false,"msg":"invalid mode (normal/enhanced/merge/rtc)"}` (bad mode argument)
 - `{"ok":false,"msg":"Battery too low, charge first"}` (critical-battery lockout; recording also refuses over the button — alert vibration and *Cannot Record* / *Battery Low* on the screen). A recording already running stops gracefully when the raw SoC crosses 3% (or 3.45V); the lockout clears on charging/VBUS or recovery to >=8%
 - `{"ok":false,"msg":"Already recording or invalid state"}` / `"Audio module busy"` / `"Failed to start recording"`
-- `"WiFi active, cannot record"` / `"USB MSC active, disable USB first"` (recording blocked while WiFi/USB active)
+- `"WiFi active, cannot record"` / `"USB MSC active, disable USB first"` (recording blocked while Wi-Fi/USB active)
 - `"RTC requires BLE connected and file data notify enabled"` (RTC mode over
   BLE without a link or without notifications on the File Data characteristic)
 - `"RTC over UDP requires WiFi active"` (RTC mode sent over UDP while the
@@ -418,9 +410,7 @@ RTC sessions additionally report the mode:
 - Starts audio capture
 - Enables button bookmarking
 
----
-
-##### AT+STOP - Stop Recording
+### AT+STOP - Stop Recording
 
 Stop current recording session.
 
@@ -463,9 +453,7 @@ AT+STOP
 - Stops audio capture
 - Disables button bookmarking
 
----
-
-##### AT+MARK - Add Bookmark
+### AT+MARK - Add Bookmark
 
 Add a bookmark at the current recording position.
 
@@ -504,11 +492,76 @@ AT+MARK
 - Sends unsolicited bookmark notification
 - Triggers haptic feedback
 
+### AT+PAUSE - Pause Recording
+
+Pause ongoing recording. This pauses **recording only** — it is not a transfer
+control (transfers are controlled with `AT+CANCEL`; [Section 4.5](ble-file-transfer.md#45-flow-control)).
+
+**Request:**
+```
+AT+PAUSE
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "data": { "paused": true }
+}
+```
+
+**State Change:** RECORDING → PAUSED
+
+**Side Effects:**
+- Stops DMIC capture
+- Closes current file
+- Answers once the microphones are off (up to about 0.3 s later), and only
+  then plays the confirmation vibration, so the motor is not recorded
+- Keeps session open
+- Recording can be resumed with `AT+RESUME`
+
+> **RTC sessions:** pause stops the BLE stream and discards all buffered
+> frames, but the microphone pipeline keeps running. Response carries
+> `{"paused":true,"stream":true}` and the device state stays RECORDING.
+
+**Error Cases:**
+- `{"ok":false,"msg":"Not recording"}` / `"Failed to pause recording"`
+
+### AT+RESUME - Resume Recording
+
+Resume paused **recording** (has no effect on file transfers).
+
+**Request:**
+```
+AT+RESUME
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "data": { "resumed": true }
+}
+```
+
+**State Change:** PAUSED → RECORDING
+
+**Side Effects:**
+- Creates new file with incremented index
+- Resumes DMIC capture
+- Continues in same session
+
+> **RTC sessions:** resume restarts the BLE stream from the current frame.
+> Response carries `{"resumed":true,"stream":true}`.
+
+**Error Cases:**
+- `{"ok":false,"msg":"Not paused"}` / `"Failed to resume recording"`
+
 ---
 
-#### 3.3.3 Session Management
+## Sessions and Files
 
-##### AT+LIST - List Sessions/Files
+### AT+LIST - List Sessions/Files
 
 List all sessions with pagination, get session details, or list files with pagination.
 
@@ -627,9 +680,7 @@ AT+DOWNLOAD=20240203100000:0016.opus
 **Error Cases:**
 - `{"ok":false,"msg":"Session not found"}` (when listing files) / `"Invalid session ID"` / `"SD card not mounted"` / `"Failed to list sessions"` / `"Response too large"`
 
----
-
-##### AT+DELETE - Delete Session
+### AT+DELETE - Delete Session
 
 Delete a recording session and all its files.
 
@@ -658,9 +709,7 @@ AT+DELETE=20240203100000
 **Side Effects:**
 - Deletes the session directory and all its files
 
----
-
-##### AT+MARKS - Get Session Bookmarks
+### AT+MARKS - Get Session Bookmarks
 
 Retrieve bookmarks for a session. Supports summary and paginated formats.
 
@@ -723,11 +772,7 @@ AT+MARKS=20240203100000?2&10
 **Error Cases:**
 - `{"ok":false,"msg":"Missing session_id"}` / `"Invalid session ID"` / `"Failed to get bookmark count"` / `"Failed to get bookmarks"` / `"SD card not mounted"`
 
----
-
-#### 3.3.4 File Transfer
-
-##### AT+DOWNLOAD - Download File
+### AT+DOWNLOAD - Download File
 
 Start file transfer from device to app. Two modes (the parser only splits on `:`):
 
@@ -846,7 +891,7 @@ answers `{"ok":true}` with the current progress and changes nothing — hosts
 legitimately re-send after a response timeout or UI retry, and interrupting a
 running transfer for an identical request would be wrong. A re-issue for a
 **different session or different transport** (e.g. the stale-BLE-leg race
-during a WiFi handoff) is decided at once with
+during a Wi-Fi handoff) is decided at once with
 `"Transfer already in progress"`; so is a re-issue while the transfer is
 paused (use `AT+RESUME`). No busy path waits silently.
 
@@ -880,80 +925,7 @@ with the file stream.
 
 **State Change:** none — the device state stays as it was. The `"state":"transmitting"` of the response is the transfer's own status, not the device state
 
----
-
-#### 3.3.5 Recording Control
-
-##### AT+PAUSE - Pause Recording
-
-Pause ongoing recording. This pauses **recording only** — it is not a transfer
-control (transfers are controlled with `AT+CANCEL`; [Section 4.5](ble-file-transfer.md#45-flow-control)).
-
-**Request:**
-```
-AT+PAUSE
-```
-
-**Response:**
-```json
-{
-  "ok": true,
-  "data": { "paused": true }
-}
-```
-
-**State Change:** RECORDING → PAUSED
-
-**Side Effects:**
-- Stops DMIC capture
-- Closes current file
-- Answers once the microphones are off (up to about 0.3 s later), and only
-  then plays the confirmation vibration, so the motor is not recorded
-- Keeps session open
-- Recording can be resumed with `AT+RESUME`
-
-> **RTC sessions:** pause stops the BLE stream and discards all buffered
-> frames, but the microphone pipeline keeps running. Response carries
-> `{"paused":true,"stream":true}` and the device state stays RECORDING.
-
-**Error Cases:**
-- `{"ok":false,"msg":"Not recording"}` / `"Failed to pause recording"`
-
----
-
-##### AT+RESUME - Resume Recording
-
-Resume paused **recording** (has no effect on file transfers).
-
-**Request:**
-```
-AT+RESUME
-```
-
-**Response:**
-```json
-{
-  "ok": true,
-  "data": { "resumed": true }
-}
-```
-
-**State Change:** PAUSED → RECORDING
-
-**Side Effects:**
-- Creates new file with incremented index
-- Resumes DMIC capture
-- Continues in same session
-
-> **RTC sessions:** resume restarts the BLE stream from the current frame.
-> Response carries `{"resumed":true,"stream":true}`.
-
-**Error Cases:**
-- `{"ok":false,"msg":"Not paused"}` / `"Failed to resume recording"`
-
----
-
-##### AT+CANCEL - Cancel Transfer
+### AT+CANCEL - Cancel Transfer
 
 Cancel an ongoing file transfer.
 
@@ -981,9 +953,9 @@ AT+CANCEL
 
 ---
 
-#### 3.3.6 Storage Management
+## Storage Management
 
-##### AT+FORMAT - Format SD Card
+### AT+FORMAT - Format SD Card
 
 Format the SD card using FATFS. Deletes all recordings.
 
@@ -1007,9 +979,7 @@ AT+FORMAT
   before the format.
 - `{"ok":false,"msg":"Format failed"}` — `f_mkfs` did not succeed
 
----
-
-##### AT+AUTODEL - Auto-Delete Policy
+### AT+AUTODEL - Auto-Delete Policy
 
 Reads and stores the auto-delete policy. Every firmware up to v0.1.4 accepted
 the command and the Python SDK still sends it, so it is kept — and as it
@@ -1048,9 +1018,9 @@ AT+AUTODEL?
 
 ---
 
-#### 3.3.7 Configuration
+## Device Settings
 
-##### AT+MODE - Recording Mode
+### AT+MODE - Recording Mode
 
 Set recording mode preset.
 
@@ -1084,9 +1054,7 @@ Both presets are mono, and the encoder always builds with `CONFIG_CLIP_ENHANCED_
 - `{"ok":false,"msg":"Missing mode value"}` (bare `AT+MODE=`)
 - `{"ok":false,"msg":"Mode must be normal or enhanced"}`
 
----
-
-##### AT+BRIGHTNESS - OLED Brightness
+### AT+BRIGHTNESS - OLED Brightness
 
 Get or set the OLED display brightness (contrast). The value is saved to NVS and applied automatically on every boot.
 
@@ -1122,9 +1090,7 @@ AT+BRIGHTNESS?
 **Error Cases:**
 - `{"ok":false,"msg":"Brightness must be 0-255"}` / `"Invalid brightness"` / `"Missing brightness value"`
 
----
-
-##### AT+DEVICE - Device Name
+### AT+DEVICE - Device Name
 
 Get the device name and identifiers.
 
@@ -1155,9 +1121,7 @@ AT+DEVICE?
   sees in announcements (`AT+UDP`). Empty/`"unknown"` is never expected.
 - `sn`: factory serial number (`AT+SN`), empty if never written
 
----
-
-##### AT+NAME - User-Defined Device Name
+### AT+NAME - User-Defined Device Name
 
 Set or query a user-defined device name. This is stored persistently and survives reboots. It does not change the BLE name (`Clip XXXX`) or the access point's network name (`ClipAP_XXXX`). It is the DHCP hostname the device sends when it joins a router, so the router lists it under this name: letters and digits kept, every other character a dash (`Clip 828B` → `Clip-828B`). Without a device name the BLE name is used.
 
@@ -1212,9 +1176,11 @@ AT+NAME?
 
 ---
 
-##### AT+WIFI - WiFi AP Control
+## Wi-Fi and LAN Sync
 
-Control the WiFi Access Point for local file transfer.
+### AT+WIFI - Wi-Fi AP Control
+
+Control the Wi-Fi Access Point for local file transfer.
 
 **Request (Start):**
 ```
@@ -1253,7 +1219,7 @@ AT+WIFI?
 }
 ```
 
-> Sent over UDP, the reply would travel over the WiFi it turns off. It goes
+> Sent over UDP, the reply would travel over the Wi-Fi it turns off. It goes
 > out first and the teardown follows it 300 ms later, so over UDP the reply
 > means *accepted*: a client that has to know asks `AT+WIFI?` over BLE.
 
@@ -1283,7 +1249,7 @@ AT+WIFI?
 ```
 
 **Fields:**
-- `ssid`: WiFi SSID (ClipAP_XXXX, last 4 hex of chip ID)
+- `ssid`: Wi-Fi SSID (ClipAP_XXXX, last 4 hex of chip ID)
 - `password`: WPA2 password — **per-device, randomly generated at first boot**
   (8 printable characters, persisted in settings; read via `AT+WIFI?` over BLE).
   There is no universal default; a device that lost its settings generates a new one
@@ -1291,9 +1257,9 @@ AT+WIFI?
 - `port`: UDP transfer port (8089)
 - `running`: Whether AP is active
 - `connected`: Whether a client is connected
-- `mode`: `"ap"` (this command) or `"sta"` (see [AT+WSTA](#atwsta---wifi-sta-join-a-router))
+- `mode`: `"ap"` (this command) or `"sta"` (see [AT+WSTA](#atwsta---wi-fi-sta-join-a-router))
 - `supp`: wpa_supplicant state of the interface (`SCANNING`, `COMPLETED`, `none` = interface down)
-- `last_error`: outcome of the most recent WiFi bring-up, empty after a success
+- `last_error`: outcome of the most recent Wi-Fi bring-up, empty after a success
   (e.g. `ok ap@4458ms`, `ap:no_result@1`, `ready_to`, `cold_retry -116`) — the field
   has no console, so failures name their stage here
 
@@ -1303,34 +1269,34 @@ All fields are additive: a host written for the pre-STA firmware can ignore
 **State Change:** IDLE → WIFI_SYNC (on), WIFI_SYNC → IDLE (off)
 
 **Constraints:**
-- Cannot start WiFi while a recording runs **or is paused** — both keep the
+- Cannot start Wi-Fi while a recording runs **or is paused** — both keep the
   codec state the Wi-Fi bring-up needs; the answer is
   `"Cannot start WiFi in current state"`. Stop the recording first
-- Cannot start recording while WiFi is active
+- Cannot start recording while Wi-Fi is active
 - `AT+WIFI=on` always means **AP mode**: a running STA session is torn down first
 
-**Auto-off:** on battery the WiFi closes 5 minutes after the last thing that
+**Auto-off:** on battery the Wi-Fi closes 5 minutes after the last thing that
 used it (`CONFIG_CLIP_WIFI_IDLE_TIMEOUT_S`, 300; 0 disables) — a command or a
 file frame over UDP, a client joining or leaving the access point. It is the
 same rule with a client associated and in STA mode
-([AT+WSTA](#atwsta---wifi-sta-join-a-router)). While the charger supplies the
-device the WiFi stays up. Below the battery floor that refuses `AT+WIFI=on`,
+([AT+WSTA](#atwsta---wi-fi-sta-join-a-router)). While the charger supplies the
+device the Wi-Fi stays up. Below the battery floor that refuses `AT+WIFI=on`,
 an open session closes 30 s after its last use; a transfer in progress
 finishes first. `AT+WSTA=diag` counts these switch-offs as `idle_offs`. The
 device sends `{"event":"wifi","status":"off"}` when it closes by itself.
 
-**Bring-up robustness:** every WiFi start power-cycles the nRF7002. The first
+**Bring-up robustness:** every Wi-Fi start power-cycles the nRF7002. The first
 power-on after a long idle can miss the bus driver's fixed handshake windows;
 the firmware then retries once with a full RPU cold boot (~3 s more) instead
 of failing.
 
-**The BLE link during a WiFi session:** for as long as the WiFi is up the BLE
+**The BLE link during a Wi-Fi session:** for as long as the Wi-Fi is up the BLE
 link runs on a relaxed timing (75–112.5 ms connection interval, 16 s
-supervision timeout). A WiFi start on a link that is not yet on that timing
+supervision timeout). A Wi-Fi start on a link that is not yet on that timing
 changes it first — about 2 s longer on a connection younger than 5 s, where
 Zephyr holds the parameter request back. The link can still be lost while the
 nRF7002 is powered (a few percent of the starts, not resolved): then the
-reply to `AT+WIFI=on` never arrives although the WiFi comes up — reconnect
+reply to `AT+WIFI=on` never arrives although the Wi-Fi comes up — reconnect
 and ask `AT+WIFI?`. The same holds for `AT+WSTA=on` and `AT+WSTA=<ssid>,<psk>`.
 
 **Error Cases:**
@@ -1349,9 +1315,7 @@ and ask `AT+WIFI?`. The same holds for `AT+WSTA=on` and `AT+WSTA=<ssid>,<psk>`.
   actual state at response time, so `ok:true` always means the SSID is
   connectable.
 
----
-
-##### AT+WSTA - WiFi STA (join a router)
+### AT+WSTA - Wi-Fi STA (join a router)
 
 `AT+WIFI` makes the Clip an Access Point that the phone joins. `AT+WSTA` is the
 alternative: **the Clip joins the user's router** as a station, phone and Clip
@@ -1438,7 +1402,7 @@ AT+WSTA?
   `AT+START` answers `{"ok":false,"msg":"WiFi active, cannot record"}` (and
   the button shows *Cannot Record* / *WiFi Is On*). Send `AT+WSTA=off` first; the
   saved credentials reconnect with `AT+WSTA=on` afterwards.
-- The reverse holds too: `AT+WSTA` is refused (`"Cannot start WiFi in current
+- The reverse holds too: `AT+WSTA` is refused (`"Cannot start Wi-Fi in current
   state"`) while a recording runs or is paused.
 
 **Error Cases:**
@@ -1455,7 +1419,7 @@ AT+WSTA?
   `sta:dhcp_to@<try>` (no lease), `ready_to` / `rpu_boot=<n>` (radio did not come up).
 
 **Diagnostics (no console in the field):**
-- `AT+WSTA=scan` — active scan of both bands while WiFi is off (~4–20 s, powers
+- `AT+WSTA=scan` — active scan of both bands while Wi-Fi is off (~4–20 s, powers
   the radio up and down again):
   `{"ok":true,"data":{"scan":"done n=57 best=-25 st=0 | ASUS rssi=-61 band=0 ch=4 sec=1 mfp=0 | 4096ms"}}`
   — `n` BSSes found, strongest RSSI seen, scan status; then the configured
@@ -1497,7 +1461,7 @@ the device restarts about 3 minutes after the hang began, with
 `fault` = `wdt: main loop stalled` and `resetreas` 2. A device whose
 interrupts stopped restarts with `resetreas` 2 and `fault` empty.
 
-##### AT+WSCAN - Networks in Range (choose a router from a list)
+### AT+WSCAN - Networks in Range (choose a router from a list)
 
 `AT+WSTA=<ssid>,<psk>` needs the network's name typed in. `AT+WSCAN` lists
 what is in range, so a phone can offer a list instead: it scans both bands and
@@ -1569,12 +1533,10 @@ AT+WSCAN?<page>
 - `"Scan failed: <stage>"` — the radio did not come up (`ifup=<n>`, `req=<n>`)
   or the scan did not end (`timeout …`), the stages `AT+WSTA=scan` reports
 
----
-
-##### AT+UDP - Sync Server (phone-less LAN sync)
+### AT+UDP - Sync Server (phone-less LAN sync)
 
 Tells the device where a "sync server" lives so recordings can be pulled
-without a phone. The device never uploads by itself: **whenever WiFi comes
+without a phone. The device never uploads by itself: **whenever Wi-Fi comes
 up** (STA or AP) it sends one announcement to the server — the same event the
 phone gets over BLE, plus its id — and the server then pulls with the regular
 UDP protocol (`clip.sync-server` / `LanSyncServer` in the Python SDK, or the
@@ -1613,7 +1575,7 @@ AT+UDP?
 - `auto`: unattended sync. When set, the device joins the saved router by
   itself (`AT+WSTA` credentials) **after a recording stops**, **at boot** and
   **after the router dropped it** — but only while the card holds recordings.
-  Stored recording and WiFi are mutually exclusive, so such a session is a short
+  Stored recording and Wi-Fi are mutually exclusive, so such a session is a short
   window: it closes `window_s` seconds after the last transfer (a transfer or
   active RTC stream keeps it open) and the device sends the `off` event before
   leaving. Holding the physical button to start a new recording during an
@@ -1653,9 +1615,53 @@ to whoever knows the AP password — as before.
 - `"No server, use AT+UDP=<ip>,<port> first"` — `auto,1` needs a target
 - `"Usage: AT+UDP=auto,<0|1>"` / `"Failed to save setting"`
 
+### AT+WIFICFG - Wi-Fi Channel / Regulatory Domain
+
+Configure the Wi-Fi AP channel and 2-letter regulatory domain (applied on the
+next Wi-Fi start). Valid channels: **1–13 (2.4 GHz) or 36–165 (5 GHz)**.
+
+**Request (Set):**
+```
+AT+WIFICFG=36:US
+```
+
+**Request (Get):**
+```
+AT+WIFICFG?
+```
+
+**Response (Set):**
+```json
+{
+  "ok": true,
+  "msg": "Saved (apply on next WiFi start)",
+  "data": { "channel": 36, "reg_domain": "US" }
+}
+```
+
+> Set is the only command that returns both a `"msg"` (informational) and a
+> `"data"` echo.
+
+**Response (Get):**
+```json
+{
+  "ok": true,
+  "data": { "channel": 36, "reg_domain": "US" }
+}
+```
+
+**Error Cases:**
+- `{"ok":false,"msg":"Missing argument (format: channel:CC)"}` / `"usage: channel:CC e.g. 36:US"` (no colon / domain not 2 letters)
+- `"channel: 1-13 (2.4G) or 36-165 (5G)"` (invalid channel)
+- `"reg domain: 2-letter country"` (non-letters)
+
+> A lowercase reg domain is accepted and auto-uppercased (`36:us` → `US`).
+
 ---
 
-##### AT+USB - USB CDC+MSC Control
+## USB and Logging
+
+### AT+USB - USB CDC+MSC Control
 
 Enable or disable USB CDC (serial console) and MSC (mass storage / SD card access).
 
@@ -1710,9 +1716,7 @@ host and unmounted from the application. AT commands that need the card
 `{"ok":false,"msg":"USB MSC active, disable USB first"}`. `AT+USB=off`
 remounts the card for the firmware.
 
----
-
-##### AT+LOG - SD Log Backend Control
+### AT+LOG - SD Log Backend Control
 
 Control the SD card log backend (`/SD:/LOG`, rotating files). Useful for post-mortem
 debugging on a device without the UART console (e.g. the production image).
@@ -1771,7 +1775,9 @@ AT+LOG?
 
 ---
 
-##### AT+POWEROFF - Power Off
+## System
+
+### AT+POWEROFF - Power Off
 
 Shut down the device (enters ship mode for ultra-low power).
 
@@ -1800,9 +1806,7 @@ AT+POWEROFF
   buttons re-enabled, `{"event":"poweroff","status":"failed"}` pushed; an
   8-second failsafe reboot guards the whole sequence
 
----
-
-##### AT+PAIR - Bluetooth Pairing
+### AT+PAIR - Bluetooth Pairing
 
 **Request (Query):**
 ```
@@ -1872,9 +1876,7 @@ removing a card full of recordings can take FATFS minutes.
 - `"Recording or transfer active, stop first"` / `"USB MSC active, disable USB first"` — the guards
 - `"Failed to schedule SD erase"` — the reset did not start
 
----
-
-##### AT+GC - Cleanup Empty Sessions (on demand)
+### AT+GC - Cleanup Empty Sessions (on demand)
 
 Reclaims two classes of sessions and prunes empty REC/date/hour/minute
 directories:
@@ -1907,9 +1909,7 @@ AT+GC
 - `{"ok":false,"msg":"Recording active, stop first"}` / `"Transfer active, wait for it to finish"` / `"USB MSC active, eject first"` / `"OTA in progress"`
 - `"SD not mounted"` / `"Audio file open, retry in a moment"` / `"Cleanup failed"`
 
----
-
-##### AT+PURGE - Delete Every Recording
+### AT+PURGE - Delete Every Recording
 
 Deletes every session on the card, synced or not — what the app's *Purge*
 sends. (`AT+GC` keeps the unsynced ones; `AT+FORMAT` also recreates the
@@ -1939,9 +1939,7 @@ created, an I/O error); the card is empty only while it is 0.
 - `{"ok":false,"msg":"Recording active, stop first"}` / `"Transfer active, wait for it to finish"` / `"USB MSC active, eject first"` / `"OTA in progress"` / `"Data reset in progress, wait for the reboot"`
 - `"SD not mounted"` / `"Purge failed"`
 
----
-
-##### AT+SN - Product Serial Number
+### AT+SN - Product Serial Number
 
 Factory-written device serial number. Stored in the `sn` subtree of the
 LittleFS settings file — survives `AT+FACTORY` (which only resets config
@@ -1995,9 +1993,7 @@ first write is verified too (catches a station addressing the wrong device).
 > serial-number string descriptor is hwinfo chip-id derived (unique per
 > device) and is **not** the product SN.
 
----
-
-##### AT+FACTORY - Factory Reset
+### AT+FACTORY - Factory Reset
 
 Restore all settings to factory defaults.
 
@@ -2034,9 +2030,7 @@ AT+FACTORY=confirm
 
 **Warning:** Requires "confirm" parameter to prevent accidental execution.
 
----
-
-##### AT+REBOOT - Reboot Device
+### AT+REBOOT - Reboot Device
 
 Restart the device.
 
@@ -2058,9 +2052,7 @@ AT+REBOOT
 - Stops file transfer (if any)
 - Reboots device
 
----
-
-##### AT+DFU - Enter DFU/Recovery Mode
+### AT+DFU - Enter DFU/Recovery Mode
 
 Set the boot-mode retention register and reboot into MCUboot serial recovery
 (for USB/BLE firmware upgrade).
@@ -2087,92 +2079,50 @@ AT+DFU
 
 ---
 
-##### AT+WIFICFG - WiFi Channel / Regulatory Domain
-
-Configure the WiFi AP channel and 2-letter regulatory domain (applied on the
-next WiFi start). Valid channels: **1–13 (2.4 GHz) or 36–165 (5 GHz)**.
-
-**Request (Set):**
-```
-AT+WIFICFG=36:US
-```
-
-**Request (Get):**
-```
-AT+WIFICFG?
-```
-
-**Response (Set):**
-```json
-{
-  "ok": true,
-  "msg": "Saved (apply on next WiFi start)",
-  "data": { "channel": 36, "reg_domain": "US" }
-}
-```
-
-> Set is the only command that returns both a `"msg"` (informational) and a
-> `"data"` echo.
-
-**Response (Get):**
-```json
-{
-  "ok": true,
-  "data": { "channel": 36, "reg_domain": "US" }
-}
-```
-
-**Error Cases:**
-- `{"ok":false,"msg":"Missing argument (format: channel:CC)"}` / `"usage: channel:CC e.g. 36:US"` (no colon / domain not 2 letters)
-- `"channel: 1-13 (2.4G) or 36-165 (5G)"` (invalid channel)
-- `"reg domain: 2-letter country"` (non-letters)
-
-> A lowercase reg domain is accepted and auto-uppercased (`36:us` → `US`).
-
----
-
 ## Appendix A: Complete Command Reference
 
 ### Quick Reference Table
 
-| Command | Type | Purpose | Section |
-|---------|------|---------|---------|
-| AT+GSTAT | EXEC | Device status | 3.3.1 |
-| AT+TIME | SET/QUERY/EXEC | System time | 3.3.1 |
-| AT+VERSION | EXEC | Version information | 3.3.1 |
-| AT+BATT | QUERY/EXEC | Battery: %, mV, temperature, charger diagnostics | 3.3.1 |
-| AT+STORAGE | QUERY/EXEC | SD card storage statistics | 3.3.1 |
-| AT+DEVICE | QUERY/EXEC | Advertised device name | 3.3.7 |
-| AT+SN | SET/QUERY | Product serial number | 3.3.7 |
-| AT+START | EXEC/SET | Start a recording (`=<mode>` overrides the mode) | 3.3.2 |
-| AT+STOP | EXEC | Stop the recording | 3.3.2 |
-| AT+MARK | EXEC | Add a bookmark | 3.3.2 |
-| AT+LIST | SET/QUERY/EXEC | Sessions, session details, file list | 3.3.3 |
-| AT+MARKS | SET/QUERY/EXEC | Bookmarks of a session | 3.3.3 |
-| AT+DELETE | SET | Delete a session | 3.3.3 |
-| AT+DOWNLOAD | SET/EXEC | Start a file transfer | 3.3.4 |
-| AT+PAUSE | EXEC | Pause the recording | 3.3.5 |
-| AT+RESUME | EXEC | Resume the recording | 3.3.5 |
-| AT+CANCEL | EXEC | Cancel the transfer | 3.3.5 |
-| AT+FORMAT | EXEC | Format the SD card | 3.3.6 |
-| AT+AUTODEL | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) | 3.3.6 |
-| AT+MODE | SET/QUERY/EXEC | Recording mode | 3.3.7 |
-| AT+BRIGHTNESS | SET/QUERY/EXEC | OLED brightness | 3.3.7 |
-| AT+NAME | SET/QUERY | User-defined device name | 3.3.7 |
-| AT+WIFI | SET/QUERY | Access-point mode (`<on|off>`); bare `AT+WIFI` asks for the argument | 3.3.7 |
-| AT+WSTA | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` | 3.3.7 |
-| AT+WSCAN | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) | 3.3.7 |
-| AT+UDP | SET/QUERY/EXEC | Sync server for phone-less LAN sync | 3.3.7 |
-| AT+WIFICFG | SET/QUERY | Wi-Fi channel and regulatory domain | 3.3.7 |
-| AT+USB | SET/QUERY | USB CDC and mass storage (`<on|off>`); bare `AT+USB` asks for the argument | 3.3.7 |
-| AT+LOG | SET/QUERY/EXEC | SD log backend level | 3.3.7 |
-| AT+PAIR | SET/QUERY | Bluetooth pairing | 3.3.7 |
-| AT+FACTORY | SET/EXEC | Factory reset | 3.3.7 |
-| AT+POWEROFF | EXEC | Power off | 3.3.7 |
-| AT+REBOOT | EXEC | Reboot | 3.3.7 |
-| AT+DFU | EXEC | Reboot into MCUboot recovery | 3.3.7 |
-| AT+GC | EXEC | Remove empty session leftovers | 3.3.7 |
-| AT+PURGE | EXEC | Delete every recording, synced or not | 2.4.4 |
+Every command links to its section on this page.
+
+| Command | Type | Purpose |
+|---------|------|---------|
+| [AT+GSTAT](#atgstat---get-device-status) | EXEC | Device status |
+| [AT+TIME](#attime---system-time) | SET/QUERY/EXEC | System time |
+| [AT+VERSION](#atversion---version-information) | EXEC | Version information |
+| [AT+BATT](#atbatt---battery-status) | QUERY/EXEC | Battery: %, mV, temperature, charger diagnostics |
+| [AT+STORAGE](#atstorage---sd-card-storage-info) | QUERY/EXEC | SD card storage statistics |
+| [AT+START](#atstart---start-recording) | EXEC/SET | Start a recording (`=<mode>` overrides the mode) |
+| [AT+STOP](#atstop---stop-recording) | EXEC | Stop the recording |
+| [AT+MARK](#atmark---add-bookmark) | EXEC | Add a bookmark |
+| [AT+PAUSE](#atpause---pause-recording) | EXEC | Pause the recording |
+| [AT+RESUME](#atresume---resume-recording) | EXEC | Resume the recording |
+| [AT+LIST](#atlist---list-sessionsfiles) | SET/QUERY/EXEC | Sessions, session details, file list |
+| [AT+DELETE](#atdelete---delete-session) | SET | Delete a session |
+| [AT+MARKS](#atmarks---get-session-bookmarks) | SET/QUERY/EXEC | Bookmarks of a session |
+| [AT+DOWNLOAD](#atdownload---download-file) | SET/EXEC | Start a file transfer |
+| [AT+CANCEL](#atcancel---cancel-transfer) | EXEC | Cancel the transfer |
+| [AT+FORMAT](#atformat---format-sd-card) | EXEC | Format the SD card |
+| [AT+AUTODEL](#atautodel---auto-delete-policy) | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) |
+| [AT+MODE](#atmode---recording-mode) | SET/QUERY/EXEC | Recording mode |
+| [AT+BRIGHTNESS](#atbrightness---oled-brightness) | SET/QUERY/EXEC | OLED brightness |
+| [AT+DEVICE](#atdevice---device-name) | QUERY/EXEC | Advertised device name |
+| [AT+NAME](#atname---user-defined-device-name) | SET/QUERY | User-defined device name |
+| [AT+WIFI](#atwifi---wi-fi-ap-control) | SET/QUERY | Access-point mode (`<on|off>`); bare `AT+WIFI` asks for the argument |
+| [AT+WSTA](#atwsta---wi-fi-sta-join-a-router) | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` |
+| [AT+WSCAN](#atwscan---networks-in-range-choose-a-router-from-a-list) | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) |
+| [AT+UDP](#atudp---sync-server-phone-less-lan-sync) | SET/QUERY/EXEC | Sync server for phone-less LAN sync |
+| [AT+WIFICFG](#atwificfg---wi-fi-channel--regulatory-domain) | SET/QUERY | Wi-Fi channel and regulatory domain |
+| [AT+USB](#atusb---usb-cdcmsc-control) | SET/QUERY | USB CDC and mass storage (`<on|off>`); bare `AT+USB` asks for the argument |
+| [AT+LOG](#atlog---sd-log-backend-control) | SET/QUERY/EXEC | SD log backend level |
+| [AT+POWEROFF](#atpoweroff---power-off) | EXEC | Power off |
+| [AT+PAIR](#atpair---bluetooth-pairing) | SET/QUERY | Bluetooth pairing |
+| [AT+GC](#atgc---cleanup-empty-sessions-on-demand) | EXEC | Remove empty session leftovers |
+| [AT+PURGE](#atpurge---delete-every-recording) | EXEC | Delete every recording, synced or not |
+| [AT+SN](#atsn---product-serial-number) | SET/QUERY | Product serial number |
+| [AT+FACTORY](#atfactory---factory-reset) | SET/EXEC | Factory reset |
+| [AT+REBOOT](#atreboot---reboot-device) | EXEC | Reboot |
+| [AT+DFU](#atdfu---enter-dfurecovery-mode) | EXEC | Reboot into MCUboot recovery |
 
 ## Appendix B: Example Sessions
 
@@ -2235,18 +2185,17 @@ Device: <TRANSFER_DONE "20240203100000" count=30>
 
 **Optimal Configuration:** MTU 517
 
-### WiFi UDP Transfer Rates
+### Wi-Fi UDP Transfer Rates
 
 | Scenario | Throughput | 1MB Time |
 |----------|------------|----------|
-| Typical WiFi | ~500 KB/s | ~2s |
+| Typical Wi-Fi | ~500 KB/s | ~2s |
 
 ### Memory Usage
 
 The 1.0.0 application image, measured (the tables behind these figures and
 how they were taken are in the firmware architecture,
-[§5.1](../firmware/architecture.md#51-thread-overview) and
-[§9.1](../firmware/architecture.md#91-key-memory-consumers)):
+[Threads and Memory](../firmware/architecture/threads-and-memory.md)):
 
 | Resource | Figure |
 |----------|--------|

@@ -82,7 +82,7 @@ that and does not change the state.
 - `linker/` — the bound under the serial-number page
 
 The design is described in
-[docs/firmware/architecture.md](../../docs/firmware/architecture.md).
+[docs/firmware/architecture/index.md](../../docs/firmware/architecture/index.md).
 
 ## Connecting
 
@@ -104,7 +104,7 @@ server can pull new recordings without a phone.
 ## Documentation
 
 - [docs/firmware/index.md](../../docs/firmware/index.md) — what the firmware does
-- [docs/firmware/architecture.md](../../docs/firmware/architecture.md) — system architecture
+- [docs/firmware/architecture/index.md](../../docs/firmware/architecture/index.md) — system architecture
 - [docs/firmware/build.md](../../docs/firmware/build.md) — toolchain, build, flash, image size budget
 - [docs/firmware/power.md](../../docs/firmware/power.md) — idle power budget and regulators
 - [docs/firmware/custom-app.md](../../docs/firmware/custom-app.md) — custom apps, OTA, DFU recovery

@@ -1,3 +1,7 @@
+---
+description: "How the reSpeaker Clip reports itself: the device and connection state machines, the unsolicited event notifications, and what the button does in each state."
+---
+
 # States, Events and the Button
 
 
@@ -40,16 +44,16 @@ table is in the
 `state_change` event: `IDLE`, `RECORDING`, `PAUSED`, `WIFI_SYNC`
 (`UNINITIALIZED` only while booting).
 
-- **IDLE**: Ready to record, download, or start WiFi
+- **IDLE**: Ready to record, download, or start Wi-Fi
 - **RECORDING**: Actively recording audio
 - **PAUSED**: Recording paused — still a recording
-- **WIFI_SYNC**: WiFi session active (access point or router mode), downloads available
+- **WIFI_SYNC**: Wi-Fi session active (access point or router mode), downloads available
 
 **Constraints:**
-- WiFi cannot be started while a recording runs **or is paused**: `AT+WIFI=on`
+- Wi-Fi cannot be started while a recording runs **or is paused**: `AT+WIFI=on`
   and `AT+WSTA` answer `Cannot start WiFi in current state`. Stop the
   recording first.
-- A stored SD recording cannot be started while WiFi is up, in either mode:
+- A stored SD recording cannot be started while Wi-Fi is up, in either mode:
   `AT+START` (normal/enhanced) is refused. `AT+START=rtc` (non-enhanced live
   stream) **is** allowed from `WIFI_SYNC` (moves to `RECORDING`, and `STOP`
   returns to `WIFI_SYNC` while Wi-Fi remains up; `WIFI_OFF` during a UDP RTC
@@ -111,7 +115,7 @@ table is in the
 - TRANSMITTING → IDLE: `AT+CANCEL` OR completion OR timeout OR transport disconnect (auto-cancel)
 
 > There is **no PAUSED transfer state**. `AT+PAUSE`/`AT+RESUME` act on
-> recording only ([Section 3.3.5](at-commands.md#335-recording-control)). If the transport drops mid-transfer, the
+> recording only ([recording control](at-commands.md#recording-control)). If the transport drops mid-transfer, the
 > device cancels the transfer and returns to IDLE; the client resumes with
 > `AT+DOWNLOAD=<session_id>:<next_file>` ([Section 4.6](ble-file-transfer.md#46-resume-from-file)).
 
@@ -222,7 +226,7 @@ Sent when a bookmark is added during recording.
 - `session`: Session ID
 - `mark_count`: Total number of bookmarks in the session after this mark
 
-#### 7.1.3 Connection / WiFi / USB / Storage Events
+#### 7.1.3 Connection / Wi-Fi / USB / Storage Events
 
 Other state-change events use the generic two-field form
 `{"event":"<name>","status":"<status>"}` (built by `ble_notify_event`):
@@ -230,7 +234,7 @@ Other state-change events use the generic two-field form
 | `event` | `status` | Trigger |
 |---------|----------|---------|
 | `ble` | `connected` / `disconnected` | A central connects / disconnects |
-| `wifi` | `on` / `off` | WiFi AP started / stopped (manual or auto-off) |
+| `wifi` | `on` / `off` | Wi-Fi AP started / stopped (manual or auto-off) |
 | `usb` | `on` / `off` | USB CDC enabled / disabled (cable, 10-min auto-off, or `AT+USB`) |
 | `storage` | `full` | SD card crosses the storage-full threshold; recording is refused |
 | `rtc` | `timeout` | RTC session aborted — no `AT+DOWNLOAD` within the start timeout ([Section 4.8](ble-file-transfer.md#48-rtc-live-streaming)) |
@@ -255,7 +259,7 @@ Real-time audio energy data is sent via the Audio Visualization characteristic (
 
 ### 7.3 BLE Event Notifications
 
-Connection, WiFi, USB, and storage events are documented in Section 7.1.3 —
+Connection, Wi-Fi, USB, and storage events are documented in Section 7.1.3 —
 they all use the generic `{"event":"<name>","status":"<value>"}` form (e.g.
 `{"event":"ble","status":"connected"}`) on the Response Send characteristic.
 There is no separate `{"ok":true,"event":"connected"}` message format.
@@ -295,7 +299,7 @@ The device has a single user button (GPIO1.15, active-low) with multi-level pres
 1. At 1s hold → Stop recording immediately + vibrate
 2. Continue holding → Enter power-off flow
 
-**Idle / Error / WiFi Sync:**
+**Idle / Error / Wi-Fi Sync:**
 1. At 1s hold → Vibrate to confirm threshold (in `WIFI_SYNC`, only when an unattended `AT+UDP=auto,1` sync window is active; manual Wi-Fi refuses recording)
 2. Continue holding to about 3s → Enter power-off flow
 3. On release before that → Start recording (in an unattended `AT+UDP=auto,1` window, cancels any pull, closes Wi-Fi and starts recording automatically; in manual `WIFI_SYNC`, shows *Cannot Record* / *WiFi Is On*)
