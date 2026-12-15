@@ -758,10 +758,21 @@ class WiFiSync:
             else:
                 print(" Failed")
 
-        # Delete session from device if requested
-        if delete_after and files_received > 0:
+        # The device ends a cancelled or a failed transfer with the same
+        # TRANSFER_DONE a complete one sends, so the files that did arrive
+        # are not the session. Only a session that is whole here may be
+        # deleted from the device (a resume starts after the first files).
+        expected_files = total_files
+        if start_file and start_file[:4].isdigit():
+            expected_files = max(0, total_files - (int(start_file[:4]) - 1))
+        complete = expected_files > 0 and files_received >= expected_files
+
+        if delete_after and complete:
             print(f"  Deleting session from device...")
             time.sleep(0.3)  # Wait for device to finish transfer cleanup
             self.delete_session(session_id)
+        elif delete_after:
+            print(f"  {files_received} of {expected_files} file(s) arrived: "
+                  f"{session_id} is kept on the device")
 
-        return files_received > 0
+        return complete

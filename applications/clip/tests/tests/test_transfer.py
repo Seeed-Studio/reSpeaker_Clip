@@ -419,3 +419,99 @@ class TestAlreadySynced:
         assert result["file_count"] == 1
         assert [f["name"] for f in result["files"]] == ["0001.opus"]
         assert Path(result["merged_file"]).name == f"{session_id}.opus"
+
+    async def test_a_synced_session_missing_from_this_disk_is_downloaded_not_deleted(
+            self, tmp_path: Path, monkeypatch):
+        """The device says the session is synced, but this disk does not
+        hold it (synced elsewhere, or the files were removed). ``--delete``
+        used to erase the device copy as "already synced"."""
+        monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.1)
+        session_id = "20261210120000"
+        commands = DeletableSyncedCommands(session_id)
+        device = OkDevice({"0001.opus": b"\x02\x03audio"})
+
+        result = await SessionSync(device, commands).sync(
+            session_id, tmp_path, delete_after=True)
+
+        assert result["status"] == "synced" and result["complete"] is True
+        assert (tmp_path / "0001.opus").read_bytes() == b"\x02\x03audio"
+        assert commands.deleted == [session_id]
+
+
+class DeletableSyncedCommands(SyncedCommands):
+    def __init__(self, session_id: str):
+        super().__init__(session_id)
+        self.deleted: list[str] = []
+
+    async def delete_session(self, session_id: str):
+        self.deleted.append(session_id)
+
+
+class RecordingCommands(DeletableSyncedCommands):
+    """The session lists ``files`` chunks, none of them synced yet."""
+
+    def __init__(self, session_id: str, files: int):
+        super().__init__(session_id)
+        self.files = files
+
+    async def get_session_info(self, session_id: str):
+        return SessionInfo(id=session_id, files=self.files, size=5, synced_files=0)
+
+
+class OkDevice(FakeDevice):
+    """AT+DOWNLOAD is accepted; the files arrive as the fake lists them."""
+
+    async def send_command(self, command: str, **kwargs):
+        return {"ok": True}
+
+    def _clear_file_state(self):
+        # The real device drops its buffers here; the fake is the buffers.
+        self._canceled = False
+
+
+class EndedDevice(OkDevice):
+    """TRANSFER_DONE is already there when the download looks: what the
+    device shows after AT+CANCEL or after a file it could not read."""
+
+    @property
+    def _transfer_complete(self):
+        return True
+
+    @_transfer_complete.setter
+    def _transfer_complete(self, value):
+        pass
+
+
+@pytest.mark.unit
+class TestIncompleteSync:
+    """The device ends a cancelled or a failed transfer with the same
+    TRANSFER_DONE a complete one sends. That used to count as a sync, and
+    ``--delete`` then removed the session with the files that never came."""
+
+    async def test_a_transfer_that_ends_early_is_incomplete_and_kept(
+            self, tmp_path: Path, monkeypatch):
+        monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.1)
+        session_id = "20261210120000"
+        commands = RecordingCommands(session_id, files=2)
+        device = EndedDevice({"0001.opus": b"\x02\x03audio"})
+
+        result = await SessionSync(device, commands).sync(
+            session_id, tmp_path, delete_after=True)
+
+        assert result["status"] == "incomplete"
+        assert result["complete"] is False
+        assert result["file_count"] == 1
+        assert (tmp_path / "0001.opus").read_bytes() == b"\x02\x03audio"
+        assert commands.deleted == []
+
+    async def test_a_whole_transfer_is_deleted_after(self, tmp_path: Path, monkeypatch):
+        monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.1)
+        session_id = "20261210120000"
+        commands = RecordingCommands(session_id, files=1)
+        device = OkDevice({"0001.opus": b"\x02\x03audio"})
+
+        result = await SessionSync(device, commands).sync(
+            session_id, tmp_path, delete_after=True)
+
+        assert result["status"] == "synced" and result["complete"] is True
+        assert commands.deleted == [session_id]

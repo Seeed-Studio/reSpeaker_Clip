@@ -9,7 +9,7 @@ import pytest
 
 import clip.transfer
 from clip import ClipClient
-from clip.exceptions import TransferTimeoutError
+from clip.exceptions import TransferError, TransferTimeoutError
 from clip.transfer import FileReceiver
 
 from conftest import FakeTransport
@@ -228,6 +228,45 @@ async def test_ble_never_completes_without_transfer_done(tmp_path: Path, monkeyp
         await receiver.wait(0.3)
 
 
+@pytest.mark.asyncio
+async def test_transfer_done_before_the_last_file_is_not_a_complete_transfer(tmp_path: Path) -> None:
+    # AT+CANCEL, or a file the device could not read, ends the transfer with
+    # the same TRANSFER_DONE a success sends.  Two of three files on the
+    # disk is not the session, whatever the frame says.
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=3)
+    _file(transport, receiver, "0001.opus", b"first")
+    _file(transport, receiver, "0002.opus", b"second")
+    receiver.feed(_done(2))
+    with pytest.raises(TransferError, match="2 of 3"):
+        await receiver.wait(1.0)
+    assert receiver.transferred_file_count == 0
+    assert [f.name for f in receiver.files] == ["0001.opus", "0002.opus"]
+
+
+@pytest.mark.asyncio
+async def test_ble_transfer_done_before_the_last_file_is_not_complete_either(tmp_path: Path) -> None:
+    receiver = FileReceiver(FakeTransport(), SID, tmp_path, udp=False, expected_files=2)
+    receiver.feed(_start("0001.opus", 5))
+    receiver.feed(_data(0, b"first"))
+    receiver.feed(_end(b"first"))
+    receiver.feed(_done(1))
+    with pytest.raises(TransferError, match="1 of 2"):
+        await receiver.wait(1.0)
+
+
+@pytest.mark.asyncio
+async def test_a_session_without_a_file_count_ends_on_transfer_done(tmp_path: Path) -> None:
+    # A recording that is still running lists no file count to compare with.
+    receiver = FileReceiver(FakeTransport(), SID, tmp_path, udp=False, expected_files=None)
+    receiver.feed(_start("0001.opus", 5))
+    receiver.feed(_data(0, b"first"))
+    receiver.feed(_end(b"first"))
+    receiver.feed(_done(1))
+    await receiver.wait(1.0)
+    assert receiver.transferred_file_count == 1
+
+
 def _details(files: int, *, synced: int = 0) -> dict:
     return {"ok": True, "data": {"files": files, "size": 24, "synced": synced, "bookmarks": 0,
                                  "channels": 1, "sample_rate": 16000, "mode": "normal"}}
@@ -294,3 +333,30 @@ async def test_download_with_a_file_missing_from_the_card_still_times_out(tmp_pa
             await client.download_session(SID, tmp_path, timeout=0.5)
     assert transport.acks == [True]
     assert transport.commands[-1] == "AT+CANCEL"
+
+
+class _EarlyEndDevice(_UdpDevice):
+    """Ends the transfer with TRANSFER_DONE once the files are streamed,
+    the way the firmware does after AT+CANCEL or a failed file."""
+
+    def __init__(self, files: int, sent: int) -> None:
+        super().__init__(files, missing=set(range(sent + 1, files + 1)))
+        self._sent = sent
+
+    async def send_command(self, command: str, *, timeout: float) -> dict:
+        response = await super().send_command(command, timeout=timeout)
+        if command.startswith("AT+DOWNLOAD="):
+            self._emit_file_frame(_done(self._sent))
+        return response
+
+
+@pytest.mark.asyncio
+async def test_download_session_fails_when_the_device_ends_before_the_last_file(tmp_path: Path) -> None:
+    # What `clip.sync --delete` and `clip.sync-server --delete` stand on: a
+    # session that did not arrive whole raises, so nothing deletes it.
+    transport = _EarlyEndDevice(files=3, sent=2)
+    async with ClipClient(transport) as client:
+        with pytest.raises(TransferError, match="2 of 3"):
+            await client.download_session(SID, tmp_path, timeout=5.0)
+    assert transport.commands[-1] == "AT+CANCEL"
+    assert sorted(p.name for p in tmp_path.rglob("*.opus")) == ["0001.opus", "0002.opus"]

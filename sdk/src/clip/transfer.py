@@ -53,7 +53,9 @@ class FileReceiver:
         # How many files this run is sent (a resume starts later in the
         # session).  Over UDP that is all it takes to know the transfer is
         # complete; over BLE a session that is still being recorded grows
-        # while it is read, so there TRANSFER_DONE is the only end.
+        # while it is read, so there TRANSFER_DONE is the only end.  On both
+        # TRANSFER_DONE before the last expected file ends the transfer with
+        # an error: the device sends it after a cancel or a failure too.
         self.expected_files = expected_files
         self._all_files_in = asyncio.Event()
         self.done = asyncio.Event()
@@ -210,10 +212,10 @@ class FileReceiver:
         self._part_path = None
         self._final_path = None
         self._filename = None
+        # Names, not arrivals: a file whose ACK was lost is sent again.
+        self._verified_names.add(downloaded.name)
         if self.udp:
             self.transport.send_file_ack(True)
-            # Names, not arrivals: a file whose ACK was lost is sent again.
-            self._verified_names.add(downloaded.name)
             if self.expected_files and len(self._verified_names) >= self.expected_files:
                 self._all_files_in.set()
 
@@ -223,6 +225,16 @@ class FileReceiver:
         if frame.session_id != self.session_id:
             raise TransferError(
                 f"TRANSFER_DONE belongs to {frame.session_id}, not requested {self.session_id}"
+            )
+        # The firmware sends this same frame after AT+CANCEL and after every
+        # failed file, with no status in it.  A session that lists its files
+        # is over only when each one is verified here: "some files arrived"
+        # must not read as success to a caller that deletes afterwards.
+        received = len(self._verified_names)
+        if self.expected_files is not None and received < self.expected_files:
+            raise TransferError(
+                f"transfer of session {self.session_id} ended after "
+                f"{received} of {self.expected_files} files"
             )
         self.transferred_file_count = frame.file_count
         self.done.set()

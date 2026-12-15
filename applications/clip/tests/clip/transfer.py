@@ -433,7 +433,12 @@ class SessionSync(FileTransfer):
         # Check if already synced (all files exist locally)
         # Skip this check in continuous mode or when force=True - always check for new files
         # Do this check BEFORE calculating start_file to avoid incorrect resumption
-        if not force and not continuous and total_files > 0 and synced_files >= total_files:
+        # The device's synced count alone is not enough: a session synced
+        # once and since removed from this disk is not here, so it is
+        # downloaded again below instead of being deleted as already synced.
+        if (not force and not continuous and total_files > 0
+                and synced_files >= total_files
+                and len(existing_files) >= total_files):
             merged_path = output_dir / f"{session_id}.opus"
             result = {
                 "session_id": session_id,
@@ -501,9 +506,21 @@ class SessionSync(FileTransfer):
         )
         result["status"] = "synced"
 
-        # Delete from device if requested
+        # The whole session must be on this disk before the device copy may
+        # go: the device ends a cancelled or a failed transfer with the same
+        # TRANSFER_DONE, so files that did arrive are not a sync. The chunks
+        # in the directory are counted, not only this run's files: a resume
+        # starts in the middle of the session.
+        on_disk = len(self._chunk_files(output_dir))
+        result["complete"] = total_files > 0 and on_disk >= total_files
+        if not continuous and total_files > 0 and on_disk < total_files:
+            result["status"] = "incomplete"
+            logger.warning("%s: %d of %d file(s) on the disk, kept on the device",
+                           session_id, on_disk, total_files)
+
+        # Delete from device if requested, and only for a whole session
         # Note: In continuous mode, recording is still active so we should not delete
-        if delete_after and not continuous and result["file_count"] > 0:
+        if delete_after and not continuous and result["complete"]:
             try:
                 await self.commands.delete_session(session_id)
             except Exception:

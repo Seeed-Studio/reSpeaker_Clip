@@ -576,6 +576,36 @@ class TestWiFiSync:
 
         assert sync.download_session("20261208112001", temp_dir, convert_ogg=False) is False
 
+    def test_transfer_done_after_one_of_two_files_keeps_the_session(self, temp_dir, monkeypatch):
+        """The device sends TRANSFER_DONE after AT+CANCEL and after a file it
+        could not read, with nothing in the frame that says so. One file of
+        two used to count as a sync, and ``--delete`` then removed the
+        session together with the file that never arrived."""
+        from clip.wifi import UDP_FRAME_TRANSFER_DONE, WiFiSync
+
+        sid = "20261208112002"
+        sid_bytes = sid.encode()
+        audio = bytes(range(256)) * 4
+        sync = WiFiSync()
+        sync.sock = FakeUdpSocket([
+            _at_resp({"ok": True, "data": {"files": 2, "size": 2048}}),
+            _at_resp({"ok": True, "data": {"files": 2, "size": 2048}}),
+            bytes([UDP_FRAME_FILE_START, 9]) + b"0001.opus" + struct.pack("<I", len(audio)),
+            _data_frame(0, audio[:1024]),
+            _data_frame(1, audio[1024:]),
+            bytes([UDP_FRAME_FILE_END]) + struct.pack("<I", binascii.crc32(audio) & 0xFFFFFFFF),
+            bytes([UDP_FRAME_TRANSFER_DONE, len(sid_bytes)]) + sid_bytes + struct.pack("<I", 1),
+        ])
+        sync._connected = True
+        deleted = []
+        monkeypatch.setattr(sync, "delete_session", deleted.append)
+
+        ok = sync.download_session(sid, temp_dir, convert_ogg=False, delete_after=True)
+
+        assert ok is False
+        assert deleted == []
+        assert (temp_dir / "Clip" / sid / "0001.opus").read_bytes() == audio
+
     def test_list_sessions_asks_for_a_lost_page_again(self):
         from clip.wifi import WiFiSync
 
