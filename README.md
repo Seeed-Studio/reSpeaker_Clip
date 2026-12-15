@@ -2,6 +2,7 @@
 
 # reSpeaker Clip
 
+[![Buy at Seeed Studio](https://img.shields.io/badge/Buy-Seeed%20Studio-43801a)](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html)
 [![firmware](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware.yml)
 [![firmware-images](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware-images.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/firmware-images.yml)
 [![python-tests](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/python-tests.yml/badge.svg)](https://github.com/Seeed-Studio/reSpeaker_Clip/actions/workflows/python-tests.yml)
