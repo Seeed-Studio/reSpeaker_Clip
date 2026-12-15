@@ -23,6 +23,7 @@ pytest                                   # no hardware needed
 | `ble` | `bleak`, for `BleTransport` |
 | `dfu` | `pyserial`, for `clip.dfu` (USB serial-recovery flashing) |
 | `web` | FastAPI and uvicorn, for the `clip.web` browser panel |
+| `wifi` | nothing to install — `clip.wifi` drives the host's own network tool (`nmcli`, `networksetup`, `netsh`) |
 | `examples` | what the RTC examples need (an Opus decoder, NumPy) |
 | `dev` | pytest |
 
@@ -51,7 +52,7 @@ skip the scan. Pairing is Just Works — no PIN.
 
 ```python
 async with ClipClient(BleTransport(name="Clip")) as clip:
-    await clip.set_time(0)                       # sync the clock to the host time
+    await clip.set_time(datetime.now(timezone.utc))   # from datetime import datetime, timezone — an int Unix timestamp works too
     session_id = await clip.start_recording(mode="enhanced")
     await asyncio.sleep(30)
     await clip.stop_recording()
@@ -110,7 +111,7 @@ The same tools can be run from the source tree without installing:
 | Sync server | `sync_server()`, `set_sync_server(host, port)`, `set_unattended_sync(enabled)`, `clear_sync_server()`, plus `LanSyncServer` / `clip.sync-server` for unattended LAN pulls |
 | Factory tooling | `device_identity()`, `write_serial_number(sn, mac=None)` |
 | Power and maintenance | `reboot()`, `enter_dfu()`, `power_off(confirm=True)`, `format_storage(confirm=True)`, `reset_pairing(confirm=True)`, `factory_reset(confirm=True)` |
-| Live stream | `start_rtc()`, `stream_rtc()`, `StreamReceiver`, `JitterBuffer` — see [RTC live streaming](rtc-streaming.md) |
+| Live stream | `start_rtc()`, `stream_rtc()`; the receiver and the playback buffer live in their own modules, `clip.stream.StreamReceiver` and `clip.jitter.JitterBuffer` — see [RTC live streaming](rtc-streaming.md) |
 
 The complete reference, with every model and exception, lives with the SDK:
 

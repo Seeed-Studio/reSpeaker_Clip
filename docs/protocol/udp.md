@@ -149,18 +149,26 @@ Field: type  sid_len  session_id   file_count (4)
 | type | 1 | 0x12 |
 | sid_len | 1 | Session ID length |
 | session_id | sid_len | UTF-8 session ID |
-| file_count | 4 | Total files transferred (uint32 LE) |
+| file_count | 4 | Files acknowledged when the transfer ended (uint32 LE) |
 
-Sent **once**, after the last file's `FILE_ACK` (the session is marked synced
-before it goes out). Unlike `FILE_END` it is not repeated, so on a lossy link
-that one datagram can go missing. A client that has received and acknowledged
-every expected file already has the complete transfer: the Python library in
-`applications/clip/tests` and the Python SDK in `sdk/` wait 3 s for
-`TRANSFER_DONE` and then finish; so do the Flutter, Android and iOS SDKs. A
-file the device sends again (the ACK of its first copy was lost) is
-acknowledged before the transfer is taken as complete. Over BLE the frame is
-the only end: a session that is still being recorded grows while it is read,
-so a file count proves nothing there.
+Sent **once**, after the last file's `FILE_ACK` (the acknowledged count is
+saved as the session's `synced` files before it goes out). Unlike `FILE_END`
+it is not repeated, so on a lossy link that one datagram can go missing. A
+client that has received and acknowledged every expected file already has the
+complete transfer: the Python library in `applications/clip/tests` and the
+Python SDK in `sdk/` wait 3 s for `TRANSFER_DONE` and then finish; so do the
+Flutter, Android and iOS SDKs. A file the device sends again (the ACK of its
+first copy was lost) is acknowledged before the transfer is taken as
+complete. Over BLE the frame is the only end: a session that is still being
+recorded grows while it is read, so a file count proves nothing there.
+
+The frame carries **no status**: the device sends the same one after
+`AT+CANCEL` and after a transfer that stopped on an error (a file it could not
+read, a send that failed), with the files acknowledged so far as `file_count`.
+So the frame alone does not make a download complete — a client compares the
+files it verified itself with the count the session lists, and one that
+deletes sessions after syncing them (`--delete`) keeps a session whose last
+files never arrived.
 
 ### AT_RESP (0x20) — Server→Client
 
@@ -299,8 +307,13 @@ Client                              Server
   send TRANSFER_DONE, state reset) runs in the transfer thread.
 - **Pause/resume**: `AT+PAUSE` / `AT+RESUME` control **recording only** — they do not
   pause or resume an in-flight transfer. There is no transfer-level pause.
-- **Record while syncing**: the device supports recording and WiFi sync concurrently
-  (see `applications/clip/tests/tools/record.py`, "Record and sync in real-time").
+- **No stored recording beside Wi-Fi**: `AT+WIFI=on` and `AT+WSTA` are refused
+  while a recording runs or is paused, and `AT+START` is refused while the Wi-Fi
+  is up, so a UDP download never runs beside a recording. What does run beside
+  Wi-Fi is the live stream (`AT+START=rtc`, non-enhanced mode,
+  [Section 4.8](ble-file-transfer.md#48-rtc-live-streaming)). Recording while a
+  download runs is a Bluetooth combination
+  (`applications/clip/tests/tools/record.py`).
 
 ---
 

@@ -55,6 +55,10 @@ lazily on the next storage operation; values refresh then.
   transfer by itself once every file it expects has passed its CRC32
   (see [How a transfer ends](transfers.md#how-a-transfer-ends)). A timeout
   there means a file is really missing from the card.
+- `TransferError: ... ended after 2 of 3 files` — the device ended the
+  transfer before the last file (it was cancelled, or could not read a
+  file). The files that arrived are on the disk and nothing was deleted;
+  download again to resume.
 - Wi-Fi interference: prefer 5 GHz channels when close, 2.4 GHz at
   range; change with `set_wifi_config()` and restart the AP.
 
@@ -62,9 +66,19 @@ lazily on the next storage operation; values refresh then.
 
 The firmware runs under MCUboot with USB serial recovery: hold the
 button while plugging USB (or `AT+DFU`, or open the USB CDC port at
-1200 baud) and upload a release `*-signed.bin` / `*-ota.zip` — see the
-repository's [docs/guide/firmware-update.md](../../docs/guide/firmware-update.md). BLE OTA via
-`nrfutil`/nRF Connect works without opening the case.
+1200 baud) and upload a release `*-signed.bin` / `*-ota.zip`. The SDK's
+own flasher does the whole round trip from the charging base — it finds
+the port, triggers the 1200-baud reboot into the bootloader and uploads:
+
+```sh
+python -m pip install -e '.[dfu]'
+clip.dfu --ports                                  # which Clip ports this computer sees
+clip.dfu clip-v1.0.0-production-signed.bin        # the app only (the signed.bin)
+```
+
+Without a cable, BLE OTA via `nrfutil`/nRF Connect works without opening the
+case. Both paths, and the recovery screen on the OLED, are described in the
+repository's [Firmware update guide](../../docs/guide/firmware-update.md).
 
 ## Found a firmware-side question
 

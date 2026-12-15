@@ -32,7 +32,7 @@ The screenshots show the Flutter example app, which exercises every feature.
 |----------|---------|-------|
 | Flutter | `sensecraft_voice` 0.1.0 | Dart 3.6+, Flutter 3.27+; `flutter_blue_plus`, `mcumgr_flutter`, `wifi_iot` |
 | Android | `io.sensecraft:sensecraft-voice-android:0.1.0` | API 24+, JDK 17, Android SDK 36, Kotlin 2.1 |
-| iOS | Swift package `SenseCraftVoiceIOS` | iOS 16+, Xcode with the iOS 16 SDK, CoreBluetooth and Network frameworks |
+| iOS | Swift package `SenseCraftVoiceIOS` | The package declares iOS 13+ and macOS 10.15+; the UI sample needs iOS 16+ and Xcode with the iOS 16 SDK; CoreBluetooth and Network frameworks |
 
 A **physical phone** is needed for everything that touches the radio —
 emulators have no usable Bluetooth or Wi-Fi.
@@ -93,7 +93,9 @@ dependencies:
 Android — `implementation(project(":"))` from the SDK directory; iOS — add the
 local package under `sdk/ios` with *File → Add Package Dependencies*.
 
-The main entry points, identical in all three SDKs:
+The main entry points, the same in all three SDKs (`purgeSessions` and
+`factoryReset` exist in the Android and iOS clients only; the Flutter client
+has neither):
 
 | Class | Role |
 |-------|------|

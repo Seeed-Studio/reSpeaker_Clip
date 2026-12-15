@@ -165,7 +165,7 @@ Frame types sent on this characteristic:
 - `0x01` DATA — file data chunk
 - `0x10` FILE_START — begin file transfer
 - `0x11` FILE_END — end file (with CRC32)
-- `0x12` TRANSFER_DONE — all files complete
+- `0x12` TRANSFER_DONE — the transfer has ended (every file acknowledged, or a cancel or failure — the frame carries no status)
 - `0x13` STREAM_START — begin RTC live stream
 - `0x14` STREAM_DATA — RTC live Opus frame
 - `0x15` STREAM_END — end RTC live stream
@@ -182,21 +182,23 @@ Sends 7 bytes of packed audio energy levels when recording is active.
 **Data Format (7 bytes):**
 ```
 [byte0] [byte1] [byte2] [byte3] [byte4] [byte5] [byte6]
-  H L     H L     H L     H L     H L     H L     H _
+  L H     L H     L H     L H     L H     L H     L _
 ```
 
-- Each byte contains two 4-bit nibble values (High nibble = even index, Low nibble = odd index)
-- 6 bytes × 2 values + 1 byte × 1 value = **13 audio energy values**
-- Each value range: 0–10 (energy level per frequency band)
-- Update rate: ~100 ms when recording is active
+- Each byte contains two 4-bit values; the **low nibble is the even index, the
+  high nibble the odd one** (the firmware packs `value[2i] | value[2i+1] << 4`)
+- 6 bytes × 2 values + 1 byte × 1 value = **13 audio energy values**, the
+  microphone level over time, oldest first
+- Each value range: 0–10
+- Update rate: every 200 ms when recording is active
 - Idle: no notifications sent
 
 **Decoding example (Python):**
 ```python
 values = []
 for i in range(6):
-    values.append(data[i] >> 4)       # high nibble
-    values.append(data[i] & 0x0F)     # low nibble
+    values.append(data[i] & 0x0F)     # low nibble: even index
+    values.append(data[i] >> 4)       # high nibble: odd index
 values.append(data[6] & 0x0F)         # 13th value (low nibble of last byte)
 ```
 
@@ -204,7 +206,9 @@ values.append(data[6] & 0x0F)         # 13th value (low nibble of last byte)
 
 **Advertised local name:** `Clip XXXX` — the literal string `Clip` followed by a
 space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
-`Clip A1B2`). The WiFi AP SSID uses the same suffix (`ClipAP_A1B2`).
+`Clip A1B2`). The WiFi AP SSID uses the same suffix (`ClipAP_A1B2`): Zephyr's
+`hwinfo_get_device_id()` returns the two DEVICEID words big-endian, DEVICEID[1]
+first, so the last four bytes are DEVICEID[0].
 
 | Requirement | Specification |
 |-------------|---------------|

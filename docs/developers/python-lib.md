@@ -103,16 +103,15 @@ python tools/clip-cli.py sync --session <session_id>
 
 ![clip-cli list output: four sessions with file counts and sizes](../assets/dev/cli-list.png)
 
-Wi-Fi from the CLI — switch the access point on over Bluetooth, then talk to
-the device over UDP:
+Wi-Fi from the CLI — switch the access point on from an interactive terminal
+first (`python tools/ble_terminal.py`, then `AT+WIFI=on`; its reply carries the
+network name, the address and the port), join that network on the computer,
+then talk to the device over UDP:
 
 ```sh
-python tools/clip-cli.py wifi on
 python tools/clip-cli.py --transport wifi status
-python tools/clip-cli.py wifi off
+python tools/clip-cli.py --transport wifi sync --all-sessions
 ```
-
-![clip-cli wifi on: the SSID, IP and port of the access point](../assets/dev/cli-wifi-on.png)
 
 The browser panel (`clip-web.py`, served on port 5000) offers the same
 actions with a live audio-visualisation and sync progress; it has a small REST
@@ -192,8 +191,13 @@ All derive from `ClipError`: `ConnectionError`, `DisconnectedError`,
 - **CRC mismatch or zero files.** Bluetooth stacks sometimes drop
   notifications under load. Reconnect and sync again — `SessionSync` resumes.
 - **Slow downloads.** Use Wi-Fi for large sessions.
-- **`delete_after=True` removed an incomplete session.** Sync with
-  `delete_after=False`, check the merged file, then delete by hand.
+- **A session stays on the device after `delete_after=True`.** It did not
+  arrive whole, so it was kept: over BLE the result says `status:
+  "incomplete"`, over UDP `download_session()` returned `False`. The device
+  ended the transfer before the last file — a cancel, or a file it could not
+  read; its `TRANSFER_DONE` frame is the same one a complete transfer sends.
+  Sync again to resume from the files already there; only a whole session is
+  deleted.
 
 More examples — configuration, bookmarks, pause and resume, progress
 callbacks — are in the repository:

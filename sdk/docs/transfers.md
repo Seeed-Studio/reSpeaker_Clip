@@ -74,10 +74,25 @@ individual firmware command failures raise `CommandError`.
   reached the card is not sent, so such a session has no complete count: it
   ends with `TransferTimeoutError` after `timeout`, as before.
 
+**`TRANSFER_DONE` alone is not a complete download.** The frame carries no
+status: the device sends the same one after `AT+CANCEL` and after a transfer
+that stopped on an error (a file it could not read, a link error), with the
+files acknowledged so far as its count. The SDK therefore counts what it
+verified itself: when the frame arrives before the last file the session
+lists, `download_session()` raises `TransferError` (`ended after 2 of 3
+files`) and the files that did arrive stay on the disk. `clip.sync --delete`
+and `clip.sync-server --delete` stand on that — a session is removed from the
+Clip only after every one of its files was received and CRC-checked, never
+after a partial pull. Resume it with another download: the device starts
+after the files it has already sent.
+
 ## Record-while-transferring
 
-Recording and transfer can run concurrently — the device slices
-recording segments shorter while a transfer is active so fresh audio
+Over Bluetooth, recording and transfer can run concurrently — the device
+slices recording segments shorter while a transfer is active so fresh audio
 becomes downloadable quickly. The SDK needs nothing special for this;
 start a download while recording and new files keep arriving in the
-session listing.
+session listing. Over Wi-Fi it is different: a stored recording and a Wi-Fi
+session exclude each other (the device refuses `AT+WIFI=on` while recording
+and `AT+START` while the Wi-Fi is up), so a UDP download always finds a
+finished session; the live stream (`AT+START=rtc`) is what runs beside Wi-Fi.

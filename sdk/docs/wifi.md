@@ -167,6 +167,8 @@ clip.sync-server --output recordings --delete --close-wifi
 
 It listens for `0x40` announcements, deduplicates the three staggered copies,
 pulls every session via `UdpTransport` with CRC32 verification, and optionally
-deletes verified sessions (`--delete`) and closes Wi-Fi right away
+deletes sessions after every file of them was verified (`--delete`; one that
+did not arrive whole is kept — see [How a transfer ends](transfers.md#how-a-transfer-ends))
+and closes Wi-Fi right away
 (`--close-wifi`). The legacy `applications/clip/tests/tools/udp_sync_server.py`
 still works as well.

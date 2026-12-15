@@ -37,7 +37,7 @@ scanning. Pairing is Just Works — no PIN.
 
 ```python
 async with ClipClient(BleTransport(name="Clip")) as clip:
-    await clip.set_time(0)                  # sync clock to host time
+    await clip.set_time(datetime.now(timezone.utc))   # from datetime import datetime, timezone — an int Unix timestamp works too
     session_id = await clip.start_recording(mode="enhanced")
     await asyncio.sleep(30)
     await clip.stop_recording()

@@ -24,9 +24,13 @@ an event the current state does not allow is refused and the state stays.
 | `IDLE` | `RECORDING` | – | – | – | – | `WIFI_SYNC` | – |
 | `RECORDING` | – | `IDLE` | `PAUSED` | – | same | – | – |
 | `PAUSED` | – | `IDLE` | – | `RECORDING` | same | – | – |
-| `WIFI_SYNC` | – | – | – | – | same | same | `IDLE` |
+| `WIFI_SYNC` | – | – | – | – | – | same | `IDLE` |
 
-`same` keeps the state. The status-display, USB and power-off events keep it
+`same` keeps the state. One pair of commands is accepted in `WIFI_SYNC`
+without touching the table: `AT+START=rtc` starts the live stream and
+`AT+STOP` ends it, both leaving the state `WIFI_SYNC` — a stored recording
+(`AT+START` without `rtc`) and `AT+MARK` are refused there like the table
+says. The status-display, USB and power-off events keep it
 in every row. `UNINITIALIZED`, `TRANSMITTING`, `ERROR` and `OTA` are in the
 firmware's table but never entered, so they are left out here; the complete
 table is in the

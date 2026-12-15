@@ -16,7 +16,7 @@ formats the frames carry. For the Wi-Fi path see [UDP File Transfer](udp.md).
 
 ### 4.1 Overview
 
-File transfer uses a binary frame protocol over the File Data characteristic (`0x6E400004`). Each BLE notification carries one binary frame, identified by the first byte (frame type). This protocol is shared with the WiFi UDP transport (see Appendix D), with minor differences.
+File transfer uses a binary frame protocol over the File Data characteristic (`0x6E400004`). Each BLE notification carries one binary frame, identified by the first byte (frame type). This protocol is shared with the WiFi UDP transport (see [UDP File Transfer](udp.md)), with minor differences.
 
 ### 4.2 Frame Types
 
@@ -88,7 +88,8 @@ CRC32 is computed over all DATA frame payloads concatenated (i.e., the complete 
 
 #### TRANSFER_DONE Frame
 
-Signals that all files in the session have been transferred.
+Ends the transfer. After a complete download it follows the last file's
+`FILE_END` and every file of the session has been acknowledged.
 
 ```
 [type:1][sid_len:1][session_id:sid_len][file_count:4]
@@ -99,7 +100,19 @@ Signals that all files in the session have been transferred.
 | 0 | 1 | type | `0x12` |
 | 1 | 1 | sid_len | Session ID length |
 | 2 | N | session_id | Session ID string (e.g., `"20260326120000"`) |
-| 2+N | 4 | file_count | Total files transferred (uint32 LE) |
+| 2+N | 4 | file_count | Files acknowledged when the transfer ended (uint32 LE) |
+
+The frame carries **no status**. The device sends the same frame after
+`AT+CANCEL` and when a transfer stops on an error — a file it cannot read, a
+send that failed — with `file_count` set to the files acknowledged before
+that. A client therefore judges completeness by the files it verified itself
+against the file count the session lists (`AT+LIST=<session>`), never by the
+frame alone: a `TRANSFER_DONE` that arrives before the last listed file ended
+the transfer early, and the session is not whole. A client that deletes
+sessions after syncing them keeps such a session and resumes it later (the
+device records the acknowledged count as the session's `synced` files, a
+resume starts after them, and `AT+GC` keeps a session whose files are not all
+synced).
 
 #### STREAM_START Frame
 

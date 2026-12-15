@@ -40,7 +40,7 @@ app, the Python tools and anything you write yourself.
 | `applications/clip/tests/` | The older Python library, its command-line tools, and the host test suite |
 | `lib/`, `drivers/` | Opus, SpeexDSP, Lua and the USB DFU trigger; the button and OLED drivers |
 | `samples/` | Eleven enclosed-case-ready demos with a USB CDC console and `clip.dfu` flashing — see [`samples/README.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/samples/README.md) |
-| `tests/` | Firmware test images: hardware test, BLE DTM, Wi-Fi radio, battery cycling |
+| `tests/` | Ten firmware test images: the hardware test, BLE DTM, Wi-Fi radio test, Wi-Fi shell, two throughput tests, Wi-Fi/BLE coexistence, battery cycling, suspend-to-RAM, the reference board |
 | `patches/mcuboot/` | The MCUboot patches: OLED display, recovery rules, factory commands |
 | `skills/` | Instructions for AI coding agents: `clip-dev` for firmware, `clip-sdk` for the Python SDK |
 | `docs/` | This documentation |

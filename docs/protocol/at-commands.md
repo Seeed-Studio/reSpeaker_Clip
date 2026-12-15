@@ -280,7 +280,7 @@ AT+BATT
 - `temp`: Battery temperature in °C (NTC via NPM1300; useful for verifying the charge cutoff)
 - `vbus`: USB power present
 - `chg_status`: nPM1300 `BCHGCHARGESTATUS` bit mask (decimal): 1 battery detected (unreliable), 2 complete, 4 trickle, 8 CC, 16 CV
-- `chg_error`: nPM1300 `BCHGERRREASON` bit mask (decimal) — latched charger-FSM error: 1 NTC sensor, 2 VBAT sensor, 4 VBAT low, 8 VTRICKLE, 16 measurement timeout, 32 charge timeout (7 h), 64 trickle timeout (10 min). A non-zero value with none of 2/4/8/16 set in `chg_status` means the charger is latched off right now
+- `chg_error`: nPM1300 `BCHGERRREASON` bit mask (decimal) — latched charger-FSM error: 1 NTC sensor, 2 VBAT sensor, 4 VBAT low, 8 VTRICKLE, 16 measurement timeout, 32 charge timeout (7 h), 64 trickle timeout (10 min). A non-zero value with none of 2/4/8/16 set in `chg_status` means the charger is latched off right now. The firmware releases such a latch itself when it is one of the two safety timers with no other bit set (`CONFIG_CLIP_CHARGE_ERROR_RECOVERY`): at most 3 attempts per VBUS session, 30 s apart; a value that stays set after that, or any sensor bit, is left for a human to read — unplug and replug USB clears the latch in hardware
 - `err_boot`: first non-zero `chg_error` seen during this boot (0 = none); not persisted across reboots
 - `trickle` / `cc` / `cv` / `complete`: charger phase flags (decoded from `chg_status`)
 - `thermal_off`: charger disabled by the firmware's thermal gate (45 °C stop / <40 °C resume, RAM flag)
@@ -393,7 +393,12 @@ RTC sessions additionally report the mode:
 - `{"ok":false,"msg":"Battery too low, charge first"}` (critical-battery lockout; recording also refuses over the button — alert vibration and *Cannot Record* / *Battery Low* on the screen). A recording already running stops gracefully when the raw SoC crosses 3% (or 3.45V); the lockout clears on charging/VBUS or recovery to >=8%
 - `{"ok":false,"msg":"Already recording or invalid state"}` / `"Audio module busy"` / `"Failed to start recording"`
 - `"WiFi active, cannot record"` / `"USB MSC active, disable USB first"` (recording blocked while WiFi/USB active)
-- `"RTC requires BLE connected and file data notify enabled"` (RTC preconditions not met)
+- `"RTC requires BLE connected and file data notify enabled"` (RTC mode over
+  BLE without a link or without notifications on the File Data characteristic)
+- `"RTC over UDP requires WiFi active"` (RTC mode sent over UDP while the
+  Wi-Fi is down), `"RTC streaming requires BLE or WiFi UDP"` (RTC mode over
+  the USB serial transport, which carries no stream)
+- `"RTC start refused (already recording or BLE not ready)"`
 - `"Transfer active, stop it first"` (RTC mode only: a file transfer is running.
   The stream and file transfer share the BLE File Data characteristic)
 - `"Data reset in progress, wait for the reboot"` — between `AT+PAIR=reset`
@@ -768,9 +773,13 @@ command starts the live stream instead of a file transfer ([Section 4.8](ble-fil
 ```
 
 followed by `STREAM_START` / `STREAM_DATA` frames on the File Data
-characteristic. The `session:filename` form is rejected for RTC sessions
-(`"RTC session has no files"`), and RTC streaming is only available when the
-command arrives over BLE (`"RTC streaming requires BLE"` otherwise).
+characteristic — or the same frames over UDP when the stream runs on the
+Wi-Fi. The `session:filename` form is rejected for RTC sessions
+(`"RTC session has no files"`); `AT+DOWNLOAD` must arrive on the transport
+that started the stream (`"RTC stream belongs to another transport"`; over
+the USB serial transport `"RTC streaming requires BLE or WiFi UDP"`), and a
+download of another session is refused while the stream runs
+(`"RTC stream active, stop it first"`).
 
 **Resume Logic:**
 1. Client queries session details: `AT+LIST=<session_id>`
@@ -804,7 +813,7 @@ command arrives over BLE (`"RTC streaming requires BLE"` otherwise).
   recorded right now** (live sync — the count is unknown until the recording
   stops; nothing is sent while a file is still open). A finished session
   reports its real count, however recently it stopped
-- `bytes`: size of the file the transfer starts with
+- `bytes`: total size of the session — all of its files, in bytes
 - `file`: only in the resume form; the file the transfer starts with. A start
   file the session does not have falls back to its last file instead of
   failing
@@ -819,7 +828,7 @@ After the start response, the device sends binary frames on the File Data charac
    - Device sends `FILE_START` frame (filename + size)
    - Device sends `DATA` frames (file data chunks)
    - Device sends `FILE_END` frame (full-file CRC32)
-3. Device sends `TRANSFER_DONE` frame (session_id + file_count)
+3. Device sends `TRANSFER_DONE` frame (session_id + the count of files acknowledged — the same frame ends a cancelled or failed transfer; see [Section 4.3](ble-file-transfer.md#transfer_done-frame))
 4. Client can resume by sending `AT+DOWNLOAD=session:next_file`
 
 **Disconnect/Resume Flow:**
@@ -1150,7 +1159,7 @@ AT+DEVICE?
 
 ##### AT+NAME - User-Defined Device Name
 
-Set or query a user-defined device name. This is stored persistently and survives reboots. It does not affect BLE or WiFi naming.
+Set or query a user-defined device name. This is stored persistently and survives reboots. It does not change the BLE name (`Clip XXXX`) or the access point's network name (`ClipAP_XXXX`). It is the DHCP hostname the device sends when it joins a router, so the router lists it under this name: letters and digits kept, every other character a dash (`Clip 828B` → `Clip-828B`). Without a device name the BLE name is used.
 
 **Request (Set):**
 ```
@@ -2152,7 +2161,7 @@ AT+WIFICFG?
 | AT+NAME | SET/QUERY | User-defined device name | 3.3.7 |
 | AT+WIFI | SET/QUERY | Access-point mode (`<on|off>`); bare `AT+WIFI` asks for the argument | 3.3.7 |
 | AT+WSTA | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` | 3.3.7 |
-| AT+WSCAN | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) | 3.3.8 |
+| AT+WSCAN | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) | 3.3.7 |
 | AT+UDP | SET/QUERY/EXEC | Sync server for phone-less LAN sync | 3.3.7 |
 | AT+WIFICFG | SET/QUERY | Wi-Fi channel and regulatory domain | 3.3.7 |
 | AT+USB | SET/QUERY | USB CDC and mass storage (`<on|off>`); bare `AT+USB` asks for the argument | 3.3.7 |
@@ -2234,13 +2243,18 @@ Device: <TRANSFER_DONE "20240203100000" count=30>
 
 ### Memory Usage
 
-| Component | Usage |
-|-----------|-------|
-| Audio buffer | 32 KB |
-| Opus encoder | 20 KB |
-| SpeexDSP | 10 KB |
-| Transfer buffer | 4 KB |
-| BLE stack | ~50 KB |
-| Total fixed | ~116 KB |
+The 1.0.0 application image, measured (the tables behind these figures and
+how they were taken are in the firmware architecture,
+[§5.1](../firmware/architecture.md#51-thread-overview) and
+[§9.1](../firmware/architecture.md#91-key-memory-consumers)):
 
-**Available heap:** ~32 KB from 192 KB non-secure SRAM
+| Resource | Figure |
+|----------|--------|
+| Flash | 928 012 B signed (debug image) out of the 950 272 B the SN page leaves |
+| SRAM | 440 KB region, about 2.3 KB free at link time |
+| System heap | 70 912 B (`CONFIG_HEAP_MEM_POOL_SIZE`) |
+| A recording, normal mode | 15.2 KB of the heap — the Opus encoder |
+| A recording, enhanced mode | 51.7 KB — the Opus encoder and the SpeexDSP preprocessor |
+| Wi-Fi access point on | 36.2 KB |
+| Joined to a router | 21.6 KB |
+| A download | nothing — its buffers are static |

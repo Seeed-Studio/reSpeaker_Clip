@@ -148,7 +148,7 @@ which is why a client sends one command at a time.
 2. Check status: AT+GSTAT
 3. Set mode: AT+MODE=enhanced
 4. Start recording: AT+START
-5. [Optional] Add bookmarks: AT+MARK=Important point
+5. [Optional] Add bookmarks at the current position: AT+MARK
 6. Stop recording: AT+STOP
 7. [Later] Sync session (see 11.2)
 ```
