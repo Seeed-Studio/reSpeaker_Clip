@@ -1,3 +1,7 @@
+---
+description: "How a reSpeaker Clip firmware release is cut: versions, the debug and production artifacts, the tag and CI procedure, GitHub Releases and the documentation site."
+---
+
 # Release Process
 
 This page documents how firmware releases are built, what artifacts are

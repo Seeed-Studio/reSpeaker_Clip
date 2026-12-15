@@ -1,3 +1,7 @@
+---
+description: "The binary frames of a BLE file transfer from the reSpeaker Clip: FILE_START, DATA, FILE_END, TRANSFER_DONE, resume, and the on-device file formats."
+---
+
 # BLE File Transfer
 
 
@@ -16,7 +20,7 @@ formats the frames carry. For the Wi-Fi path see [UDP File Transfer](udp.md).
 
 ### 4.1 Overview
 
-File transfer uses a binary frame protocol over the File Data characteristic (`0x6E400004`). Each BLE notification carries one binary frame, identified by the first byte (frame type). This protocol is shared with the WiFi UDP transport (see [UDP File Transfer](udp.md)), with minor differences.
+File transfer uses a binary frame protocol over the File Data characteristic (`0x6E400004`). Each BLE notification carries one binary frame, identified by the first byte (frame type). This protocol is shared with the Wi-Fi UDP transport (see [UDP File Transfer](udp.md)), with minor differences.
 
 ### 4.2 Frame Types
 

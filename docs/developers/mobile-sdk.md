@@ -1,3 +1,7 @@
+---
+description: "The SenseCraft Voice SDK for Flutter, Android and iOS: scanning, pairing, AT commands, Wi-Fi sync and firmware update for a reSpeaker Clip."
+---
+
 # Mobile SDK
 
 The **SenseCraft Voice SDK** gives a phone app everything it needs to talk to
@@ -62,7 +66,7 @@ show `Connected. MTU=185`.
 | **Record** / **Stop** | `AT+START` / `AT+STOP` |
 | **List** | `AT+LIST` |
 | **BLE DL** | `AT+DOWNLOAD` over Bluetooth |
-| **WiFi sync** | `AT+WIFI=on`, join the network, transfer over UDP |
+| **Wi-Fi sync** | `AT+WIFI=on`, join the network, transfer over UDP |
 | **OTA** | mcumgr image upload over BLE |
 | **Disconnect** | closes the link |
 

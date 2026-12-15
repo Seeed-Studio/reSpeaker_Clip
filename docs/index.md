@@ -1,5 +1,6 @@
 ---
 layout: home
+description: "reSpeaker Clip documentation: the open wearable AI recorder — the SenseCraft Voice app, the user guide, the AT command protocol, the Python and mobile SDKs, and the Zephyr firmware."
 
 hero:
   name: reSpeaker Clip

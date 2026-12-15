@@ -1,3 +1,7 @@
+---
+description: "Rules that cut across the AT command protocol of the reSpeaker Clip: errors, timing, security, recommended command sequences and design notes."
+---
+
 # Protocol Notes
 
 Cross-cutting rules of the [AT command protocol](index.md): error handling,

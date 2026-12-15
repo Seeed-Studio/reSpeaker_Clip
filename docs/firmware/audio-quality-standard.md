@@ -1,3 +1,7 @@
+---
+description: "The audio quality test standard for reSpeaker Clip recordings: the test scenes, the methods and the ASR-based acceptance targets."
+---
+
 # Clip Audio Quality Test Standard
 
 ## 1. Overview

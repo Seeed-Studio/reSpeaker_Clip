@@ -1,3 +1,7 @@
+---
+description: "Recording with the reSpeaker Clip: the two recording modes, sessions and files, bookmarks, the audio format, and how many hours fit on the card."
+---
+
 # Recording
 
 Press the Action Button and the Clip records on its own — no phone, no

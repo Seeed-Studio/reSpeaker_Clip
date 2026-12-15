@@ -7,7 +7,12 @@ import GithubSlugger from 'github-slugger'
 // Site: https://seeed-studio.github.io/reSpeaker_Clip/ (GitHub project page).
 const repo = 'https://github.com/Seeed-Studio/reSpeaker_Clip'
 const editBranch = 'main'
-const siteUrl = 'https://seeed-studio.github.io/reSpeaker_Clip/'
+const origin = 'https://seeed-studio.github.io'
+const siteUrl = `${origin}/reSpeaker_Clip/`
+const siteTitle = 'reSpeaker Clip'
+const siteDescription =
+  'Documentation for the reSpeaker Clip, an open wearable AI recorder: the SenseCraft Voice ' +
+  'app, Python and mobile SDKs, the AT command protocol and the Zephyr firmware.'
 
 // --- versioned documentation -------------------------------------------------
 // The site at the root documents the firmware in the repository today. Every
@@ -132,7 +137,17 @@ const guide: Item[] = [
 const firmware: Item[] = [
   { text: 'Overview', link: '/firmware/' },
   { text: 'Build and Flash', link: '/firmware/build' },
-  { text: 'Architecture', link: '/firmware/architecture' },
+  {
+    text: 'Architecture',
+    link: '/firmware/architecture/',
+    collapsed: false,
+    items: [
+      { text: 'Modules', link: '/firmware/architecture/modules' },
+      { text: 'Data Flow and State Machines', link: '/firmware/architecture/data-and-states' },
+      { text: 'Threads and Memory', link: '/firmware/architecture/threads-and-memory' },
+      { text: 'Hardware and Configuration', link: '/firmware/architecture/hardware-and-config' },
+    ],
+  },
   { text: 'Power Management', link: '/firmware/power' },
   {
     text: 'Extending',
@@ -170,10 +185,8 @@ const sections: Item[] = [
 
 export default defineConfig<ThemeConfig>({
   lang: 'en-US',
-  title: snapshot ? `reSpeaker Clip ${snapshot}` : 'reSpeaker Clip',
-  description:
-    'Documentation for the reSpeaker Clip, an open wearable AI recorder: the SenseCraft Voice ' +
-    'app, Python and mobile SDKs, the AT command protocol and the Zephyr firmware.',
+  title: snapshot ? `${siteTitle} ${snapshot}` : siteTitle,
+  description: siteDescription,
 
   base: siteBase,
   cleanUrls: true,
@@ -181,11 +194,37 @@ export default defineConfig<ThemeConfig>({
   // Every page of an archived copy leaves room for its banner: the layout
   // reserves --vp-layout-top-height (theme/custom.css).
   transformPageData(pageData) {
+    const fm = pageData.frontmatter
     if (snapshot) {
-      pageData.frontmatter.pageClass = ['has-banner', pageData.frontmatter.pageClass]
-        .filter(Boolean)
-        .join(' ')
+      fm.pageClass = ['has-banner', fm.pageClass].filter(Boolean).join(' ')
+      fm.head ??= []
+      fm.head.push(['meta', { name: 'robots', content: 'noindex' }])
     }
+    // What a shared link shows (WeChat, Slack, X, ...): the page's own title and
+    // description — every page has one in its frontmatter — and the product
+    // picture (scripts/gen_og_image.py).
+    const description = fm.description || siteDescription
+    const heading = String(pageData.title || siteTitle)
+    const title = heading.includes(siteTitle) ? heading : `${heading} · ${siteTitle}`
+    const image = `${origin}${siteBase}images/og-image.jpg`
+    const page = fm.layout === 'home'
+      ? ''
+      : pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    fm.head ??= []
+    fm.head.push(
+      ['meta', { property: 'og:type', content: 'website' }],
+      ['meta', { property: 'og:site_name', content: siteTitle }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { property: 'og:url', content: `${origin}${siteBase}${page}` }],
+      ['meta', { property: 'og:image', content: image }],
+      ['meta', { property: 'og:image:width', content: '1200' }],
+      ['meta', { property: 'og:image:height', content: '630' }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+      ['meta', { name: 'twitter:title', content: title }],
+      ['meta', { name: 'twitter:description', content: description }],
+      ['meta', { name: 'twitter:image', content: image }],
+    )
   },
   // The archived copies are extracted without their git history, and their
   // pages link to files of the repository that are not part of the site.
@@ -198,7 +237,16 @@ export default defineConfig<ThemeConfig>({
   // the repository and is not published.
   srcExclude: ['README.md', 'firmware/development-log.md'],
 
-  sitemap: snapshot === '' ? { hostname: 'https://seeed-studio.github.io' } : undefined,
+  // VitePress resolves each page path against the hostname with `new URL(path,
+  // hostname)`, which drops any path the hostname carries — so the base path is
+  // prefixed to every entry here. Archived copies get no sitemap, and are not
+  // indexed.
+  sitemap: snapshot === ''
+    ? {
+        hostname: origin,
+        transformItems: (items) => items.map((i) => ({ ...i, url: siteBase + i.url.replace(/^\//, '') })),
+      }
+    : undefined,
 
   markdown: {
     // The docs carry GitHub-style in-page anchors (e.g. #atwsta---wifi-sta-join-a-router),
@@ -237,7 +285,9 @@ export default defineConfig<ThemeConfig>({
       '/release_notes/': releases,
     },
 
-    search: { provider: 'local' },
+    // Three letters is enough (USB, OTA, RTC, BLE); the detailed view shows the
+    // lines a result was found in.
+    search: { provider: 'local', options: { detailedView: true, minSearchLength: 3 } },
     outline: { level: [2, 3], label: 'On this page' },
 
     socialLinks: [{ icon: 'github', link: repo }],

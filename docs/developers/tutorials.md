@@ -1,3 +1,7 @@
+---
+description: "Tutorials and projects built on the reSpeaker Clip: speech-to-text and language-model apps, memory, robots and voice input, from Seeed and from the community."
+---
+
 # Tutorials and Showcase
 
 Step-by-step guides that build on the Clip. Most of them are maintained on the

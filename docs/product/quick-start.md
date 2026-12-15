@@ -1,3 +1,7 @@
+---
+description: "Set up the reSpeaker Clip in about ten minutes: charge it, install the SenseCraft Voice app, pair it, make a first recording and get its summary."
+---
+
 # Quick Start
 
 From the box to a first summary in about ten minutes.

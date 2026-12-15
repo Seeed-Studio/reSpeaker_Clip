@@ -1,3 +1,7 @@
+---
+description: "Recordings in the SenseCraft Voice app: sync them from the Clip over Bluetooth or Wi-Fi, play and trim them, export the audio, the transcript or the summary."
+---
+
 # Recordings and Sync
 
 A recording is made on the Clip and stored there. The app copies it to the

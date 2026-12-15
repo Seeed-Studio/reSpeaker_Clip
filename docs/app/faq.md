@@ -1,3 +1,7 @@
+---
+description: "Answers about the SenseCraft Voice app: finding a device, pairing, transfers that stop, Wi-Fi that will not join, updates that fail."
+---
+
 # App FAQ
 
 The questions that come up most often with the SenseCraft Voice app. For

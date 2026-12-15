@@ -1,3 +1,7 @@
+---
+description: "Stream live audio from a reSpeaker Clip while it records: the RTC stream over BLE or Wi-Fi UDP, its frames, the Python receivers and an example."
+---
+
 # RTC Live Streaming
 
 A normal recording goes to the storage and is downloaded afterwards. **RTC

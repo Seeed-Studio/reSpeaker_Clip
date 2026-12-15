@@ -1,9 +1,18 @@
+---
+description: "USB on the reSpeaker Clip through its charging base: charging, the serial port for AT commands, the SD card as a drive, and firmware recovery."
+---
+
 # USB
 
 The charging base carries a real USB connection through its four magnetic
 contacts. Over it the Clip can charge, expose a serial port for the same AT
 commands, hand its storage to the computer as a drive, and recover the
 firmware.
+
+<figure>
+  <img src="../assets/diagrams/usb-modes.svg" alt="The charging base connected to the Clip, and from there four arrows: charging, always; the serial port and the storage as a drive, both with AT+USB=on; the bootloader recovery, without it">
+  <figcaption>Four things travel over the one connection, each with its own condition.</figcaption>
+</figure>
 
 ## Enabling USB
 

@@ -1,3 +1,7 @@
+---
+description: "The first Python library and tools for the reSpeaker Clip: ClipDevice, ClipCommands, SessionSync and WiFiSync, the clip-cli and the web tool."
+---
+
 # Python Library and Tools
 
 `applications/clip/tests/` holds the first Python library for the Clip —

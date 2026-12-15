@@ -1,3 +1,7 @@
+---
+description: "Update the reSpeaker Clip firmware: over Bluetooth from the app, over USB from the charging base, or with a programmer. Which file to use for each."
+---
+
 # Firmware Update
 
 The reSpeaker Clip ships in a closed housing, so a firmware update never needs
@@ -340,7 +344,7 @@ Same SMP protocol over Bluetooth LE. Use the `-ota.zip`.
   ```
   (`peer_name` does a prefix match against the device's BLE advertised name,
   which is `Clip XXXX` — the 4 hex suffix of the FICR device id. Note that
-  `ClipAP_XXXX` is the **WiFi AP SSID**, not the BLE name.)
+  `ClipAP_XXXX` is the **Wi-Fi AP SSID**, not the BLE name.)
 
 In nRF Connect the two steps look like this — the DFU button on the connected
 device, then the mode dialog after the file is picked:

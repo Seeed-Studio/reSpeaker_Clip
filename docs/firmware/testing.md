@@ -1,3 +1,7 @@
+---
+description: "Testing the reSpeaker Clip firmware: the host test suites, the device pytest suite, the hardware test and certification images, and the samples."
+---
+
 # Testing
 
 Three layers keep the firmware honest: host test suites that need no device,

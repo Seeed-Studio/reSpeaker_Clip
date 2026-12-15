@@ -1,3 +1,7 @@
+---
+description: "The Python SDK for the reSpeaker Clip (respeaker-clip-sdk): a typed asyncio client over Bluetooth LE or Wi-Fi, its command-line tools, and how to install it."
+---
+
 # Python SDK
 
 The `sdk/` directory holds the Python SDK (`respeaker-clip-sdk`): a typed,

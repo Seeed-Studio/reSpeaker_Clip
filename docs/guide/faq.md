@@ -1,3 +1,7 @@
+---
+description: "Answers about the reSpeaker Clip itself: it does not turn on or charge, it will not record, the card is full, the battery, the SD card, the reset."
+---
+
 # Device FAQ
 
 Problems with the Clip itself. For the phone app, see the

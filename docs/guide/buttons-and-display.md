@@ -1,3 +1,7 @@
+---
+description: "The button gestures of the reSpeaker Clip — bookmark, record, pause, power off — what the OLED shows, and what each vibration means."
+---
+
 # Buttons and Display
 
 The Clip has one button, a small OLED and a vibration motor. Every gesture is

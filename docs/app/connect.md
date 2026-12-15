@@ -1,3 +1,7 @@
+---
+description: "Add a reSpeaker Clip in the SenseCraft Voice app: find it over Bluetooth, pair it, and what to do when it does not show up."
+---
+
 # Connect a Device
 
 Pairing takes about half a minute: the app finds the Clip over Bluetooth, you

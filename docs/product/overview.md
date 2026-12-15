@@ -1,3 +1,7 @@
+---
+description: "What the reSpeaker Clip is: an open wearable AI recorder with two microphones, Bluetooth LE and Wi-Fi. Who it is for, how it works with the app, the SDKs and AI services."
+---
+
 # reSpeaker Clip
 
 The reSpeaker Clip is an **open wearable AI recorder**: a clip-on device with

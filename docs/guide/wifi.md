@@ -1,3 +1,7 @@
+---
+description: "Wi-Fi on the reSpeaker Clip: its own access point for fast sync, router mode, the network names and passwords, and when it switches itself off."
+---
+
 # Wi-Fi
 
 Bluetooth is enough for control and small transfers. Wi-Fi is there for bulk:

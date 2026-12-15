@@ -1,3 +1,7 @@
+---
+description: "The AT command protocol of the reSpeaker Clip: the BLE GATT service, the command grammar, the JSON replies, and the three transports."
+---
+
 # AT Command Protocol
 
 
@@ -45,7 +49,7 @@ The reSpeaker Clip uses a JSON-based AT command protocol for communication betwe
 ### 1.2 Transport Layer (BLE GATT)
 
 > **Transports:** AT commands run over three transports — BLE GATT (this
-> section), WiFi UDP ([UDP page](udp.md)), and USB CDC ACM serial. All three feed the
+> section), Wi-Fi UDP ([UDP page](udp.md)), and USB CDC ACM serial. All three feed the
 > same AT server, and every answer goes back on the transport the command
 > arrived on. File transfer uses the BLE File Data characteristic or the UDP
 > binary frames; a transfer needs a *connected* transport, picked in the order
@@ -113,8 +117,8 @@ commands also return an informational message on success via `"msg"` (e.g.
 A complete Python SDK and host tools live in `applications/clip/tests/` (see
 its `README.md` and `EXAMPLES.md` for usage and installation):
 - `applications/clip/tests/tools/ble_terminal.py` — interactive AT terminal over BLE
-- `applications/clip/tests/tools/udp_terminal.py` — same over the WiFi UDP transport
-- `applications/clip/tests/tools/udp_sync.py` — bulk file sync over WiFi UDP
+- `applications/clip/tests/tools/udp_terminal.py` — same over the Wi-Fi UDP transport
+- `applications/clip/tests/tools/udp_sync.py` — bulk file sync over Wi-Fi UDP
 - `applications/clip/tests/tools/record.py` — remote recording control
 - `applications/clip/tests/tools/clip-cli.py` — scripted command-line client
 
@@ -206,7 +210,7 @@ values.append(data[6] & 0x0F)         # 13th value (low nibble of last byte)
 
 **Advertised local name:** `Clip XXXX` — the literal string `Clip` followed by a
 space and 4 hex digits of the nRF5340 FICR DEVICEID low 16 bits (e.g.
-`Clip A1B2`). The WiFi AP SSID uses the same suffix (`ClipAP_A1B2`): Zephyr's
+`Clip A1B2`). The Wi-Fi AP SSID uses the same suffix (`ClipAP_A1B2`): Zephyr's
 `hwinfo_get_device_id()` returns the two DEVICEID words big-endian, DEVICEID[1]
 first, so the last four bytes are DEVICEID[0].
 

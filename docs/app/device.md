@@ -1,8 +1,25 @@
+---
+description: "The device page of the SenseCraft Voice app: rename the Clip, change the recording mode and the brightness, read the battery, update the firmware, unbind or reset it."
+---
+
 # Device Management
 
 Open the device page by tapping the Clip's name at the top of the app. It
 shows the connection state, the battery, the recording mode and the firmware
 version, and it holds the actions that affect the device itself.
+
+At a glance — three of them delete the recordings on the Clip:
+
+| On the page | What it does | The recordings |
+|-------------|--------------|----------------|
+| Rename Device | A name of your choice, shown in the app and stored on the device | kept |
+| Recording Mode | Normal or Enhanced, stored on the device | kept |
+| Firmware version → update | A cloud update or a local file; **resets the device's settings** | kept |
+| Wi-Fi Router | Puts the Clip on your own network, chosen from a list | kept |
+| Refresh | Reads the device status again | kept |
+| Purge Device Sessions | Deletes every recording, nothing else | **all deleted** |
+| Unbind Device | Clears the pairing and removes the Clip from the app | **all deleted** |
+| Reset Device | Factory settings, pairing cleared, restart | **all deleted** |
 
 ## Rename
 

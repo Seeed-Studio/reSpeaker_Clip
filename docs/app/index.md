@@ -1,3 +1,7 @@
+---
+description: "SenseCraft Voice, the companion app for the reSpeaker Clip: what it does, how to install it on Android and iOS, and what it needs."
+---
+
 # SenseCraft Voice App
 
 **SenseCraft Voice** is the companion app for the reSpeaker Clip. It pairs

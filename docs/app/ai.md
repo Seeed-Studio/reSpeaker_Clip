@@ -1,3 +1,7 @@
+---
+description: "Choose the speech-to-text and language-model services the SenseCraft Voice app uses to transcribe and summarize reSpeaker Clip recordings, and test them."
+---
+
 # AI: Transcribe and Summarize
 
 The Clip only records. Transcription and summaries are done by services that

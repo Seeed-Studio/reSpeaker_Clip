@@ -1,3 +1,7 @@
+---
+description: "The UDP file transfer protocol of the reSpeaker Clip over Wi-Fi: frame types, sequence numbers, CRC32 checks, ACK and NACK, heartbeats, AT responses."
+---
+
 # UDP File Transfer Protocol
 
 
@@ -11,7 +15,7 @@ simplicity and minimal RAM footprint (~600 bytes static state, dominated by the
 includes a per-frame CRC32 for corruption detection. Full-file integrity is verified
 at FILE_END via an accumulated CRC32, with a FILE_ACK response from the client.
 
-**Network**: Device acts as WiFi AP (IP: 192.168.4.1), client connects to UDP
+**Network**: Device acts as Wi-Fi AP (IP: 192.168.4.1), client connects to UDP
 port 8089. All communication is bidirectional on a single socket.
 
 In **STA mode** (`AT+WSTA=<ssid>,<psk>`, see [AT Command Reference](at-commands.md)) the device is a
@@ -199,7 +203,7 @@ Field: type  len (2)   json
  "sessions":3,"bat":96}
 ```
 
-Emitted when WiFi comes up (three copies, about 50/350/650 ms) and once (`status`
+Emitted when Wi-Fi comes up (three copies, about 50/350/650 ms) and once (`status`
 `"off"`) before it goes down. Existing clients ignore the type: it is neither
 an AT response (0x20) nor file data, so a client with a command in flight is
 never confused. The announcement does not change where the device sends its

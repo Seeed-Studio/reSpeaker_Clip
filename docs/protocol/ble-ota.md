@@ -1,3 +1,7 @@
+---
+description: "Firmware update over BLE for apps that implement it themselves: the mcumgr SMP service of the reSpeaker Clip, the image slots, upload and reset."
+---
+
 # BLE OTA for Client Developers
 
 Firmware update over BLE for apps that implement it themselves: the mcumgr SMP

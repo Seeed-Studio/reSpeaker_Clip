@@ -1,3 +1,7 @@
+---
+description: "Build with the reSpeaker Clip: the AT command protocol over Bluetooth LE, Wi-Fi and USB, the Python SDK, the mobile SDKs, live audio streaming, and the repository map."
+---
+
 # For Developers
 
 Everything the reSpeaker Clip can do is exposed as JSON **AT commands** over

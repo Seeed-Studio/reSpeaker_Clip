@@ -1,3 +1,7 @@
+---
+description: "Build your own Zephyr application for the reSpeaker Clip board: sysbuild with MCUboot and the network core, signing, OTA, and USB serial DFU recovery."
+---
+
 # Custom App Development Guide for reSpeaker Clip
 
 This guide explains how to build your own Zephyr RTOS applications for the
@@ -386,8 +390,8 @@ recovery mode, so keep a J-Link available.
 - **Different MCUboot config**: provide `my_app/sysbuild/mcuboot.conf` and/or
   `my_app/sysbuild/mcuboot.overlay`. The board's versions are skipped when your
   app supplies its own.
-- **WiFi (nRF7002)**: just enable `CONFIG_WIFI=y` (+ the nRF70 driver flags) in
-  your `prj.conf`. NCS adds the WiFi firmware image automatically — no
+- **Wi-Fi (nRF7002)**: just enable `CONFIG_WIFI=y` (+ the nRF70 driver flags) in
+  your `prj.conf`. NCS adds the Wi-Fi firmware image automatically — no
   `sysbuild.conf` change needed (see `samples/wifi_http_files`).
 - **Low-power production variant**: build with a snippet — add
   `-DSNIPPET_ROOT=<abs path to app dir> -DSNIPPET=production` to the `west build`
@@ -413,7 +417,7 @@ recovery mode, so keep a J-Link available.
 | PDM microphone array | `dmic0` (PDM0) | enable `CONFIG_AUDIO_DMIC=y`; power it with `clip_mic_power()` from `<clip_board.h>`; example: `samples/mic_vu_meter` |
 | OLED display (CH1115, I2C2 @ 0x3c) | `ch1115` | `CONFIG_DISPLAY=y` + `<clip_oled.h>` (frame buffer + font); example: `samples/oled_button_haptic` |
 | SD card (SPI4, SDHC-SPI) | `spi4` / sd slot | `CONFIG_DISK_ACCESS=y`, `CONFIG_DISK_DRIVER_SDMMC=y`, FAT FS; power it with `clip_sd_power_up/down()` (NPM1300 LDO2); example: `samples/sd_card_storage` |
-| WiFi (nRF7002, QSPI) | `nrf700x` | driver built by default (`WIFI_NRF70` board default); add `CONFIG_WIFI=y`; examples: `samples/wifi_sta_scanner`, `samples/wifi_http_files` |
+| Wi-Fi (nRF7002, QSPI) | `nrf700x` | driver built by default (`WIFI_NRF70` board default); add `CONFIG_WIFI=y`; examples: `samples/wifi_sta_scanner`, `samples/wifi_http_files` |
 | PMIC (NPM1300, I2C1 @ 0x6b) | regulators, battery, GPIOs | `CONFIG_REGULATOR=y`, `CONFIG_MFD_NPM13XX=y` |
 | User button (GPIO1.15) | `usr_btn` (`gpio-button` compatible) | raw GPIO, or the driver below |
 
