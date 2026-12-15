@@ -17,8 +17,9 @@ name: docs
 #
 # `base` in docs/.vitepress/config.mts must match the repository name: it is
 # what makes page and asset URLs work under the /reSpeaker_Clip/ project path.
-# Pages must be set to "GitHub Actions" as its source (Settings -> Pages);
-# the first deploy-pages run does that by itself.
+# Pages has to be enabled with "GitHub Actions" as its source (Settings -> Pages).
+# The build asks GitHub to switch that on when it is not (enablement below); when
+# the token is not allowed to, set it once by hand — the deploy fails until then.
 
 on:
   push:
@@ -71,6 +72,8 @@ jobs:
 
       - name: Set up Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@v3
