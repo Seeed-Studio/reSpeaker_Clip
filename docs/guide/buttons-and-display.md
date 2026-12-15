@@ -27,7 +27,7 @@ How it feels in practice:
 
 - **Start.** Hold the button. The device vibrates once after about a second.
   Release it and the recording starts.
-- **Stop.** Hold the button again. The device vibrates and the recording
+- **Stop.** Hold the button again. The device vibrates twice and the recording
   stops.
 - **Mark.** Click once to drop a bookmark at the current position. The app and
   the SDKs list the bookmarks of a recording with their offsets.
@@ -89,5 +89,6 @@ set from 0 to 255 with `AT+BRIGHTNESS` (the default is 32).
 | Vibration | Meaning |
 |-----------|---------|
 | One short pulse while holding | The one-second mark — release to start a recording |
-| Pulse when a recording is paused, resumed or stopped, and when a bookmark is set | The gesture was accepted |
+| Two short pulses | A recording stopped, or the device is switching off |
+| One short pulse | A recording was paused or resumed, or a bookmark was set — the gesture was accepted |
 | Alert pattern | A recording could not be started, or one was stopped — the screen says why. Also while the button is held at a critical battery level. |
