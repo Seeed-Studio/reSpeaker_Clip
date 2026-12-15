@@ -177,7 +177,7 @@ public final class RouterConnector {
         if count == 0 || count > 32 {
             throw RouterConnectorError.invalidArgument("ssid must contain 1..32 UTF-8 bytes")
         }
-        if forbiddenName.range(of: ssid) != nil {
+        if matches(forbiddenName, ssid) {
             throw RouterConnectorError.invalidArgument(
                 "ssid cannot contain control characters, a comma, a quote or a backslash")
         }
@@ -191,7 +191,7 @@ public final class RouterConnector {
             throw RouterConnectorError.invalidArgument(
                 "password must be empty for an open network or contain 8..64 bytes")
         }
-        if controlCharacters.range(of: password) != nil {
+        if matches(controlCharacters, password) {
             throw RouterConnectorError.invalidArgument("password cannot contain control characters")
         }
         return password
@@ -210,6 +210,11 @@ public final class RouterConnector {
 
     private static let controlCharacters = try! NSRegularExpression(pattern: "[\\x00-\\x1f\\x7f]")
     private static let forbiddenName = try! NSRegularExpression(pattern: "[\\x00-\\x1f\\x7f,\"\\\\]")
+
+    private static func matches(_ regex: NSRegularExpression, _ text: String) -> Bool {
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.firstMatch(in: text, options: [], range: range) != nil
+    }
 
     private static func data(_ resp: JSONObject, _ command: String) throws -> JSONObject {
         guard flag(resp["ok"]) == true else {
