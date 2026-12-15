@@ -51,7 +51,9 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
   70 912-byte heap that the Opus encoder and the Wi-Fi bring-up share — the
   codec state is released at every recording stop for that reason.
 - **One bond.** One Bluetooth connection, one bond; the production image does
-  not let a second phone take a paired device over.
+  not let a second phone take a paired device over. The debug image does, and
+  stores its bonds in a different record: an update that switches between the
+  two images drops the bond (pair again), one within an image keeps it.
 - **Wi-Fi excludes recording.** `AT+START` is refused while Wi-Fi is up, in
   both modes, and Wi-Fi cannot be started while a recording runs or is paused.
   The heap would hold a normal-mode recording beside a Wi-Fi session, but not
