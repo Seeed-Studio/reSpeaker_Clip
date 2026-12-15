@@ -145,10 +145,13 @@ Things that trip people up:
 - **Zero warnings.** The project builds with no compiler warning; fix every
   warning before committing.
 
-The build directory then holds the images: `merged.hex` (everything, for a
-programmer), `dfu_application.zip` (the OTA package) and
-`clip/zephyr/zephyr.signed.bin` (the signed app image). The full artifact table
-is in [Release Process](release.md).
+The build directory then holds the images. For a programmer there are two,
+because the nRF5340 has two cores: `merged_CPUNET.hex` (the network core —
+its own bootloader and the radio image) and `merged.hex` (MCUboot + the
+application core). A blank device needs **both**, network core first, which is
+the order `west flash` uses. Then `dfu_application.zip` (the OTA package, app
++ network core) and `clip/zephyr/zephyr.signed.bin` (the signed app image).
+The full artifact table is in [Release Process](release.md).
 
 ## Flash
 

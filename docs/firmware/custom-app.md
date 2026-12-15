@@ -140,8 +140,8 @@ The build produces three images (sysbuild):
 
 | Output file | Description |
 |-------------|-------------|
-| `build-myapp/merged.hex` | MCUboot + app core + net core (full flash) |
-| `build-myapp/merged_CPUNET.hex` | Network core only |
+| `build-myapp/merged_CPUNET.hex` | Network core: its bootloader and the radio image — a blank device needs this one first |
+| `build-myapp/merged.hex` | MCUboot + app core (the application-core full image) |
 | `build-myapp/dfu_application.zip` | BLE OTA package (app + net core) |
 | `build-myapp/my_app/zephyr/zephyr.signed.bin` | Signed app image (for USB serial DFU) |
 

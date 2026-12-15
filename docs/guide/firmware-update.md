@@ -77,8 +77,8 @@ are named `clip-<version>-{debug,production}-*`:
 
 | File | What it is | Use with |
 |------|-----------|----------|
-| `clip-<version>-*-merged.hex` | Full image (MCUboot + app + net core) | Programmer |
-| `clip-<version>-*-merged_CPUNET.hex` | Network core only | Programmer |
+| `clip-<version>-*-merged_CPUNET.hex` | Network core: its bootloader and the radio image | Programmer — first |
+| `clip-<version>-*-merged.hex` | Application core: MCUboot + app | Programmer — second |
 | `clip-<version>-*-signed.bin` | Signed **app** image | USB serial DFU, BLE (mcumgr) |
 | `clip-<version>-*-ota.zip` | Multi-image package (app + net core) | USB serial DFU, BLE (mcumgr/nRF Connect) |
 
@@ -397,9 +397,16 @@ Full image, no signature-slot dance:
 
 ```sh
 west flash --build-dir build-clip && nrfutil device reset
-# or
+# or, with the release files — two cores, two files, network core first:
+nrfutil device program --firmware clip-<version>-production-merged_CPUNET.hex --core-name network --serial-number <JLINK-SN>
 nrfutil device program --firmware clip-<version>-production-merged.hex --serial-number <JLINK-SN>
+nrfutil device reset --serial-number <JLINK-SN>
 ```
+
+`west flash` programs both files in that order by itself. `merged.hex` holds
+only the application core; a blank device has no Bluetooth without
+`merged_CPUNET.hex`. On a device that already runs this version's network
+core, the second `program` line alone is enough.
 
 > `west flash --reset` does **not** work on this board — reset separately with
 > `nrfutil device reset`.
@@ -483,7 +490,7 @@ factory-reset.
 
 ### Still bricked
 
-The last resort is SWD/J-Link reflashing of the full image (`*-merged.hex`) —
+The last resort is SWD/J-Link reflashing of the full image (`*-merged_CPUNET.hex`, then `*-merged.hex`) —
 a **development** operation that needs an opened device and a probe. Enclosed
 field devices should go through RMA instead.
 

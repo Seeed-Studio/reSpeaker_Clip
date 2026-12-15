@@ -45,12 +45,12 @@ west build --build-dir build-clip-prod --pristine --board clip/nrf5340/cpuapp ap
 
 | Artifact | Source | Purpose / who uses it |
 |----------|--------|----------------------|
-| `clip-$V-debug-merged.hex` | `build-clip/merged.hex` | J-Link flash of everything (MCUboot + app + netcore) for a debug unit |
-| `clip-$V-debug-merged_CPUNET.hex` | `build-clip/merged_CPUNET.hex` | Network-core image (rarely flashed alone) |
+| `clip-$V-debug-merged_CPUNET.hex` | `build-clip/merged_CPUNET.hex` | Programmer, debug variant: the network core (its bootloader + the radio image) — first on a blank device |
+| `clip-$V-debug-merged.hex` | `build-clip/merged.hex` | Programmer, debug variant: MCUboot + app core |
 | `clip-$V-debug-ota.zip` | `build-clip/dfu_application.zip` | MCUboot OTA/mcumgr DFU package (BLE OTA / USB serial DFU), debug variant |
 | `clip-$V-debug-signed.bin` | `build-clip/clip/zephyr/zephyr.signed.bin` | Signed app binary, debug variant (manual slot-1 staging) |
-| `clip-$V-production-merged.hex` | `build-clip-prod/merged.hex` | Production full-image J-Link flash |
-| `clip-$V-production-merged_CPUNET.hex` | `build-clip-prod/merged_CPUNET.hex` | Production network-core image |
+| `clip-$V-production-merged_CPUNET.hex` | `build-clip-prod/merged_CPUNET.hex` | Programmer, production: the network core — first on a blank device |
+| `clip-$V-production-merged.hex` | `build-clip-prod/merged.hex` | Programmer, production: MCUboot + app core |
 | `clip-$V-production-ota.zip` | `build-clip-prod/dfu_application.zip` | Production OTA package |
 | `clip-$V-production-signed.bin` | `build-clip-prod/clip/zephyr/zephyr.signed.bin` | Production signed app binary |
 
