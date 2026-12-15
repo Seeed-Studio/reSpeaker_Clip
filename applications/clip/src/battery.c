@@ -95,6 +95,17 @@ LOG_MODULE_REGISTER(battery, LOG_LEVEL_INF); /* flash budget (SN page, see linke
 #define CHARGE_RESUME_TEMP_C   40.0f   /* 5C hysteresis */
 #define CHARGE_CURRENT_MA      220     /* matches DTS current-microamp; any non-zero re-enables */
 
+/* Charger error recovery. Of BCHGERRREASON only the two safety timers are
+ * documented triggers (nPM1300 PS 6.2.7): a cell that did not cross the
+ * trickle threshold in 10 min (bit 6), a charge that did not terminate in
+ * 7 h (bit 5). Both latch the charger off until VBUS is cycled. The sensor
+ * bits (NTC, VBAT, ...) have no documented trigger, so they are left latched
+ * for AT+BATT to show. Bounded per VBUS session: a cell that trips the timer
+ * again and again is not restarted forever. */
+#define CHG_ERR_TIMER_MASK         (BIT(5) | BIT(6))
+#define CHG_RECOVERY_COOLDOWN_MS   (30 * MSEC_PER_SEC)
+#define CHG_RECOVERY_MAX_ATTEMPTS  3
+
 /* Battery model - using Nordic's preset model */
 static const struct battery_model battery_model = {
 #include "battery_model.inc"
@@ -109,6 +120,8 @@ static uint8_t last_percent = 255; /* Sentinel: forces first update to always tr
 static bool last_charging;
 static bool low_battery_warned;
 static bool thermal_charge_disabled;  /* sticky: latched hot, held off until resume temp */
+static uint8_t chg_recovery_attempts; /* since VBUS appeared */
+static int64_t chg_recovery_last_ms;
 static int64_t fg_ref_time;
 static float last_wifi_load_a = -1.0f;  /* logs WiFi-comp state transitions */
 
@@ -443,8 +456,13 @@ static int read_sensors(float *voltage, float *current, float *temp, int32_t *ch
 	/* Charger error register (VBUS OV, battery OV, NTC fault, safety
 	 * timer, ...). A latched error stops the charger and is NOT cleared by
 	 * the driver's init (which only sets CHGR_EN), so it survives an MCU
-	 * reboot — read it every poll for diagnostics and recovery. */
-	sensor_channel_get(charger_dev, SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &val);
+	 * reboot — read it every poll for diagnostics and recovery. On a failed
+	 * read val still holds the status, so the poll is abandoned instead. */
+	ret = sensor_channel_get(charger_dev, SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &val);
+	if (ret < 0) {
+		batt_diag.sensor_fail++;
+		return ret;
+	}
 	batt_diag.chg_error = val.val1;
 	/* Latch the first error seen this boot so the recovery below cannot
 	 * erase the evidence before it is read out with AT+BATT. */
@@ -612,25 +630,36 @@ static void read_and_update_locked(void)
 	is_cv = (chg_status & CHG_STATUS_CV_MASK) != 0;
 	charger_complete = (chg_status & CHG_STATUS_COMPLETE_MASK) != 0;
 
-	/* Charger error recovery. A latched error (safety timer, NTC glitch,
-	 * VBUS transient) stops the charger; the driver init only sets
-	 * CHGR_EN and never clears errors, so the latch survives an MCU
-	 * reboot and the unit stays on "not charging" until something writes
-	 * ERR_CLR. The thermal gate above already uses this exact write to
-	 * resume; here it runs whenever an error is latched while VBUS is up
-	 * and the cell is not full, so charging restarts on the next poll
-	 * instead of never. */
-	if (IS_ENABLED(CONFIG_CLIP_CHARGE_ERROR_RECOVERY) &&
-	    vbus_connected && batt_diag.chg_error != 0 && !charger_complete) {
-		struct sensor_value cur = { .val1 = CHARGE_CURRENT_MA };
-		if (sensor_attr_set(charger_dev,
-				    SENSOR_CHAN_GAUGE_DESIRED_CHARGING_CURRENT,
-				    SENSOR_ATTR_CONFIGURATION, &cur) == 0) {
-			LOG_WRN("charge error 0x%x cleared, charger re-enabled",
-				(unsigned)batt_diag.chg_error);
-		} else {
-			LOG_ERR("charge error 0x%x clear failed",
-				(unsigned)batt_diag.chg_error);
+	/* Charger error recovery. A latched error stops the charger; the driver
+	 * init only sets CHGR_EN and never clears errors, so the latch survives
+	 * an MCU reboot and the unit stays on "not charging" until something
+	 * writes ERR_CLR. The thermal gate above already uses this exact write
+	 * to resume. Only a timer error with no charge phase running counts as
+	 * latched right now; a phase still active means the bits are stale, and
+	 * a charger the thermal gate switched off must stay off. */
+	if (IS_ENABLED(CONFIG_CLIP_CHARGE_ERROR_RECOVERY)) {
+		if (!vbus_connected) {
+			/* VBUS reconnect clears the latch in hardware (PS 6.2.7). */
+			chg_recovery_attempts = 0;
+		} else if (batt_diag.chg_error != 0 &&
+			   (batt_diag.chg_error & ~CHG_ERR_TIMER_MASK) == 0 &&
+			   !(is_trickle || is_cc || is_cv || charger_complete) &&
+			   !thermal_charge_disabled &&
+			   chg_recovery_attempts < CHG_RECOVERY_MAX_ATTEMPTS &&
+			   k_uptime_get() - chg_recovery_last_ms >= CHG_RECOVERY_COOLDOWN_MS) {
+			struct sensor_value cur = { .val1 = CHARGE_CURRENT_MA };
+			chg_recovery_attempts++;
+			chg_recovery_last_ms = k_uptime_get();
+			if (sensor_attr_set(charger_dev,
+					    SENSOR_CHAN_GAUGE_DESIRED_CHARGING_CURRENT,
+					    SENSOR_ATTR_CONFIGURATION, &cur) == 0) {
+				LOG_WRN("charge error 0x%x cleared, charger re-enabled (try %u)",
+					(unsigned)batt_diag.chg_error,
+					(unsigned)chg_recovery_attempts);
+			} else {
+				LOG_ERR("charge error 0x%x clear failed",
+					(unsigned)batt_diag.chg_error);
+			}
 		}
 	}
 

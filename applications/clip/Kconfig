@@ -443,16 +443,20 @@ config CLIP_STA_PS_TIMEOUT_MS
 	  flowing. 0 disables power save (worst case for BLE).
 
 config CLIP_CHARGE_ERROR_RECOVERY
-	bool "Automatically clear latched charger errors (BCHGERRREASON)"
-	default n
+	bool "Release the charger from a latched safety-timer error"
+	default y
 	help
-	  When VBUS is present, a charger error is latched (BCHGERRREASON) and
-	  the battery is not full, write a non-zero desired charging current,
-	  which the driver maps to ERR_CLR + CHGR_EN_SET. The NPM1300 latches
-	  e.g. a trickle-timeout in hardware and never clears it while VBUS
-	  stays up; without this the unit stays on "not charging" until USB is
-	  unplugged and replugged. Leave n to observe the raw error with
-	  AT+BATT before deciding on recovery.
+	  The NPM1300 latches a charger error (BCHGERRREASON) and stops
+	  charging until VBUS is cycled or its error-clear task is written.
+	  When VBUS is present, no charge phase is running, the battery is not
+	  full, the thermal gate has not switched the charger off, and the
+	  latched error is one of the two safety timers the datasheet documents
+	  (trickle timeout, 10 min; charge timeout, 7 h) with no other bit set,
+	  the battery poll writes the desired charging current, which the driver
+	  maps to ERR_CLR + CHGR_EN_SET. At most 3 attempts per VBUS session,
+	  30 s apart. The sensor error bits (NTC, VBAT, ...) have no documented
+	  trigger and are left latched for AT+BATT (chg_error, err_boot) to show.
+	  Set n only to observe a latched error without the firmware touching it.
 
 config CLIP_WIFI_MIN_BATTERY_PERCENT
 	int "Minimum battery level (%) to start the WiFi AP (0 = disabled)"
