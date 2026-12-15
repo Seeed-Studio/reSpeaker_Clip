@@ -134,3 +134,11 @@ longer starts, recover it over USB — see [Firmware Upgrade](firmware-update.md
 - Keep the charging contacts clean and dry.
 - The housing is sealed. Do not open it; updates and recovery work over USB
   and Bluetooth without opening the case.
+
+## Still stuck
+
+- The [Seeed Wiki](https://wiki.seeedstudio.com/respeaker_clip_getting_started/) has the official getting-started notes and
+  the firmware update guide.
+- The [Seeed Forum](https://forum.seeedstudio.com/) is where support and other users answer.
+- A problem in the firmware or in this documentation: an
+  [issue on GitHub](https://github.com/Seeed-Studio/reSpeaker_Clip/issues).

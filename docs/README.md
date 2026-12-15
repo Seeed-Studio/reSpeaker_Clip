@@ -115,6 +115,12 @@ people reading the repository on GitHub and is not part of the site.
   compresses them from Seeed's CDN. The three files only the site uses — the
   hero image, the favicon and the social preview — are in `public/images/`
   (the preview is generated: `python3 scripts/gen_og_image.py`, needs Pillow).
+- **Seeed links** use two addresses and no others: the product page
+  (`https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html`) and
+  the Clip's page on the Seeed Wiki
+  (`https://wiki.seeedstudio.com/respeaker_clip_getting_started/`). They sit
+  in the home page's hero, the footer, the Product pages, the two FAQs and the
+  tutorials page.
 - **Spelling**: `Wi-Fi` in prose and headings; `WiFi` only where it is an
   identifier — an AT command (`AT+WIFI`), a JSON key, a Kconfig symbol, a file
   or image name.

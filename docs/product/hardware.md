@@ -119,3 +119,4 @@ The buses, pins and regulators are listed in
 - [User manual (PDF)](https://files.seeedstudio.com/wiki/reSpeaker_Clip/respeaker_clip_user_manual.pdf)
 - [3D model, STEP](https://files.seeedstudio.com/wiki/reSpeaker_Clip/respeaker_clip_20260724.stp)
 - [Product page](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html)
+- [Seeed Wiki: Getting Started](https://wiki.seeedstudio.com/respeaker_clip_getting_started/)

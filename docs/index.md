@@ -17,6 +17,9 @@ hero:
       text: SenseCraft Voice App
       link: /app/
     - theme: alt
+      text: Buy
+      link: https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html
+    - theme: alt
       text: GitHub
       link: https://github.com/Seeed-Studio/reSpeaker_Clip
 ---

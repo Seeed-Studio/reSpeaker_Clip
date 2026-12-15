@@ -6,7 +6,8 @@ description: "Tutorials and projects built on the reSpeaker Clip: speech-to-text
 
 Step-by-step guides that build on the Clip. Most of them are maintained on the
 Seeed Wiki, where some come from the community; the two at the top live in
-this documentation.
+this documentation. All of them are one click from the Clip's
+[Getting Started page on the Seeed Wiki](https://wiki.seeedstudio.com/respeaker_clip_getting_started/).
 
 ## In this documentation
 

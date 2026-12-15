@@ -24,7 +24,8 @@ own can do as well.
 [Documentation](https://seeed-studio.github.io/reSpeaker_Clip/) ·
 [Quick Start](https://seeed-studio.github.io/reSpeaker_Clip/product/quick-start) ·
 [AT Command Reference](https://seeed-studio.github.io/reSpeaker_Clip/protocol/at-commands) ·
-[Product page](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html)
+[Product page](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html) ·
+[Seeed Wiki](https://wiki.seeedstudio.com/respeaker_clip_getting_started/)
 
 ## Highlights
 

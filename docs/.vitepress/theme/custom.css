@@ -82,6 +82,18 @@
   }
 }
 
+/* Footer: the licence, then where to buy and where to ask. */
+.VPFooter .message a {
+  color: var(--vp-c-text-1);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.25s;
+}
+
+.VPFooter .message a:hover {
+  color: var(--vp-c-brand-1);
+}
+
 /* ----------------------------------------------------------------------- */
 /* Pictures                                                                */
 /* ----------------------------------------------------------------------- */

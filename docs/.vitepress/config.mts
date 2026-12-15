@@ -299,7 +299,11 @@ export default defineConfig<ThemeConfig>({
         },
 
     footer: {
-      message: 'Released under the Apache 2.0 License.',
+      message:
+        'Released under the Apache 2.0 License. · ' +
+        '<a href="https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html">Buy</a> · ' +
+        '<a href="https://wiki.seeedstudio.com/respeaker_clip_getting_started/">Seeed Wiki</a> · ' +
+        '<a href="https://forum.seeedstudio.com/">Forum</a>',
       copyright: 'Copyright © 2026 Seeed Studio',
     },
 

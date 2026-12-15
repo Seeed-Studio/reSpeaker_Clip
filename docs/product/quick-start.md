@@ -6,6 +6,9 @@ description: "Set up the reSpeaker Clip in about ten minutes: charge it, install
 
 From the box to a first summary in about ten minutes.
 
+You need the Clip itself ([buy it at Seeed Studio](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html)), its charging
+base and cable, and a phone. No programmer, no opened case.
+
 ## 1. Charge it
 
 Connect the charging base to a USB power adapter or a computer with the

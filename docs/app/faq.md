@@ -78,6 +78,14 @@ device, wait for the sync, or tap **Resync**.
 On some phones — Huawei devices, and iOS — Opus playback is replaced by WAV
 conversion, which takes a moment for long recordings. This is expected.
 
+## Still stuck
+
+- The [Seeed Forum](https://forum.seeedstudio.com/) is where support and other users answer.
+- The [Seeed Wiki](https://wiki.seeedstudio.com/respeaker_clip_getting_started/) covers the device side: getting started, the
+  firmware update, and the questions that are not about the app.
+- A problem in the app or in this documentation: an
+  [issue on GitHub](https://github.com/Seeed-Studio/reSpeaker_Clip/issues).
+
 ## The text looks too large or broken
 
 The app limits the system's font scaling to a range it can lay out. If a

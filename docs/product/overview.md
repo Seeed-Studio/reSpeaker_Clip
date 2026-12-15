@@ -97,6 +97,9 @@ The details are in the [AT command protocol](../protocol/index.md).
 
 ## Where to go next
 
+- [Buy at Seeed Studio](https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html) — the product page (SKU 100020126).
+- [Seeed Wiki: Getting Started](https://wiki.seeedstudio.com/respeaker_clip_getting_started/) — the official getting-started notes, the firmware
+  update guide and the Q&A.
 - [Hardware](hardware.md) — parts, wearing, specifications.
 - [Quick Start](quick-start.md) — from the box to a first summary in ten minutes.
 - [SenseCraft Voice app](../app/index.md) — what the app can do.
