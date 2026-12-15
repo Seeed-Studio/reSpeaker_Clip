@@ -617,7 +617,7 @@ enum transfer_state {
 
 **UDP Thread** (priority 5, stack 2048 in prj.conf): Listens on port 8089, dispatches incoming packets.
 
-**Protocol** (CLIP UDP Transfer Protocol, see `docs/udp_protocol.md`):
+**Protocol** (CLIP UDP Transfer Protocol, see [UDP File Transfer](../protocol/udp.md)):
 - Device sends: DATA, FILE_START, FILE_END, TRANSFER_DONE, AT_RESP
 - Device receives: FILE_ACK, HEARTBEAT, AT commands (plain text)
 
@@ -721,10 +721,14 @@ Event notifications are JSON objects sent over the BLE GATT Response characteris
 
 **Displayed %**: a *directionally rate-limited* view of the fuel gauge's integer
 SoC — the displayed value moves at most `CONFIG_CLIP_BATTERY_DISPLAY_MAX_STEP`
-(default 3 percentage points) per 60s poll, so a normal charge/discharge tracks
-with zero lag while a spurious jump (e.g., during charger plug-in) is clamped.
-The displayed value is persisted across reboot (seeded on boot), and setting the
-Kconfig step to 0 restores the raw gauge value.
+(default 3 percentage points) per 60 s, so a normal charge/discharge tracks
+with zero lag while a spurious jump is clamped. The limit is per time, not per
+call: the extra polls that a UI refresh or a USB event triggers do not step
+the display faster. Right after USB power appears the display holds for a
+moment instead of following the charging-voltage jump, and when the charger
+reports complete it goes to 100 % at once. The displayed value is persisted
+across reboot (seeded on boot), and setting the Kconfig step to 0 restores
+the raw gauge value.
 
 **Low-SoC recovery / raw reporting**: `AT+BATT` returns `battery` (displayed,
 smoothed) and `soc_raw` (un-smoothed gauge). While discharging, the display
@@ -742,6 +746,8 @@ the gauge to 0% while the cell still held charge.
 **Charge Termination**: 4.25V (raised from 4.20V) so the fuel gauge reaches ~100% instead of settling at ~99%. The cell (240/HSZ 362123) is 4.20V-rated; 4.25V is a mild overcharge (reduced cycle life, accepted for accurate 100%).
 
 **Deep-Discharge Recovery**: `vbatlow-charge-enable` in the DTS allows the charger to activate even when the cell is below the VBATLOW threshold (~2.4V), e.g. after the protection IC trips. The NPM1300 then trickle-charges (10% ICHG) until the cell recovers. No software watchdog is needed — the PMIC handles it in hardware.
+
+**Charger error latch** (`CONFIG_CLIP_CHARGE_ERROR_RECOVERY`, default y): a latched `BCHGERRREASON` stops the charger until VBUS is cycled or the error-clear task is written — the driver's init only sets the charger enable, so the latch survives an MCU reboot. Of the error bits only the two safety timers are documented triggers (PS 6.2.7): a cell that did not cross the trickle threshold in 10 min, a charge that did not terminate in 7 h. The poll releases exactly those, and only when no other bit is set, no charge phase is running (stale bits), the battery is not full and the thermal gate has not switched the charger off: it writes the charging current, which the driver maps to `TASKCLEARCHGERR` + `BCHGENSET`. Bounded to 3 attempts per VBUS session, 30 s apart, so a cell that trips the timer again and again is not restarted forever; the attempt count resets when VBUS goes away (a replug also clears the latch in hardware). Sensor error bits (NTC, VBAT) have no documented trigger and are left latched for `AT+BATT` (`chg_error`, `err_boot`) to show. No bench reproduction of a latched timer error exists — the path is compiled in, not observed on hardware.
 
 
 ### 3.13 Button Handler (button.c)

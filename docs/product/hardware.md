@@ -76,11 +76,11 @@ device on again.
 | Display | 0.5-inch OLED, 88 × 48 pixels |
 | Interaction | Action Button, vibration motor |
 | Internal storage | 2 GB — about 120 hours of recording |
-| Battery | 240 mAh rechargeable Li-Po; 14 hours of continuous recording in enhanced mode, 18 hours in endurance mode |
+| Battery | 240 mAh rechargeable Li-Po; 14 hours of continuous recording in enhanced mode, 18 hours in normal mode (the endurance mode of the product overview) |
 | Charging | 4-pin magnetic connector, charging base with USB-C |
 | USB | USB serial (CDC ACM) and mass storage (the recording storage) through the base |
 | Wearing | Magnetic attachment, lapel clip, neck lanyard |
-| Temperature | Avoid use in extreme temperatures, from −20 °C to 60 °C. Charging stops below 0 °C and above 45 °C |
+| Temperature | Operating range −20 °C to 60 °C; avoid use outside it. Charging stops below 0 °C and above 45 °C |
 
 The figures are the product specification. Battery life depends on the
 recording mode, the radio use and the temperature.

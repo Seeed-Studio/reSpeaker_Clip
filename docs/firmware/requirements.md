@@ -40,7 +40,7 @@ reSpeaker Clip is a portable Bluetooth recording device that provides high-quali
 - High-quality audio processing (SpeexDSP + Opus encoding)
 - Dual transport: BLE for mobile app, WiFi UDP for high-speed local sync
 - Simple single-button operation with OLED display feedback
-- Long battery life (recording duration target TBD with the 240 mAh cell; production idle ~350µA at 3.7V, 170µA steady baseline)
+- Long battery life (14–18 hours of continuous recording per charge is the product specification figure — 14 h in enhanced mode, 18 h in normal mode, with the 240 mAh cell; production idle ~350µA at 3.7V, 170µA steady baseline)
 
 ## 2. User Stories
 
@@ -391,6 +391,8 @@ The device has 36 commands in 1.0.0, each specified in the
 
 **FR-5.2.3**: The system shall display charging indicator on OLED
 
+**FR-5.2.4**: When VBUS is present, no charge phase is running, the battery is not full, the thermal gate has not switched the charger off, and the latched nPM1300 charger error (`BCHGERRREASON`) is one of the two documented safety timers (trickle timeout, charge timeout) with no other bit set, the system shall release the charger by writing the charging current (`CONFIG_CLIP_CHARGE_ERROR_RECOVERY`, default y) — at most 3 attempts per VBUS session, 30 s apart. Sensor error bits are never released automatically
+
 #### 3.5.3 CPU Frequency Scaling
 
 **FR-5.3.1**: The system shall boost CPU to 128MHz during recording (nrfx_clock_divider_set HFCLK_DIV_1)
@@ -496,7 +498,7 @@ Two exceptions exist only in the experimental `CONFIG_CLIP_STA_RECORDING` build 
 
 **NFR-1.3**: File transfer speed over WiFi UDP shall be significantly faster than BLE
 
-**NFR-1.4**: Battery life for continuous recording: TBD — to be re-measured against the actual 240 mAh cell (the earlier ">8 hours" figure was derived from a wrong 500 mAh assumption; production idle is ~350µA at 3.7V / 170µA steady baseline)
+**NFR-1.4**: Battery life for continuous recording: 14 hours in enhanced mode and 18 hours in normal mode per charge — the product specification figures, with the 240 mAh cell. No bench measurement of a full discharge is recorded in this repository (the earlier ">8 hours" figure was derived from a wrong 500 mAh assumption); production idle is ~350µA at 3.7V / 170µA steady baseline
 
 **NFR-1.5**: Button response time shall be < 100ms
 

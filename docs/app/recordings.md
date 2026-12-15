@@ -56,8 +56,8 @@ is the everyday path; Wi-Fi fast sync is there when there is a lot to transfer:
 For a computer, a server, or the router mode in which the phone keeps its own
 network, see [Wi-Fi](../guide/wifi.md).
 
-Starting a **Fast Sync** yourself takes two taps: open the list's sync banner
-or the device page and choose **Fast Sync**. The sheet shows the progress
+Starting a **Fast Sync** yourself takes two taps: tap **Fast Sync** in the
+sync banner at the top of the recordings list. The sheet shows the progress
 through its steps — enabling the hotspot, joining the device Wi-Fi, verifying
 the connection, transferring, merging — and puts the phone back on its
 previous network afterwards.
@@ -92,8 +92,8 @@ Open a recording to reach its detail page.
 | Export | Contents | Formats |
 |--------|----------|---------|
 | **Export Recording** | The audio | Original, Opus, MP3, WAV |
-| **Export Transcript** | The transcript as text | Text to the clipboard, a file to share, or a link |
-| **Export Note** | The summary | Text to the clipboard, a file to share, or a link |
+| **Export Transcript** | The transcript as text | Text to the clipboard, or a text file to share |
+| **Export Note** | The summary | Text to the clipboard, or a text file to share |
 
 ## Tips
 

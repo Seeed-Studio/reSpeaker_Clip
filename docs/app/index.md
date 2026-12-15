@@ -75,7 +75,10 @@ The app asks for a few permissions the first time you use them:
 ## Where do the recordings and keys live?
 
 - **Recordings** are on the Clip until they are synced. The app copies them to
-  the phone; the originals stay on the device until you delete them.
+  the phone and checks that the copy is complete; then it deletes the original
+  from the device, so the Clip gets its space back
+  ([Recordings](recordings.md#after-the-sync)). Back up what you want to keep —
+  export it or share it.
 - **Transcription and summaries** are computed by the providers you
   configured. Their access keys are saved with your SenseCraft account, not
   only on the phone, so they are available on every device you sign in to.

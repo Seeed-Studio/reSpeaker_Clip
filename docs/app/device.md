@@ -35,8 +35,9 @@ battery and is not recording. Keep the phone next to the Clip and the app in
 the foreground until the device has restarted with the new firmware.
 
 > **The update resets the device's settings.** After the update the Clip is on
-> its default settings again — pair it again if the app asks you to, and
-> restore options such as the brightness.
+> its default settings again — pair it again if the app asks you to, and set
+> the device name and the recording mode again. A screen-brightness change
+> made with `AT+BRIGHTNESS` is lost as well; the app has no setting for it.
 
 The other update methods — USB without a phone, a programmer — are described
 in [Firmware Upgrade](../guide/firmware-update.md).
@@ -51,7 +52,8 @@ gave it and offers to leave the network again. The network stays saved on the
 Clip.
 
 A few networks cannot be used and are marked as such: ones with WPA3 only,
-old WEP ones and ones that need a username. The phone must be connected to
+old WEP ones and ones that need a username. Prefer a 5 GHz network: on a
+2.4 GHz one the Clip's Bluetooth gets slow. The phone must be connected to
 the Clip by Bluetooth to set this up, and the Clip must not be recording.
 
 This is not needed for the app's own sync, which goes over the Clip's

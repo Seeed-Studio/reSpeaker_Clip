@@ -45,8 +45,8 @@
 
 The threads with their stacks and measured high-water marks are in
 architecture.md §5.1; what the static memory is spent on is in §9.1.
-Flash: the debug image is 927252 B and the production image 922972 B, against
-the bound of 950272 B (the SN page). RAM: about 2.4 KB free of 440 KB in the
+Flash: the debug image is 928012 B and the production image 923708 B, against
+the bound of 950272 B (the SN page). RAM: about 2.3 KB free of 440 KB in the
 debug image (2.6 KB production); the system heap is 70912 B.
 
 ### Recording Presets
@@ -152,8 +152,6 @@ the list); what shaped the firmware, in order:
 - Fix Ctrl+C in Python tools: gracefully merge downloaded files on interrupt
 - Fix unexpected disconnect: merge files on disconnect/timeout
 - Transfer file retry limit increased from 5 to 10
-
-### 2026-03-28 - Documentation and Code Cleanup
 
 ### 2026-03-28 - Documentation and Code Cleanup
 

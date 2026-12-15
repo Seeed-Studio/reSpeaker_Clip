@@ -342,6 +342,14 @@ Same SMP protocol over Bluetooth LE. Use the `-ota.zip`.
   which is `Clip XXXX` — the 4 hex suffix of the FICR device id. Note that
   `ClipAP_XXXX` is the **WiFi AP SSID**, not the BLE name.)
 
+In nRF Connect the two steps look like this — the DFU button on the connected
+device, then the mode dialog after the file is picked:
+
+<div class="shot-row">
+  <img src="../assets/app/ota-dfu.jpg" alt="nRF Connect: the connected Clip's services, with the DFU button in the toolbar marked">
+  <img src="../assets/app/ota-mode.jpg" alt="nRF Connect: the DFU mode dialog that follows the file selection">
+</div>
+
 ### BLE OTA from a Linux host (BlueZ) — pairing requirements
 
 A Linux box (jump host, CI rig) can drive BLE OTA through BlueZ, but the

@@ -26,7 +26,7 @@ protocol, the power behaviour.
 | **Live stream** | RTC: encoded audio goes straight to BLE instead of the card (`AT+START=rtc`) | `rtc_stream.c` |
 | **Power** | DCDC regulators, idle gating, a production image without the console: about 350 µA idle at 3.7 V; fuel gauge and automatic power-off | `battery.c`, `config.c` |
 | **Updates** | MCUboot in overwrite-only mode; BLE OTA and USB serial recovery; progress on the OLED | `boards/seeed/clip/`, `patches/mcuboot/` |
-| **Settings** | LittleFS on the external SPI flash: 13 keys, the Bluetooth bond, the serial-number mirror | `config.c` |
+| **Settings** | LittleFS on the external SPI flash: 18 keys of its own, the Bluetooth bond, the serial-number mirror | `config.c` |
 
 ## Two images from one source
 
@@ -42,8 +42,8 @@ controller — produced by one `west build`; see [Build and Flash](build.md).
 
 - **Image size.** The signed app image must stay at or below 950 272 bytes,
   because the factory serial-number page sits at `0xFE000` inside the primary
-  slot. The link fails otherwise. At 1.0.0 the debug image is 924 796 bytes —
-  25.5 KB below the limit, a room the Wi-Fi supplicant's own debug output gave
+  slot. The link fails otherwise. At 1.0.0 the debug image is 928 012 bytes —
+  21.7 KB below the limit, a room the Wi-Fi supplicant's own debug output gave
   up (it is compiled out; the application's logs and the firmware's Wi-Fi
   diagnostics stay). When the budget is hit again, cut logging first: the
   remaining log lines are worth about 80 bytes each, string included.

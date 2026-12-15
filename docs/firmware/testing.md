@@ -8,9 +8,10 @@ thing the device exists for.
 
 | Suite | Where | Needs a device | Run |
 |-------|-------|----------------|-----|
-| Python SDK | `sdk/tests/` | No | `cd sdk && python -m pip install -e '.[dev,ble,dfu]' && pytest -q` |
-| Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` does not | `cd applications/clip/tests && pip install -r requirements.txt && pytest -m unit` |
+| Python SDK | `sdk/tests/` | No | `cd sdk && python -m pip install -e '.[dev,ble,dfu,web]' && pytest -q` |
+| Python library and tools | `applications/clip/tests/tests/` | Mostly; `test_unit.py` and the unit half of `test_transfer.py` do not | `cd applications/clip/tests && pip install -r requirements.txt pytest pytest-asyncio && pytest -m unit` |
 | Mobile SDKs | `mobile/` | No for the unit tests | `flutter test` in `mobile/sdk/flutter`; `./gradlew test`; `swift test` |
+| SenseCraft Voice app | `mobile/app/` | No for the widget tests | `cd mobile/app && flutter analyze --no-pub && flutter test --no-pub` |
 
 The second suite marks its tests `unit`, `slow`, `stress` and
 `destructive`: `pytest -m unit` runs what needs no Clip, and the rest run
@@ -41,9 +42,14 @@ on the router the device joins, `CLIP_TEST_UDP=1`), are described in
 [`testing.md`](https://github.com/Seeed-Studio/reSpeaker_Clip/blob/main/applications/clip/tests/docs/testing.md)
 in that directory.
 
-> CI compiles the firmware and builds the mobile SDKs, and runs the mobile
-> unit tests on pull requests. Nothing in CI runs the Python suites or a
-> hardware image — run those yourself before a release.
+> CI (`.github/workflows/`) runs on pull requests and on pushes to `main`
+> and the release branches: `firmware.yml` compiles the application in both
+> variants, `firmware-images.yml` compiles the eleven samples and the ten test
+> images in seven shards (only when something they are made of changed),
+> `python-tests.yml` runs the two Python host suites (the legacy `unit` tests;
+> the SDK tests on Python 3.10 and 3.12), and `mobile-ci.yml` analyses and unit
+> tests the three mobile SDKs and the app. Nothing in CI runs a device suite
+> or a hardware image — run those yourself before a release.
 
 ## Hardware test images
 
@@ -60,7 +66,7 @@ west flash --build-dir build-test && nrfutil device reset
 | `tests/clip` | The hardware suite: every peripheral with pass/fail totals, the per-board identity used in production (`ident`), serial-number programming, and the shell for tuning the crystal load capacitance (`lfxo`, `hfxo`) |
 | `tests/dtm` | Bluetooth Direct Test Mode for RF conformance and certification; the network core runs the DTM, the application core bridges it to a 2-wire UART at 19200 baud (build it for `clip/nrf5340/cpunet`) |
 | `tests/wifi_radio` | nRF7002 radio test for RF certification: TX/RX, tone, IQ and FICR programming |
-| `tests/wifi_shell` | Nordic's Wi-Fi shell with zperf, the device under test for the adaptivity measurements of EN 300 328 and EN 301 893; defaults to the EU regulatory domain |
+| `tests/wifi_shell` | Nordic's Wi-Fi shell with zperf, the device under test for the adaptivity measurements of EN 300 328 and EN 301 893; defaults to the European regulatory domain (country code `DE`) |
 | `tests/battery_cycle` | Cycle-life test of the battery: discharges through the Wi-Fi load and recharges, switching at 3.5 V and 4.12 V |
 | `tests/re` | Reference-board bring-up: a peripheral soak test with pass/fail totals |
 | `tests/wifi_ap_iperf` | Wi-Fi AP throughput test with `zperf` (builds with MCUboot) |

@@ -45,6 +45,11 @@ in what it needs:
 
 Tap **LLM Service**, then **Add New Configuration** or the plus button:
 
+<figure>
+  <img src="../assets/app/llm-add.jpg" alt="LLM Providers page, empty, with the Add New Configuration button">
+  <figcaption>No language model is configured until one is added here.</figcaption>
+</figure>
+
 | Field | Meaning |
 |-------|---------|
 | Provider | OpenAI GPT, Anthropic Claude, Google Gemini, Llama, Doubao, Qwen, DeepSeek, OpenRouter |

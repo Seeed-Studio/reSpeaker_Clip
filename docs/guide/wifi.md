@@ -77,10 +77,10 @@ in range, you tap one and type its password ([Device Management](
    ```
 
    The answer contains the address the router gave the Clip. Connecting takes
-   up to about 45 seconds, plus the address assignment. To pick the network
-   from a list instead of typing its name, `AT+WSCAN` shows what is in range
-   — the strongest first, with their security — and the chosen name goes into
-   the command above.
+   up to about 40 seconds, the address assignment included. To pick the
+   network from a list instead of typing its name, `AT+WSCAN` shows what is in
+   range — the strongest first, with their security — and the chosen name goes
+   into the command above.
 2. Ask for the state at any time with `AT+WSTA?` — running or not, the
    network, the address and the port.
 3. Leave with `AT+WSTA=off`.
@@ -90,6 +90,13 @@ Notes:
 - **Prefer a 5 GHz network.** A Clip on a 2.4 GHz network competes with its
   own Bluetooth: commands get slow and some are lost. On 5 GHz both work
   together.
+- **Open and WPA2 networks can be joined; a WPA3-only network cannot.**
+  A WPA2/WPA3 mixed network counts as WPA2. `AT+WSCAN` marks the networks
+  that cannot be used (`wpa3`, `wpa`, `wep`, `enterprise`).
+- **The Clip appears in the router under its name.** The device name
+  (`AT+NAME`; `Clip XXXX` until it is changed) is sent as the DHCP hostname:
+  letters and digits are kept, every other character becomes a dash, so
+  `Clip 828B` shows as `Clip-828B`.
 - **The credentials are saved.** `AT+WSTA=on` reconnects with the stored
   network. `AT+FACTORY` clears them.
 - **Stored recording is refused** while the Clip is connected to a router
@@ -126,7 +133,8 @@ announcements and download every recording of every device that shows up.
    clip.sync-server --output recordings --delete --close-wifi
    ```
 
-   (`--delete` removes each session from the Clip after CRC32 verification;
+   (`--delete` removes each session from the Clip once every file of it
+   passed CRC32 verification — a session that did not arrive whole is kept;
    `--close-wifi` sends `AT+WSTA=off` right after pulling so the Clip does not
    wait out the 90-second window.)
 2. Tell the Clip where the server listens: `AT+UDP=<ip>,<port>` — in the

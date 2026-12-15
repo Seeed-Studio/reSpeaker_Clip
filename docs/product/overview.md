@@ -7,7 +7,7 @@ summary models — cloud or local, commercial or self-hosted. Firmware, phone
 app, SDKs and protocol are open, so the whole path from microphone to
 structured note can be inspected, scripted and changed.
 
-![reSpeaker Clip: 14 hours in enhanced mode, 18 hours in endurance mode, per charge](../assets/product/intro.webp)
+![reSpeaker Clip: 14 hours in enhanced mode, 18 hours in endurance mode — the normal mode of the firmware — per charge](../assets/product/intro.webp)
 
 ## At a glance
 

@@ -111,10 +111,11 @@ cp build-clip-prod/clip/zephyr/zephyr.signed.bin output/$VERSION/clip-$VERSION-p
 
 `docs/` is published as a [VitePress](https://vitepress.dev) site at
 <https://seeed-studio.github.io/reSpeaker_Clip/>. `.github/workflows/docs.yml`
-builds it on every push to `main` that touches `docs/`; on pull requests it
-only builds (VitePress fails on a dead link, so a broken link never reaches the
-site), and it can be run by hand from any branch. A release's notes therefore
-appear on the site when they reach `main`.
+builds and deploys it on every push to `main` and on every pushed release tag;
+on pull requests that touch `docs/` it only builds (VitePress fails on a dead
+link, so a broken link never reaches the site), and it can be run by hand from
+any branch. A release's notes therefore appear on the site when they reach
+`main`.
 
 Local preview: `cd docs && npm ci && npm run dev` (Node 20 or newer). The
 writing rules that keep a page working on both GitHub and the site are in
@@ -151,17 +152,35 @@ checkout rather than a shallow clone.
 
 ## Appendix: CI internals
 
-`.github/workflows/firmware.yml` builds the clip app on every push/PR to
-`main`. It installs the **Zephyr SDK 0.17.0** toolchain + **NCS v3.3.0 (Zephyr
-v4.3)** source via `west` (the `nrfutil toolchain-manager` subcommand was
+All workflows run on pull requests and on pushes to `main` and the release
+branches (`release/**`); `docs.yml` deploys on `main` and on release tags only.
+
+| Workflow | What it does |
+|----------|--------------|
+| `firmware.yml` | Builds the application, debug and production, exports the 8 artifacts and uploads them — a compilation check, no flashing, no host tests |
+| `firmware-images.yml` | Builds the eleven samples and the ten test images in seven shards; runs only when something they are made of changed (`samples/`, `tests/`, `boards/`, `lib/`, `drivers/`, `include/`, `dts/`, `snippets/`, the module's root files, the MCUboot patches) |
+| `python-tests.yml` | The two Python host suites: `pytest -m unit` in `applications/clip/tests`, and the SDK tests on Python 3.10 and 3.12 |
+| `mobile-ci.yml` | Analyze + unit tests of the three mobile SDKs and of the app |
+| `mobile-verify.yml` | Full builds of the mobile SDK example (debug APK, `assembleDebug`, iOS sample) — on push and manually, not on every PR |
+| `release.yml` | The tag-triggered release build and publish (above) |
+
+The firmware jobs get their toolchain from the composite action
+`.github/actions/setup-ncs`: host packages + `west`, the **Zephyr SDK 0.17.0**
+tarball (arm-zephyr-eabi only), **NCS v3.3.0 (Zephyr 4.3)** through
+`west init` / `west update --narrow`, and the MCUboot patches (idempotent
+`git apply --check` loop). The `nrfutil toolchain-manager` subcommand was
 deprecated and removed, and the standalone pc-nrfutil binary has no toolchain
 install — the old CI failed on `nrfutil self-upgrade`/`install` for exactly
-this reason). It installs both `zephyr/scripts/requirements-base.txt` and
+this reason. It installs both `zephyr/scripts/requirements-base.txt` and
 `nrf/scripts/requirements.txt` (the nrf one is required for image-signing deps
 like `cryptography`; the *base* zephyr file is used instead of the full
 `requirements.txt` because the full one pulls `requirements-extras.txt` →
 `spsdk`, whose git `#egg=` deps make pip backtrack through every
-`setuptools_scm` version and hang), applies the MCUboot patches
-(idempotent `git apply --check` loop), `west build`s the sysbuild, exports the
-same 8 artifacts as the release and uploads them. A compilation check — no
-flashing, no host tests; verified locally in a clean `ubuntu:22.04` container.
+`setuptools_scm` version and hang). The jobs that use the action check the
+repository out at the workspace root and build from inside `ncs/` with
+`ZEPHYR_EXTRA_MODULES="$GITHUB_WORKSPACE"`; `release.yml` keeps its inline
+steps with the checkout under `respeaker_clip/`. `ubuntu-22.04` is pinned for
+its Python 3.10 (no PEP-668 "externally-managed" block on pip). The original
+inline steps were verified locally in a clean `ubuntu:22.04` container; the
+composite action and the image shards have not run on GitHub yet — their
+first run is the first push that includes them.

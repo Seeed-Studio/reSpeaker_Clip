@@ -299,7 +299,7 @@ Two ways (USB connected):
   port at **1200 baud** and the app reboots into recovery automatically. The clip app
   needs `AT+USB=on` over BLE first (its USB is BLE-gated); samples and custom apps
   with the default CDC (`CONFIG_CLIP_USB_DFU_DEFAULT_CDC=y`) auto-enable USB, so no
-  BLE step. See [usb_dfu.md](../guide/firmware-update.md#1200-baud-auto-trigger-app-update).
+  BLE step. See [Firmware update: the 1200-baud auto-trigger](../guide/firmware-update.md#1200-baud-auto-trigger-app-update).
 - **Button**: hold the **user button** while connecting USB. The OLED shows
   "Recovery Mode" and the device enumerates as a USB CDC serial port.
 

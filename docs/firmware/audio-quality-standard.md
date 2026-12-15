@@ -7,7 +7,7 @@ This document defines the testing standards and methods for evaluating the audio
 ### 1.1 Audio Signal Chain
 
 ```
-PDM Microphones (x2, 16kHz, 16-bit, +20dB gain)
+PDM Microphones (x2, 16kHz, 16-bit, +16dB gain: PDM GAIN 0x48, 0.5 dB steps around the 0x28 reset value)
     |
 SpeexDSP Preprocessing (Enhanced only)
     +-- Noise Suppression (default 12 dB)

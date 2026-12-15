@@ -20,7 +20,16 @@ Problems with the Clip itself. For the phone app, see the
 - Clean the contacts on both sides.
 - The charger stops below 0 °C and above 45 °C. Let the device reach room
   temperature.
+- Take the device off the base and put it back on. The charger switches
+  itself off for good when one of its safety timers trips — a deeply
+  discharged cell that did not recover within ten minutes, or a charge that
+  did not finish within seven hours. The firmware releases that lock by
+  itself up to three times; taking the device off the base always does.
 - Try another cable and another adapter.
+- A battery that still shows no charging after ten minutes on a known-good
+  base, cable and adapter needs service. The [firmware troubleshooting
+  page](../firmware/troubleshooting.md) shows how `AT+BATT` tells a locked
+  charger from a loose contact.
 
 ## The display stays dark
 
@@ -83,8 +92,9 @@ was doing: `AT+WSTA=diag` tells the next start why it restarted.
 
 - Keep holding the button for about three seconds until the power-off screen
   appears, then release. Switch it on again after a moment.
-- If that does not help, put it on the charger: a device on USB ignores the
-  power-off gesture, so take it off the base to switch it off.
+- If that does not help, charge the device for a while, then take it off
+  the base and switch it off there: a device on USB ignores the power-off
+  gesture.
 - As a last resort, let the battery run down, charge the device for ten minutes
   and switch it on again. Recordings already on the storage are kept.
 
@@ -99,7 +109,8 @@ was doing: `AT+WSTA=diag` tells the next start why it restarted.
   again from the app, with `AT+WIFI=on`, or — in router mode — `AT+WSTA=on`.
 - **Router mode.** `AT+WSTA` needs the router's name and password first — check
   them with `AT+WSTA?`, prefer a 5 GHz network, and see [Wi-Fi](wifi.md).
-  Diagnostics: `AT+WSTA=diag`.
+  A WPA3-only network cannot be joined (WPA2 and mixed WPA2/WPA3 can);
+  `AT+WSCAN` marks the ones that cannot. Diagnostics: `AT+WSTA=diag`.
 
 ## The storage is full
 

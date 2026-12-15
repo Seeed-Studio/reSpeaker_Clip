@@ -81,6 +81,11 @@ Recordings live on the Clip's internal storage. Things worth knowing:
 - **The time matters.** The session ID is the recording time, so set the
   clock: the app does it when it connects, and a computer can send
   `AT+TIME=<unix_seconds>`. Without it, IDs are counted from the last boot.
+- **A live stream is not a recording.** A computer can listen live over
+  Bluetooth or Wi-Fi with `AT+START=rtc`: nothing is written to the storage
+  and the Clip's state stays as it was. It is the one thing that runs beside
+  a Wi-Fi session — a stored recording and Wi-Fi always exclude each other.
+  See [RTC streaming](../developers/rtc-streaming.md).
 
 ## Good recordings
 
