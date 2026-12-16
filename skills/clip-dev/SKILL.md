@@ -64,6 +64,14 @@ west build --build-dir build-clip --pristine --board clip/nrf5340/cpuapp applica
 west flash --build-dir build-clip && nrfutil device reset
 ```
 
+The NCS tree must carry the board's five MCUboot patches (`patches/mcuboot/`):
+without them the build still succeeds, with a bootloader that has no OLED UI,
+enters recovery on a long press even on battery, and cannot erase the card or
+the settings. Check with `git -C ~/ncs/v3.3.0/bootloader/mcuboot status --short`
+(eight lines: six modified, two new) and apply them with the loop in
+`docs/firmware/build.md` ("The MCUboot patches") — again after a fresh NCS
+install or a `west update` that moved `bootloader/mcuboot`.
+
 Use `--recover` only when needed: it erases both cores. Build production with
 the `production` snippet; it disables console/UART logging and is required for
 meaningful idle-current measurements.

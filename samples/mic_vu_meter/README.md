@@ -13,6 +13,8 @@ Real-time audio capture from the reSpeaker Clip's dual PDM microphone array (`dm
 
 ## Build
 
+Prerequisites: an NCS v3.3.0 workspace with the board's MCUboot patches applied (see [Build the firmware](../../README.md#build-the-firmware)).
+
 ```sh
 source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
 export ZEPHYR_EXTRA_MODULES=$(pwd)

@@ -58,7 +58,9 @@ in that directory.
 ## Hardware test images
 
 Each is a standalone image under `tests/<name>`, built like the application
-and flashed with a J-Link probe:
+(prerequisites in [Build and Flash](build.md)) and flashed with a J-Link
+probe — only `tests/re` boots through MCUboot, so only it needs the board's
+[MCUboot patches](build.md#the-mcuboot-patches):
 
 ```sh
 west build --build-dir build-test --pristine --board clip/nrf5340/cpuapp tests/clip

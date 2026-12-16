@@ -64,7 +64,7 @@ Mechanism: `applications/clip/snippets/production/` (conf + `snippet.yml`).
 It disables the UART console and UART log backend (`CONFIG_CONSOLE=n`,
 `CONFIG_UART_CONSOLE=n`, `CONFIG_LOG_BACKEND_UART=n`); the FS log backend
 default follows (off). Use it for battery/production builds where the console
-leak matters.
+leak matters (toolchain: [Build and Flash](build.md)).
 
 ```sh
 # SNIPPET_ROOT is required: under sysbuild the app's own snippets/ directory

@@ -6,8 +6,9 @@ documentation.
 ## Build
 
 Code must compile with **zero warnings**. Verify both firmware variants before
-submitting (an NCS v3.3.0 workspace is required — see
-[Build and Flash](docs/firmware/build.md)):
+submitting (an NCS v3.3.0 workspace **with the board's MCUboot patches applied**
+is required — see [Build and Flash](docs/firmware/build.md); CI applies them
+too and fails when one is missing):
 
 ```sh
 # Debug build (console + SD log)

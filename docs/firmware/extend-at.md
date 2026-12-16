@@ -110,7 +110,8 @@ flags do not include is rejected before the handler runs, so register
 `AT_CMD_EXEC` too when the handler should answer a friendly usage message to
 the bare command.
 
-**3. Build and flash**:
+**3. Build and flash** (first time on this machine: [Build and Flash](build.md)
+— the toolchain and the board's MCUboot patches):
 
 ```sh
 west build --build-dir build-clip --board clip/nrf5340/cpuapp applications/clip

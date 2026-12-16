@@ -29,6 +29,8 @@ export ZEPHYR_EXTRA_MODULES=$(pwd)
 
 `ZEPHYR_EXTRA_MODULES` must be an environment variable (not CMake), because Kconfig module discovery happens before CMake configuration.
 
+The local NCS tree must carry the five MCUboot patches of `patches/mcuboot/` (see *MCUboot Patch Development*): without them the build still succeeds, with a bootloader that has no OLED UI, no VBUS gate on recovery and no erase commands. `git -C ~/ncs/v3.3.0/bootloader/mcuboot status --short` must show eight lines (six modified, two new); apply them again after a fresh NCS install or a `west update` that moved `bootloader/mcuboot`. The copy-paste loop is in `docs/firmware/build.md` ("The MCUboot patches").
+
 > **v3.2.1 is dropped.** `main` migrated to v3.3.0-only Kconfig (e.g. the WPA3 `..._WPA3_IMPLEMENTATION_NONE` choice, commit `099f62f`) and will no longer build against NCS v3.2.1. The `ncs/v3.3.0` branch is an older, diverged v3.3.0 line (~12 commits behind `main`); the local `master` is only the ancient initial import.
 
 Every app on this board builds as a Zephyr **sysbuild** (MCUboot + app core + network-core radio) **by default, with no per-app sysbuild config**. The board provides it all:

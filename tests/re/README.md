@@ -19,7 +19,8 @@ west flash --build-dir build-re && nrfutil device reset
 
 > **MCUboot build** (default): inherits the board sysbuild defaults — signed
 > dual-image MCUboot + NETCORE ipc_radio — the same bootloader as the
-> application firmware. Flash `build-re/merged.hex` via J-Link once
+> application firmware — the **patched** one, so apply `patches/mcuboot/` to
+> the NCS tree first ([how](../../docs/firmware/build.md#the-mcuboot-patches)). Flash `build-re/merged.hex` via J-Link once
 > (`nrfutil device program --firmware build-re/merged.hex --serial-number <SN>`),
 > then upgrade over USB serial DFU: hold the button while plugging USB
 > (VBUS-gated; enumerates as PID `8069` "reSpeaker Clip DFU") and

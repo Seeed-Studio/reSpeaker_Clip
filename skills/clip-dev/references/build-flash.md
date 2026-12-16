@@ -13,6 +13,14 @@ changes. The board supplies MCUboot, IPC radio, Wi-Fi, signing keys, and static
 partition defaults through `boards/seeed/clip/Kconfig.sysbuild`; applications do
 not normally need their own sysbuild configuration.
 
+The NCS tree must carry the board's five MCUboot patches (`patches/mcuboot/`):
+without them the build still succeeds, with a bootloader that has no OLED UI,
+enters recovery on a long press even on battery, and cannot erase the card or
+the settings. Check with `git -C ~/ncs/v3.3.0/bootloader/mcuboot status --short`
+(eight lines: six modified, two new) and apply them with the loop in
+`docs/firmware/build.md` ("The MCUboot patches") — again after a fresh NCS
+install or a `west update` that moved `bootloader/mcuboot`.
+
 ## Images
 
 ```sh

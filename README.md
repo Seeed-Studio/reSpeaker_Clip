@@ -125,13 +125,27 @@ and [mobile/README.md](mobile/README.md).
 ### Build the firmware
 
 You need an nRF Connect SDK **v3.3.0** workspace and the Zephyr SDK 0.17.0;
-this repository is a Zephyr module, not a west workspace.
+this repository is a Zephyr module, not a west workspace. The board's five
+**MCUboot patches** go into that workspace once: they give the bootloader its
+OLED status screen, its recovery rules and its erase commands.
 
 ```sh
 west init -m https://github.com/nrfconnect/sdk-nrf --mr v3.3.0 ~/ncs/v3.3.0
 cd ~/ncs/v3.3.0 && west update && west sdk install --sdk-version 0.17.0
-pip install zephyr/scripts/requirements-base.txt nrf/scripts/requirements.txt
+pip install -r zephyr/scripts/requirements-base.txt -r nrf/scripts/requirements.txt
+git clone https://github.com/Seeed-Studio/reSpeaker_Clip.git
+
+for p in reSpeaker_Clip/patches/mcuboot/0*.patch; do
+  git -C bootloader/mcuboot apply --check "$p" 2>/dev/null && git -C bootloader/mcuboot apply "$p"
+done
+git -C bootloader/mcuboot status --short     # eight lines: six patched files, two new ones
 ```
+
+The loop skips a patch silently when its check fails, so count the lines.
+**Without the patches the build still succeeds** — with a bootloader that has
+no screen, enters recovery on a long press even on battery, and cannot erase
+the card or the settings. Apply them again after a fresh NCS install or a
+`west update` that moved `bootloader/mcuboot`.
 
 ```sh
 source ~/ncs/v3.3.0/zephyr/zephyr-env.sh
@@ -150,7 +164,9 @@ west flash --build-dir build-clip && nrfutil device reset
 ```
 
 `west flash --reset` does not work on this board. The board identifier is
-`clip/nrf5340/cpuapp`.
+`clip/nrf5340/cpuapp`. What each patch changes, and how to change one:
+[Build and Flash](https://seeed-studio.github.io/reSpeaker_Clip/firmware/build#the-mcuboot-patches)
+and [patches/mcuboot/README.md](patches/mcuboot/README.md).
 
 A device in the field is updated over Bluetooth or USB instead — the Clip
 ships in a closed housing:

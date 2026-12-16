@@ -11,6 +11,10 @@ phone app and the repository as a whole, see the
 
 The app builds as a Zephyr **sysbuild** (MCUboot + app core + network-core
 radio) — no per-app sysbuild config is needed, the board provides it all.
+The NCS tree must carry the board's **MCUboot patches** (`patches/mcuboot/`),
+or the bootloader in that image has no OLED UI, no VBUS gate on recovery and
+no erase commands — see
+[Build and Flash](../../docs/firmware/build.md#the-mcuboot-patches).
 
 ```sh
 # 1. Source NCS v3.3.0 (the only supported SDK)

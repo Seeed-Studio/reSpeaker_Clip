@@ -96,6 +96,9 @@ accepts firmware upload over USB.
 
 - [nRF Connect SDK (NCS) v3.3.0](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/index.html)
 - Zephyr SDK (toolchain)
+- The board's **MCUboot patches** applied to the NCS tree (`patches/mcuboot/`) —
+  the bootloader's OLED UI, its VBUS-gated recovery and its erase commands come
+  from them: [Build and Flash](build.md#the-mcuboot-patches)
 - `west` (Zephyr's meta-tool)
 - A serial-DFU tool: the Python SDK's `clip.dfu` (`pip install -e "sdk[dfu]"`, recommended — pure Python, no nrfutil needed) or [`nrfutil`](https://www.nordicsemi.com/products/development-tools/nrf-util) with the `mcu-manager` plugin — see [§6](#6-usb-serial-dfu-the-safety-net)
 - J-Link probe (only for a brand-new board or a MCUboot update; never needed for app updates)
