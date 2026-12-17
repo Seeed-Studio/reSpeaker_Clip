@@ -212,7 +212,12 @@ class TestConfigDict:
             assert data(await device.send_command("AT+NAME?")) == {"name": "Clip Dict"}
         finally:
             await commands.set_config_dict(before)
-            await commands.set_device_name(name_before)
+            if name_before:
+                await commands.set_device_name(name_before)
+            else:
+                # A factory-fresh device has an empty name, and AT+NAME=
+                # refuses an empty value: AT+NAME=CLEAR puts it back.
+                await device.send_command("AT+NAME=CLEAR", timeout=20)
 
         assert await commands.get_config_dict() == before
         assert data(await device.send_command("AT+NAME?")) == {"name": name_before}
