@@ -398,15 +398,23 @@ Full image, no signature-slot dance:
 ```sh
 west flash --build-dir build-clip && nrfutil device reset
 # or, with the release files — two cores, two files, network core first:
-nrfutil device program --firmware clip-<version>-production-merged_CPUNET.hex --core-name network --serial-number <JLINK-SN>
+nrfutil device program --firmware clip-<version>-production-merged_CPUNET.hex --core network --serial-number <JLINK-SN>
 nrfutil device program --firmware clip-<version>-production-merged.hex --serial-number <JLINK-SN>
 nrfutil device reset --serial-number <JLINK-SN>
 ```
 
-`west flash` programs both files in that order by itself. `merged.hex` holds
-only the application core; a blank device has no Bluetooth without
-`merged_CPUNET.hex`. On a device that already runs this version's network
-core, the second `program` line alone is enough.
+`--core` is the option of nrfutil 7 and later; nrfutil 6 spells it
+`--core-name`. `west flash` programs both files in that order by itself.
+`merged.hex` holds only the application core; a blank device has no Bluetooth
+without `merged_CPUNET.hex`. On a device that already runs this version's
+network core, the second `program` line alone is enough.
+
+On a device that has booted before, the three lines still work as they are
+(no `recover` first): measured on nrfutil 8.1, about 2 s for the network core
+and 7 s for the application core. Programming the application core erases the
+whole core, the serial-number page included — the firmware restores that page
+from its backups at boot, so the serial number, the settings and the pairing
+(external flash) survive.
 
 > `west flash --reset` does **not** work on this board — reset separately with
 > `nrfutil device reset`.
