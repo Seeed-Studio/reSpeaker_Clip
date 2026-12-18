@@ -145,13 +145,19 @@ Things that trip people up:
 - **Zero warnings.** The project builds with no compiler warning; fix every
   warning before committing.
 
+<figure>
+  <img src="../assets/diagrams/build-images.svg" alt="One west build produces three images: MCUboot, the signed application core and the network-core controller image; from them the two merged hex files for a programmer, the OTA zip with both cores, and the signed app binary for the USB DFU tool">
+  <figcaption>One build, three images — and the four files a programmer, an OTA client or the USB DFU tool receives.</figcaption>
+</figure>
+
 The build directory then holds the images. For a programmer there are two,
 because the nRF5340 has two cores: `merged_CPUNET.hex` (the network core —
 its own bootloader and the radio image) and `merged.hex` (MCUboot + the
 application core). A blank device needs **both**, network core first, which is
 the order `west flash` uses. Then `dfu_application.zip` (the OTA package, app
-+ network core) and `clip/zephyr/zephyr.signed.bin` (the signed app image).
-The full artifact table is in [Release Process](release.md).
++ network core) and `clip/zephyr/zephyr.signed.bin` (the signed app image) —
+the last two boxes of the picture carry their release names. The full
+artifact table is in [Release Process](release.md).
 
 ## Flash
 

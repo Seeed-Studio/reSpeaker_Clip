@@ -154,6 +154,25 @@ The reSpeaker Clip is an embedded audio recording device built on Zephyr RTOS, r
 +----------------------------------------------------------+
 ```
 
+### Boot Sequence
+
+<figure>
+  <img src="../../assets/diagrams/boot-sequence.svg" alt="Sequence from power-on: MCUboot checks the application image and copies a pending update over slot 0 with its progress on the OLED, releases the network core, starts the application; clip_init brings the modules up in a fixed order while the display shows its boot animation; then the application advertises and a paired phone may connect">
+  <figcaption>From reset to advertising: MCUboot, then the network core, then `clip_init()` in its fixed order.</figcaption>
+</figure>
+
+`main()` starts with the fault record and the watchdog, then `clip_init()`
+brings the modules up in the order listed in
+[Main Application](modules.md#main-application-mainc) — the display lights up
+early with its boot animation while the slower parts follow. An optional
+module that fails to start (battery, display, card, USB, Wi-Fi, transfers) is
+logged and skipped, so the device comes up without it; Bluetooth, the
+transports, audio, the AT server and the dispatcher must come up, and the
+application stops when one of them does not. The main loop then waits for
+events with a timeout rather than forever, so the watchdog feeder keeps seeing
+it make progress; a fatal error records its reason in a retention register
+first and reboots, and the next boot reports it in `AT+WSTA=diag`.
+
 ### Technology Stack
 
 | Layer | Technology | Version |

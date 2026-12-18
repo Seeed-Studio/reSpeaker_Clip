@@ -58,6 +58,11 @@ If the device does not charge, check that the contacts are clean and aligned,
 try another cable or adapter, and charge for ten minutes before turning the
 device on again.
 
+<figure>
+  <img src="../assets/diagrams/battery-states.svg" alt="Battery states: on the base the Clip charges through trickle, constant current and constant voltage until it is full at 4.25 V; on battery it runs until 15 percent shows a warning, then at 3.1 V for two minutes switches itself off; a deeply discharged cell comes back after about ten minutes on the base">
+  <figcaption>The battery states of the Clip, from the base to empty and back.</figcaption>
+</figure>
+
 ## What's in the box
 
 | Item | Quantity | For |

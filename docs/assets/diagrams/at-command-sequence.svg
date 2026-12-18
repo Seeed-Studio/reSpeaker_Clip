@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="100%" role="img" aria-labelledby="at-command-sequence-t at-command-sequence-d">
+<title id="at-command-sequence-t">The path of an AT command</title>
+<desc id="at-command-sequence-d">Sequence between a client, the transport, the AT thread and the device: the command is queued for the AT thread, which parses it and calls the handler with the card held, then answers in JSON on the transport that asked. Over UDP, Wi-Fi is closed 300 milliseconds after the answer. Events — the button, a state change, the battery, USB — arrive as notifications on the active transport.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="at-command-sequence-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="at-command-sequence-mkm-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkm"/></marker></defs>
+<rect x="0" y="0" width="960" height="556" class="card" rx="14"/>
+<rect x="30.0" y="22.0" width="220.0" height="60.0" rx="10" class="hi"/>
+<text x="140.0" y="46.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Client</text>
+<text x="140.0" y="67.2" font-size="12.5" text-anchor="middle" class="t2">app · SDK · tool</text>
+<path d="M140 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="290.0" y="22.0" width="190.0" height="60.0" rx="10" class="hi"/>
+<text x="385.0" y="46.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Transport</text>
+<text x="385.0" y="67.2" font-size="12.5" text-anchor="middle" class="t2">BLE · UDP · USB</text>
+<path d="M385 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="530.0" y="22.0" width="180.0" height="60.0" rx="10" class="hi"/>
+<text x="620.0" y="46.2" font-size="15" text-anchor="middle" font-weight="600" class="t">AT thread</text>
+<text x="620.0" y="67.2" font-size="12.5" text-anchor="middle" class="t2">at_server</text>
+<path d="M620 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="765.0" y="22.0" width="170.0" height="60.0" rx="10" class="hi"/>
+<text x="850.0" y="46.2" font-size="15" text-anchor="middle" font-weight="600" class="t">The device</text>
+<text x="850.0" y="67.2" font-size="12.5" text-anchor="middle" class="t2">card · Wi-Fi · state</text>
+<path d="M850 85 V500" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M150.0 120.0 L375.0 120.0" fill="none" class="lnb" marker-end="url(#at-command-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="99.7" y="94.2" width="325.6" height="16.5" rx="4" class="card"/>
+<text x="262.5" y="106.0" font-size="12.5" text-anchor="middle" class="t">AT+LIST?  — a BLE write, a UDP frame, a USB line</text>
+<path d="M395.0 148.0 L610.0 148.0" fill="none" class="lnb" marker-end="url(#at-command-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="423.0" y="122.2" width="159.0" height="16.5" rx="4" class="card"/>
+<text x="502.5" y="134.0" font-size="12.5" text-anchor="middle" class="t">queued for the AT thread</text>
+<rect x="290.1" y="160.2" width="379.7" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="172.0" font-size="12.5" text-anchor="middle" class="t2">Empty, or 256 bytes and longer: dropped without an answer.</text>
+<rect x="502.0" y="190.0" width="236.0" height="58.0" rx="10" class="soft"/>
+<text x="620.0" y="216.4" font-size="13" text-anchor="middle" font-weight="600" class="t">parse: name, type, arguments</text>
+<text x="620.0" y="232.4" font-size="13" text-anchor="middle" font-weight="600" class="t">the card is held meanwhile</text>
+<path d="M630.0 284.0 L840.0 284.0" fill="none" class="lnb" marker-end="url(#at-command-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="556.6" y="258.2" width="356.9" height="16.5" rx="4" class="card"/>
+<text x="735.0" y="270.0" font-size="12.5" text-anchor="middle" class="t">the handler reads the card, sets a value, posts an event…</text>
+<path d="M860.0 312.0 L610.0 312.0" fill="none" class="lnb" marker-end="url(#at-command-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="702.2" y="286.2" width="65.5" height="16.5" rx="4" class="card"/>
+<text x="735.0" y="298.0" font-size="12.5" text-anchor="middle" class="t">the result</text>
+<path d="M630.0 346.0 L130.0 346.0" fill="none" class="lnb" marker-end="url(#at-command-sequence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="257.0" y="320.2" width="246.0" height="16.5" rx="4" class="card"/>
+<text x="380.0" y="332.0" font-size="12.5" text-anchor="middle" class="t">JSON reply on the transport that asked</text>
+<rect x="262.1" y="362.2" width="435.9" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="374.0" font-size="12.5" text-anchor="middle" class="t2">Over BLE the reply waits for a buffer; a running download yields to it.</text>
+<rect x="502.0" y="390.0" width="236.0" height="50.0" rx="10" class="soft"/>
+<text x="620.0" y="412.4" font-size="13" text-anchor="middle" font-weight="600" class="t">after the reply (over UDP):</text>
+<text x="620.0" y="428.4" font-size="13" text-anchor="middle" font-weight="600" class="t">Wi-Fi is closed 300 ms later</text>
+<path d="M860.0 468.0 L130.0 468.0" fill="none" class="lnm" stroke-dasharray="5 4" marker-end="url(#at-command-sequence-mkm-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="323.1" y="442.2" width="343.7" height="16.5" rx="4" class="card"/>
+<text x="495.0" y="454.0" font-size="12.5" text-anchor="middle" class="t">{&quot;event&quot;:…} — the button, a state change, battery, USB</text>
+<rect x="94.6" y="492.2" width="770.8" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="504.0" font-size="12.5" text-anchor="middle" class="t2">Where an event goes: the first connected transport, Wi-Fi UDP before Bluetooth — a reply takes the way its command came.</text>
+<rect x="193.6" y="518.2" width="572.9" height="16.5" rx="4" class="card"/>
+<text x="480.0" y="530.0" font-size="12.5" text-anchor="middle" class="t2">A button press is an event too: the dispatcher changes the state and the side effects follow.</text>
+</svg>

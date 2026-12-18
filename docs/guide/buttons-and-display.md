@@ -23,6 +23,11 @@ recording and starts it again.
 | **Keep holding for about three seconds** | Shows the power-off screen | Stops the recording, then shows the power-off screen |
 | **Release on the power-off screen** | Switches the device off | Switches the device off |
 
+<figure>
+  <img src="../assets/diagrams/button-gestures.svg" alt="Four button timelines against a three-second scale: a click is a short pulse; a double-click two; a hold vibrates at the one-second mark and the release starts or stops a recording; a hold past three seconds vibrates again and the power-off screen appears">
+  <figcaption>The gestures on a timeline: what the button does at one second and at three.</figcaption>
+</figure>
+
 How it feels in practice:
 
 - **Start.** Hold the button. The device vibrates once after about a second.

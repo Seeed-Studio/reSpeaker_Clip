@@ -77,6 +77,11 @@ CI (`.github/workflows/release.yml`) then automatically:
 The documentation site keeps an archived copy of the release's pages from the
 tag as well — see [One archived copy per release](#one-archived-copy-per-release).
 
+<figure>
+  <img src="../assets/diagrams/ci-release-pipeline.svg" alt="Flow: a pull request or a push to main or a release branch runs five workflows — the application, the sample and test images, the Python suites, the mobile SDKs and app, the documentation site; all green, the branch can be merged. A pushed tag runs the release workflow, which builds both variants and publishes the GitHub Release, and rebuilds the documentation site with the archived copy">
+  <figcaption>What CI runs on a branch, and what it runs on a tag.</figcaption>
+</figure>
+
 ### Fixing a botched release
 
 If a release comes out wrong (bad artifact, missing fix), do **not** stack a

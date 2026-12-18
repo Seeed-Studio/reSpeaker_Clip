@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="100%" role="img" aria-labelledby="ci-release-pipeline-t ci-release-pipeline-d">
+<title id="ci-release-pipeline-t">Continuous integration and a release</title>
+<desc id="ci-release-pipeline-d">Pull requests and pushes to main or a release branch run five workflows: the application in both variants, the sample and test images, the two Python suites, the mobile SDKs and the app, and the documentation site. A pushed tag runs the release workflow, which builds both variants, attaches the eight files to a GitHub Release and rebuilds the site with an archived copy of the documentation.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="ci-release-pipeline-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="ci-release-pipeline-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="540" class="card" rx="14"/>
+<rect x="22.0" y="28.0" width="250.0" height="76.0" rx="10" class="hi"/>
+<text x="147.0" y="63.0" font-size="15" text-anchor="middle" font-weight="600" class="t">Pull request</text>
+<text x="147.0" y="81.0" font-size="15" text-anchor="middle" font-weight="600" class="t">push to main or release/**</text>
+<rect x="330.0" y="28.0" width="340.0" height="52.0" rx="10" class="soft"/>
+<text x="500.0" y="48.4" font-size="14.5" text-anchor="middle" font-weight="600" class="t">firmware.yml</text>
+<text x="500.0" y="68.8" font-size="12" text-anchor="middle" class="t2">the application: debug + production, a compile check</text>
+<path d="M275.0 66.0 L302.0 66.0 L302.0 54.0 L327.0 54.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M673 54 H692" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="330.0" y="90.0" width="340.0" height="52.0" rx="10" class="soft"/>
+<text x="500.0" y="102.8" font-size="14.5" text-anchor="middle" font-weight="600" class="t">firmware-images.yml</text>
+<text x="500.0" y="123.3" font-size="12" text-anchor="middle" class="t2">11 samples and 10 test images in 7 shards</text>
+<text x="500.0" y="138.3" font-size="12" text-anchor="middle" class="t2">only when something they are made of changed</text>
+<path d="M275.0 66.0 L302.0 66.0 L302.0 116.0 L327.0 116.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M673 116 H692" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="330.0" y="152.0" width="340.0" height="52.0" rx="10" class="soft"/>
+<text x="500.0" y="172.8" font-size="14.5" text-anchor="middle" font-weight="600" class="t">python-tests.yml</text>
+<text x="500.0" y="192.6" font-size="11.0" text-anchor="middle" class="t2">the legacy unit tests and the SDK, Python 3.10 and 3.12</text>
+<path d="M275.0 66.0 L302.0 66.0 L302.0 178.0 L327.0 178.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M673 178 H692" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="330.0" y="214.0" width="340.0" height="52.0" rx="10" class="soft"/>
+<text x="500.0" y="234.6" font-size="14.5" text-anchor="middle" font-weight="600" class="t">mobile-ci.yml</text>
+<text x="500.0" y="254.7" font-size="11.5" text-anchor="middle" class="t2">the three mobile SDKs and the app: analyze, unit tests</text>
+<path d="M275.0 66.0 L302.0 66.0 L302.0 240.0 L327.0 240.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M673 240 H692" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="330.0" y="276.0" width="340.0" height="52.0" rx="10" class="soft"/>
+<text x="500.0" y="296.4" font-size="14.5" text-anchor="middle" font-weight="600" class="t">docs.yml</text>
+<text x="500.0" y="316.9" font-size="12" text-anchor="middle" class="t2">the documentation site — deploys from main only</text>
+<path d="M275.0 66.0 L302.0 66.0 L302.0 302.0 L327.0 302.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M673 302 H692" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M692 54 V334" fill="none" class="ln" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="712.0" y="150.0" width="226.0" height="84.0" rx="10" class="box"/>
+<text x="825.0" y="178.5" font-size="15" text-anchor="middle" font-weight="600" class="t">All green</text>
+<text x="825.0" y="199.5" font-size="12.5" text-anchor="middle" class="t2">then the branch can</text>
+<text x="825.0" y="215.0" font-size="12.5" text-anchor="middle" class="t2">be merged</text>
+<path d="M692.0 192.0 L709.0 192.0" fill="none" class="ln" marker-end="url(#ci-release-pipeline-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="388.0" width="250.0" height="84.0" rx="10" class="hi"/>
+<text x="147.0" y="427.0" font-size="15" text-anchor="middle" font-weight="600" class="t">git tag vX.Y.Z</text>
+<text x="147.0" y="445.0" font-size="15" text-anchor="middle" font-weight="600" class="t">git push origin vX.Y.Z</text>
+<path d="M275.0 430.0 L327.0 430.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="281.8" y="404.2" width="38.4" height="16.5" rx="4" class="card"/>
+<text x="301.0" y="416.0" font-size="12.5" text-anchor="middle" class="t">a tag</text>
+<rect x="330.0" y="376.0" width="340.0" height="108.0" rx="10" class="hi"/>
+<text x="500.0" y="409.1" font-size="16" text-anchor="middle" font-weight="600" class="t">release.yml</text>
+<text x="500.0" y="430.2" font-size="12.5" text-anchor="middle" class="t2">builds debug and production from the tag</text>
+<text x="500.0" y="445.8" font-size="12.5" text-anchor="middle" class="t2">8 files attached, the release notes</text>
+<text x="500.0" y="461.2" font-size="12.5" text-anchor="middle" class="t2">docs/release_notes/vX.Y.Z.md as the body</text>
+<path d="M673.0 412.0 L709.0 412.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="712.0" y="376.0" width="226.0" height="76.0" rx="10" class="box"/>
+<text x="825.0" y="408.2" font-size="15" text-anchor="middle" font-weight="600" class="t">GitHub Release</text>
+<text x="825.0" y="429.2" font-size="12.5" text-anchor="middle" class="t2">flagged as a pre-release</text>
+<path d="M275.0 455.0 L298.0 455.0 L298.0 496.0 L709.0 496.0" fill="none" class="lnb" marker-end="url(#ci-release-pipeline-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="712.0" y="462.0" width="226.0" height="68.0" rx="10" class="box"/>
+<text x="825.0" y="490.1" font-size="14.5" text-anchor="middle" font-weight="600" class="t">docs.yml on the tag</text>
+<text x="825.0" y="511.0" font-size="12.5" text-anchor="middle" class="t2">an archived copy under /vX.Y.Z/</text>
+<text x="22.0" y="524.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Every firmware job uses NCS v3.3.0, Zephyr SDK 0.17.0 and the five MCUboot patches of this repository.</text>
+</svg>

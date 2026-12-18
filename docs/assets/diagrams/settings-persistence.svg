@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 466" width="100%" role="img" aria-labelledby="settings-persistence-t settings-persistence-d">
+<title id="settings-persistence-t">How a setting reaches the flash</title>
+<desc id="settings-persistence-d">A setter stores the value in RAM, marks it and answers at once. A hundred milliseconds later the system work queue writes the changed keys: one line is appended to the settings file in about a second, and about once in forty saves the file is rewritten as a whole. A reboot or a power-off flushes what is pending first.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="settings-persistence-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="466" class="card" rx="14"/>
+<rect x="22.0" y="36.0" width="200.0" height="84.0" rx="10" class="box"/>
+<text x="122.0" y="72.5" font-size="16" text-anchor="middle" font-weight="600" class="t">AT+TIME= …</text>
+<text x="122.0" y="93.8" font-size="12.5" text-anchor="middle" class="t2">any setter</text>
+<path d="M225.0 78.0 L255.0 78.0" fill="none" class="lnb" marker-end="url(#settings-persistence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="258.0" y="36.0" width="210.0" height="84.0" rx="10" class="hi"/>
+<text x="363.0" y="72.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Value in RAM</text>
+<text x="363.0" y="93.8" font-size="12.5" text-anchor="middle" class="t2">marked as changed</text>
+<path d="M471.0 78.0 L501.0 78.0" fill="none" class="lnb" marker-end="url(#settings-persistence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="504.0" y="36.0" width="200.0" height="84.0" rx="10" class="box"/>
+<text x="604.0" y="72.5" font-size="16" text-anchor="middle" font-weight="600" class="t">Reply sent</text>
+<text x="604.0" y="93.8" font-size="12.5" text-anchor="middle" class="t2">at once: 0.1 – 0.2 s</text>
+<text x="724.0" y="70.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">The answer does not mean</text>
+<text x="724.0" y="88.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">the value is on the flash yet.</text>
+<path d="M363.0 123.0 L363.0 169.0" fill="none" class="lnb" marker-end="url(#settings-persistence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="369.0" y="138.2" width="256.6" height="16.5" rx="4" class="card"/>
+<text x="373.0" y="150.0" font-size="12.5" text-anchor="start" class="t2">100 ms later, on the system work queue</text>
+<rect x="258.0" y="172.0" width="210.0" height="84.0" rx="10" class="hi"/>
+<text x="363.0" y="199.2" font-size="15.5" text-anchor="middle" font-weight="600" class="t">The last value</text>
+<text x="363.0" y="217.7" font-size="15.5" text-anchor="middle" font-weight="600" class="t">of each key</text>
+<text x="363.0" y="238.8" font-size="12.5" text-anchor="middle" class="t2">older ones are skipped</text>
+<path d="M471.0 214.0 L501.0 214.0" fill="none" class="lnb" marker-end="url(#settings-persistence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="504.0" y="172.0" width="200.0" height="84.0" rx="10" class="box"/>
+<text x="604.0" y="200.7" font-size="15.5" text-anchor="middle" font-weight="600" class="t">settings_save_one</text>
+<text x="604.0" y="221.8" font-size="12.5" text-anchor="middle" class="t2">one line appended,</text>
+<text x="604.0" y="237.2" font-size="12.5" text-anchor="middle" class="t2">about 1 s</text>
+<path d="M707.0 214.0 L747.0 214.0" fill="none" class="lnb" marker-end="url(#settings-persistence-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="750.0" y="172.0" width="188.0" height="84.0" rx="10" class="hi"/>
+<text x="844.0" y="200.5" font-size="15" text-anchor="middle" font-weight="600" class="t">/lfs/settings/run</text>
+<text x="844.0" y="221.5" font-size="12.5" text-anchor="middle" class="t2">LittleFS on the</text>
+<text x="844.0" y="237.0" font-size="12.5" text-anchor="middle" class="t2">external SPI flash</text>
+<rect x="504.0" y="286.0" width="434.0" height="52.0" rx="10" class="soft"/>
+<text x="721.0" y="309.3" font-size="13.5" text-anchor="middle" font-weight="600" class="t">about once in 40 saves: the whole file is rewritten</text>
+<text x="721.0" y="325.8" font-size="13.5" text-anchor="middle" font-weight="600" class="t">(64 lines) — about 5 s</text>
+<path d="M604 259 V283" fill="none" class="lnm" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="372.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Before a reboot or a power-off the firmware flushes first: what is still pending is written.</text>
+<text x="22.0" y="392.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">A power cut inside that second loses the new value; a failed write is logged, not answered.</text>
+<text x="22.0" y="412.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Kept here too: the serial number (with a copy in the page at 0xFE000 and in sn.bin), the Bluetooth bonds,</text>
+<text x="22.0" y="432.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">the unsynced flag and the fuel-gauge state (every ten minutes). A corrupt file blocks the load for about</text>
+<text x="22.0" y="452.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">40 seconds — the watchdog then wipes it and reboots.</text>
+</svg>

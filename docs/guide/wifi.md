@@ -30,6 +30,11 @@ The Clip has two Wi-Fi modes.
 The UDP port is `8089` in both modes and the transfer protocol is the same —
 see [UDP File Transfer](../protocol/udp.md).
 
+<figure>
+  <img src="../assets/diagrams/wifi-power-policy.svg" alt="Decision flow: a client asks for Wi-Fi; on battery under 15 percent or 3500 mV it is refused; otherwise it comes up — on the charger until it is switched off, on battery for five minutes after the last activity">
+  <figcaption>When Wi-Fi is refused and when it closes itself — the same rules in both modes.</figcaption>
+</figure>
+
 ## Access-point mode
 
 - **Network name and password.** The name is `ClipAP_` followed by the four

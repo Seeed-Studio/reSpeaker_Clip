@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 464" width="100%" role="img" aria-labelledby="battery-states-t battery-states-d">
+<title id="battery-states-t">Battery and charging</title>
+<desc id="battery-states-d">USB power charges the battery through trickle, constant-current and constant-voltage phases until it is full at 4.25 volt. On battery the device runs until the fuel gauge shows 15 percent — a warning on the screen, and no Wi-Fi below 15 percent or 3.5 volt. At 3.1 volt for two minutes it stops and saves a recording and switches itself off; a deeply discharged cell comes back after ten minutes of charging.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="battery-states-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker><marker id="battery-states-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker><marker id="battery-states-mkb-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M10 0 L0 5 L10 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="464" class="card" rx="14"/>
+<rect x="22.0" y="34.0" width="150.0" height="100.0" rx="10" class="box"/>
+<text x="97.0" y="70.8" font-size="16" text-anchor="middle" font-weight="600" class="t">USB power</text>
+<text x="97.0" y="92.0" font-size="12.5" text-anchor="middle" class="t2">the base, or a</text>
+<text x="97.0" y="107.5" font-size="12.5" text-anchor="middle" class="t2">data cable</text>
+<rect x="210.0" y="34.0" width="280.0" height="100.0" rx="10" class="hi"/>
+<text x="350.0" y="72.1" font-size="17" text-anchor="middle" font-weight="600" class="t">Charging</text>
+<text x="350.0" y="92.7" font-size="11.5" text-anchor="middle" class="t2">trickle · constant current · constant voltage</text>
+<text x="350.0" y="107.2" font-size="11.5" text-anchor="middle" class="t2">full at 4.25 V — charge complete</text>
+<rect x="570.0" y="34.0" width="170.0" height="100.0" rx="10" class="box"/>
+<text x="655.0" y="78.5" font-size="16" text-anchor="middle" font-weight="600" class="t">On battery</text>
+<text x="655.0" y="99.8" font-size="12.5" text-anchor="middle" class="t2">the normal state</text>
+<rect x="780.0" y="34.0" width="158.0" height="100.0" rx="10" class="soft"/>
+<text x="859.0" y="71.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Low</text>
+<text x="859.0" y="92.2" font-size="11.5" text-anchor="middle" class="t2">15 % or less:</text>
+<text x="859.0" y="106.7" font-size="11.5" text-anchor="middle" class="t2">a warning on the screen</text>
+<path d="M175.0 84.0 L207.0 84.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" marker-start="url(#battery-states-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M493.0 66.0 L567.0 66.0" fill="none" class="ln" marker-end="url(#battery-states-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M567.0 104.0 L493.0 104.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" marker-start="url(#battery-states-mkb-s)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="494.4" y="40.2" width="71.1" height="16.5" rx="4" class="card"/>
+<text x="530.0" y="52.0" font-size="12.5" text-anchor="middle" class="t2">unplugged</text>
+<rect x="501.8" y="110.2" width="56.4" height="16.5" rx="4" class="card"/>
+<text x="530.0" y="122.0" font-size="12.5" text-anchor="middle" class="t2">plugged</text>
+<path d="M743.0 84.0 L777.0 84.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M854.0 137.0 L854.0 166.0 L160.0 166.0 L160.0 207.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="384.1" y="146.2" width="247.7" height="16.5" rx="4" class="card"/>
+<text x="508.0" y="158.0" font-size="12.5" text-anchor="middle" class="t2">on battery, valid readings, not charging</text>
+<rect x="22.0" y="210.0" width="276.0" height="108.0" rx="10" class="soft"/>
+<text x="160.0" y="250.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Critical</text>
+<text x="160.0" y="272.0" font-size="12.5" text-anchor="middle" class="t2">3.1 V for two minutes:</text>
+<text x="160.0" y="287.5" font-size="12.5" text-anchor="middle" class="t2">the fuel gauge is not asked</text>
+<path d="M301.0 264.0 L357.0 264.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="360.0" y="210.0" width="250.0" height="108.0" rx="10" class="hi"/>
+<text x="485.0" y="243.1" font-size="16" text-anchor="middle" font-weight="600" class="t">Switches itself off</text>
+<text x="485.0" y="264.2" font-size="12.5" text-anchor="middle" class="t2">stops and saves a recording,</text>
+<text x="485.0" y="279.8" font-size="12.5" text-anchor="middle" class="t2">writes what is pending, ship mode</text>
+<text x="485.0" y="295.2" font-size="12.5" text-anchor="middle" class="t2">Powering Off / Battery Empty</text>
+<path d="M613.0 264.0 L669.0 264.0" fill="none" class="lnb" marker-end="url(#battery-states-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="672.0" y="210.0" width="266.0" height="108.0" rx="10" class="box"/>
+<text x="805.0" y="243.1" font-size="16" text-anchor="middle" font-weight="600" class="t">Deeply discharged</text>
+<text x="805.0" y="264.2" font-size="12.5" text-anchor="middle" class="t2">comes back after about</text>
+<text x="805.0" y="279.8" font-size="12.5" text-anchor="middle" class="t2">ten minutes on the base</text>
+<text x="805.0" y="295.2" font-size="12.5" text-anchor="middle" class="t2">(vbatlow-charge-enable)</text>
+<text x="22.0" y="352.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Charging pauses below 0 °C and above 45 °C. One of the charger&#x27;s two safety timers, once latched, is</text>
+<text x="22.0" y="376.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">released up to three times per USB session, thirty seconds apart.</text>
+<text x="22.0" y="400.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">The fuel gauge is read every minute; the percentage on the screen moves at most three points per reading</text>
+<text x="22.0" y="424.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">(AT+BATT also reports the un-smoothed value). Wi-Fi is refused under 15 % or 3500 mV — on the charger, never.</text>
+</svg>

@@ -62,6 +62,11 @@ The protocol uses Bluetooth Low Energy with GATT (Generic Attribute Profile) as 
 2. **Response Send** (Notify): Device sends JSON responses and progress updates
 3. **File Data** (Notify): Device streams binary file data
 
+<figure>
+  <img src="../assets/diagrams/at-command-sequence.svg" alt="Sequence between the client, the transport, the AT thread and the device: the command is queued for the AT thread, parsed, the handler runs while the card is held, the JSON reply goes back on the transport that asked; afterwards events such as the button, a state change, the battery or USB arrive unsolicited">
+  <figcaption>The path of one command, from the client to the reply — and the events that arrive afterwards.</figcaption>
+</figure>
+
 ### 1.3 Command Syntax
 
 Three command types are supported:

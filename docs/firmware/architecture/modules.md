@@ -378,6 +378,11 @@ that had just asked for the card. API: `storage_idle_poweroff()` /
 `storage_resume()` / `storage_ensure_mounted()` / `storage_is_sd_powered()` /
 `storage_card_hold()` / `storage_card_release()` / `storage_set_busy_cb()`.
 
+<figure>
+  <img src="../../assets/diagrams/sd-card-lifecycle.svg" alt="The card's cycle: off with LDO2 and the SPI bus asleep; a command mounts it, which powers it and counts one reference; in use, every AT command holds it and a mount counts for three seconds; 45 seconds later it is released for good and the next mount is a clean power cycle">
+  <figcaption>The card is powered only while something needs it; every mount is a clean power cycle.</figcaption>
+</figure>
+
 **Storage-Full Protection**: usage is tracked via `fs_statvfs`.
 `storage_is_full()` returns true when SD usage reaches
 `CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). On full, recording is refused
@@ -515,6 +520,11 @@ initialising SpeexDSP). `AT+MODE` only changes `config/mode`.
 **Time Persistence**: Unix timestamp saved to `time/unix_timestamp`. On boot, time is restored from storage and advanced by elapsed uptime. This allows session IDs to remain meaningful across reboots.
 
 **Writes**: a setter puts the value in memory and answers; the write to `/lfs/settings/run` follows 100 ms later (`CONFIG_SAVE_DELAY`) on the system workqueue, one dirty bit per key in `config_dirty` and one for the clock — so the reply never waits for the external flash (about 1 s per append, about 5 s when the file is compacted). `config_flush()` writes what is still pending and runs before a reboot and before ship mode; `config_save()` writes every key and drops what is pending.
+
+<figure>
+  <img src="../../assets/diagrams/settings-persistence.svg" alt="A setter stores the value in memory and the reply goes out at once; 100 ms later the system work queue writes the last value of each changed key, one line appended to the settings file on the external flash; about once in forty saves the whole file is rewritten">
+  <figcaption>The reply does not wait for the flash: the value is kept in memory and written in the background.</figcaption>
+</figure>
 
 **Factory Reset**: Resets the 8 `config/*` keys to Kconfig defaults. `time/unix_timestamp` and `sn/value` are **not** touched.
 

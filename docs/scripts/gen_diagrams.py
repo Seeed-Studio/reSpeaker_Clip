@@ -1058,6 +1058,395 @@ def usb_modes(c):
            "t2", italic=True)
 
 
+# ---------------------------------------------------------------------------
+# How the device behaves: button, Wi-Fi, a recording, the battery
+# ---------------------------------------------------------------------------
+
+@diagram("button-gestures", 960, 500, "One button, four gestures",
+         "Four timelines of the Action Button. A click shows the status or sets a bookmark. A "
+         "double-click pauses a recording; a second one resumes it. A hold of one second vibrates at "
+         "the mark: releasing starts a recording, holding it again stops it. Holding past three "
+         "seconds shows the power-off screen; releasing there switches the device off.")
+def button_gestures(c):
+    x0, k = 200, 200      # the moment the button goes down, and the pixels per second
+
+    def x(t):
+        return x0 + t * k
+
+    for t in (1, 2, 3):
+        c.path(f"M{x(t):.0f} 26 V450", "lnm", dash="3 6")
+        c.text(x(t), 480, f"{t} s", 12.5, "middle", "t2")
+    c.text(x0, 480, "press", 12.5, "middle", "t2")
+    c.path(f"M{x0 - 24:.0f} 450 H940", "lnm")
+
+    rows = [
+        ("Click", ["idle: the status screen", "recording: a bookmark"],
+         [(0, 0.2)], [(0.2, "pulse")], None),
+        ("Double-click", ["pauses a recording", "again: resumes it"],
+         [(0, 0.2), (0.36, 0.56)], [(0.2, "pulse"), (0.56, "pulse")], None),
+        ("Hold for a second", ["release: start a recording", "hold it again: stop it"],
+         [(0, 1.35)], [(1, "one pulse at the one-second mark")], (1.35, "release", "start")),
+        ("Keep holding", ["past three seconds:", "the power-off screen", "(ignored on the charger)"],
+         [(0, 3.45)], [(1, "one pulse"), (3, "power-off screen")], (3.45, "release", "end")),
+    ]
+    for i, (title, sub, presses, marks, release) in enumerate(rows):
+        top = 30 + i * 104
+        hi, lo = top + 52, top + 82
+        c.text(24, top + 44, title, 15.5, "start", "t", bold=True)
+        for j, s in enumerate(sub):
+            c.text(24, top + 64 + j * 18, s, 12.5, "start", "t2")
+        # the button signal: up while it is pressed
+        d = f"M{x0 - 24:.0f} {lo}"
+        for a, b in presses:
+            d += f" H{x(a):.0f} V{hi} H{x(b):.0f} V{lo}"
+        c.path(d + " H940", "lnb", width=2.2)
+        for t, s in marks:
+            w = tw(s, 12.5) + 20
+            left = min(max(x(t) - w / 2, 170), 942 - w)
+            c.chip(left, top + 6, s, 12.5, cls="hi" if "power-off" in s else "soft")
+            if "power-off" in s:
+                c.path(f"M{x(t):.0f} {top + 34} V{lo - 3}", "lnm", dash="3 4")
+        if release:
+            t, word, anchor = release
+            c.text(x(t) + (8 if anchor == "start" else -8), lo + 23, word, 12.5, anchor, "t2", italic=True)
+
+
+@diagram("wifi-power-policy", 960, 472, "When the Wi-Fi comes up, and when it closes itself",
+         "A request for Wi-Fi is refused on a battery under 15 percent or 3500 millivolt. Otherwise "
+         "the access point or the router session comes up. On the charger it stays on until it is "
+         "switched off; on battery it closes five minutes after the last activity. A router "
+         "disconnect, a second fall below the floor, AT+WIFI=off, or the button held during an "
+         "auto-sync window end it too.")
+def wifi_power_policy(c):
+    c.box(22, 28, 310, 76, ["A client asks for Wi-Fi"], ["AT+WIFI=on · AT+WSTA · the app"], size=16)
+    c.link(177, 107, 177, 133, "lnb")
+    c.box(22, 136, 310, 84, ["On battery, and under", "15 % or 3500 mV?"], cls="soft", dash="6 5", size=15)
+    c.link(335, 178, 385, 178, "lnb")
+    c.label(360, 164, "yes", cls="t")
+    c.box(388, 146, 300, 64, ["Refused"], ["WiFi Error / Battery Low on the screen"], size=15)
+    c.link(177, 223, 177, 253, "lnb")
+    c.label(190, 244, "no", anchor="start", cls="t")
+    c.box(22, 256, 310, 76, ["Wi-Fi comes up"], ["the access point, or a router session"], cls="hi", size=16)
+    c.link(335, 278, 385, 278, "lnb")
+    c.box(388, 236, 252, 84, ["On the charger"], ["stays on until it is switched off"], size=15)
+    c.elbow([(335, 310), (360, 310), (360, 392), (385, 392)], "lnb")
+    c.box(388, 340, 550, 104, ["On battery: closes itself 5 minutes after the last activity"],
+          ["a UDP command, a file frame, a client joining or leaving —",
+           "the same rule for the access point and for a router session;",
+           "back under the floor, it closes once nothing is transferred"], cls="hi", size=15)
+    c.heading(712, 44, "Also closes it", size=13)
+    for i, s in enumerate(["a router disconnect",
+                           "AT+WIFI=off · AT+WSTA=off",
+                           "(over UDP: answered first,",
+                           "closed 300 ms later)",
+                           "the button held during",
+                           "an auto-sync window"]):
+        c.text(712, 66 + i * 18, s, 12.5, "start", "t2")
+    c.text(22, 458, "An auto-sync window (AT+UDP=auto,1): after a recording stops the device joins "
+                    "the router by itself and stays for 90 seconds after the last transfer.",
+           12.5, "start", "t2", italic=True)
+
+
+@diagram("session-lifecycle", 960, 404, "The life of a recording",
+         "A recording in state RECORDING writes numbered Opus files, a new one every 15000 frames, "
+         "with session.json and marks.bin beside them. AT+STOP finishes it; it is unsynced until a "
+         "download brought every file. A paused recording writes nothing. A reset in the middle is "
+         "settled when the session is first listed. AT+GC removes synced recordings, AT+PURGE all.")
+def session_lifecycle(c):
+    c.box(22, 46, 180, 88, ["Recording"], ["state RECORDING", "one file per 5 minutes"], cls="hi", size=17)
+    c.box(22, 176, 180, 72, ["Paused"], ["records nothing"], cls="soft", size=16)
+    c.link(76, 137, 76, 173, "lnb")
+    c.link(148, 173, 148, 137, "lnb")
+    c.label(112, 160, "double-click", size=12, cls="t2")
+    c.link(205, 90, 297, 90, "lnb")
+    c.label(251, 76, "AT+STOP", cls="t")
+    c.box(300, 46, 214, 88, ["Finished — not synced"], ["session.json closed, the", "unsynced flag is set"], size=16)
+    c.link(517, 90, 609, 90, "lnb")
+    c.label(563, 76, "AT+DOWNLOAD", size=12, cls="t")
+    c.box(612, 46, 140, 88, ["Synced"], ["every file arrived,", "every CRC32 matched"], cls="hi", size=16)
+    c.link(755, 90, 819, 90, "lnb")
+    c.label(787, 76, "delete", size=12, cls="t")
+    c.box(822, 46, 116, 88, ["Gone"], ["AT+DELETE", "AT+GC", "AT+PURGE"], size=16)
+    c.rect(300, 168, 638, 100, "grp", rx=12)
+    c.heading(316, 192, "On the card, from the first frame until it is deleted", size=13)
+    c.chips(316, 206, ["session.json", "0001.opus", "0002.opus", "…"], size=13)
+    c.chips(316, 240, ["marks.bin — the bookmarks"], size=13)
+    c.text(922, 258, "a new file every 15000 frames — five minutes", 12.5, "end", "t2", italic=True)
+    notes = [
+        "Cut by a reset in the middle: the next listing rewrites its session.json with what is really on the card.",
+        "A download of a paused or running session takes what exists so far and waits for the next file, up to five minutes.",
+        "AT+GC keeps what is not synced; AT+PURGE removes every recording; the automatic-delete setting deletes nothing.",
+    ]
+    for i, s in enumerate(notes):
+        c.text(22, 312 + i * 26, s, 12.5, "start", "t2", italic=True)
+
+
+@diagram("battery-states", 960, 464, "Battery and charging",
+         "USB power charges the battery through trickle, constant-current and constant-voltage phases "
+         "until it is full at 4.25 volt. On battery the device runs until the fuel gauge shows 15 "
+         "percent — a warning on the screen, and no Wi-Fi below 15 percent or 3.5 volt. At 3.1 volt "
+         "for two minutes it stops and saves a recording and switches itself off; a deeply "
+         "discharged cell comes back after ten minutes of charging.")
+def battery_states(c):
+    c.box(22, 34, 150, 100, ["USB power"], ["the base, or a", "data cable"], size=16)
+    c.box(210, 34, 280, 100, ["Charging"],
+          ["trickle · constant current · constant voltage", "full at 4.25 V — charge complete"], cls="hi", size=17)
+    c.box(570, 34, 170, 100, ["On battery"], ["the normal state"], size=16)
+    c.box(780, 34, 158, 100, ["Low"], ["15 % or less:", "a warning on the screen"], cls="soft", size=16)
+    c.link(175, 84, 207, 84, "lnb", tail=True)
+    c.link(493, 66, 567, 66, "ln")
+    c.link(567, 104, 493, 104, "lnb", tail=True)
+    c.label(530, 52, "unplugged", cls="t2")
+    c.label(530, 122, "plugged", cls="t2")
+    c.link(743, 84, 777, 84, "lnb")
+    c.elbow([(854, 137), (854, 166), (160, 166), (160, 207)], "lnb")
+    c.label(508, 158, "on battery, valid readings, not charging", cls="t2")
+    c.box(22, 210, 276, 108, ["Critical"], ["3.1 V for two minutes:",
+          "the fuel gauge is not asked"], cls="soft", size=16)
+    c.link(301, 264, 357, 264, "lnb")
+    c.box(360, 210, 250, 108, ["Switches itself off"], ["stops and saves a recording,",
+          "writes what is pending, ship mode", "Powering Off / Battery Empty"], cls="hi", size=16)
+    c.link(613, 264, 669, 264, "lnb")
+    c.box(672, 210, 266, 108, ["Deeply discharged"], ["comes back after about", "ten minutes on the base",
+          "(vbatlow-charge-enable)"], size=16)
+    notes = [
+        "Charging pauses below 0 °C and above 45 °C. One of the charger's two safety timers, once latched, is",
+        "released up to three times per USB session, thirty seconds apart.",
+        "The fuel gauge is read every minute; the percentage on the screen moves at most three points per reading",
+        "(AT+BATT also reports the un-smoothed value). Wi-Fi is refused under 15 % or 3500 mV — on the charger, never.",
+    ]
+    for i, s in enumerate(notes):
+        c.text(22, 352 + i * 24, s, 12.5, "start", "t2", italic=True)
+
+
+# ---------------------------------------------------------------------------
+# Firmware: start-up, build, delivery, persistence, the card, the AT path
+# ---------------------------------------------------------------------------
+
+def lifelines(c, actors, y1):
+    """Header boxes of a sequence diagram at given x positions; returns {name: x}."""
+    xs = {}
+    for x, w, name, sub in actors:
+        c.box(x - w / 2, 22, w, 60, [name], [sub] if sub else None, cls="hi", size=15)
+        c.path(f"M{x} 85 V{y1}", "lnm", dash="4 5")
+        xs[name] = x
+    return xs
+
+
+@diagram("boot-sequence", 960, 520, "Start-up: from reset to advertising",
+         "Sequence of a boot. MCUboot checks the application image, copies a pending update over "
+         "slot 0 and starts the network core and the application core. The network core's own "
+         "bootloader starts the Bluetooth controller. The application starts its watchdog, loads "
+         "its settings, checks the serial-number page, lights the display, brings up Bluetooth and "
+         "the modules, registers the AT commands and reaches IDLE, where a paired phone can connect.")
+def boot_sequence(c):
+    x = lifelines(c, [(104, 164, "Power-on", "or a reset"),
+                      (304, 160, "MCUboot", None),
+                      (500, 184, "Application core", "the clip app"),
+                      (692, 164, "Network core", "ipc_radio"),
+                      (866, 180, "Phone · computer", None)], 490)
+    p, m, a, n, h = x["Power-on"], x["MCUboot"], x["Application core"], x["Network core"], x["Phone · computer"]
+
+    def msg(y, x1, x2, s, cls="lnb", dash=None):
+        c.link(x1 + 10, y, x2 - 10, y, cls, dash=dash)
+        c.label((x1 + x2) / 2, y - 14, s, size=12.5, cls="t")
+
+    msg(118, p, m, "the chip comes out of reset")
+    c.box(m - 124, 132, 248, 80, ["checks the application image"],
+          ["a pending update is copied over slot 0 with", "its progress on the OLED; serial recovery",
+           "only with a cable and the button"], cls="soft", size=13.5, sub_size=12)
+    msg(236, m, n, "releases the network core")
+    c.box(n - 112, 250, 224, 48, ["its bootloader starts the", "Bluetooth controller"], cls="soft", size=13)
+    msg(318, m, a, "starts the application")
+    c.box(a - 124, 332, 248, 112, ["clip_init, in this order"],
+          ["watchdog (60 s) · settings · SN page", "battery · display and boot animation",
+           "Bluetooth, transports · audio, card,", "USB, transfers, Wi-Fi · AT commands",
+           "button · event dispatcher"], cls="hi", size=14, sub_size=12.5)
+    msg(466, a, h, "advertising — a paired phone may connect")
+    c.text(c.w / 2, 504, "A fatal error records its reason and reboots; 120 seconds without progress "
+                         "stop the feed and the watchdog resets the device.", 12.5, "middle", "t2", italic=True)
+
+
+@diagram("build-images", 960, 486, "From west build to the release files",
+         "west build is a sysbuild with three images: MCUboot, the application-core image signed "
+         "with the board's RSA key, and the network-core controller image signed for b0n. They are "
+         "packed into four files: merged.hex for the application core and merged_CPUNET.hex for the "
+         "network core, both for a programmer; the ota.zip with both cores for BLE OTA; and the "
+         "signed application binary for USB serial DFU.")
+def build_images(c):
+    c.box(22, 26, 916, 54, ["west build --board clip/nrf5340/cpuapp applications/clip   — one command, "
+                            "a sysbuild of three images"], cls="hi", size=15)
+    c.box(22, 112, 280, 104, ["MCUboot"], ["the bootloader: OLED, recovery,", "the erase commands"],
+          size=16)
+    c.box(340, 112, 290, 104, ["clip — application core"], ["signed with the board's RSA key,",
+          "below the serial-number page"], cls="hi", size=16)
+    c.box(668, 112, 270, 104, ["ipc_radio — network core"], ["the Bluetooth controller,",
+          "signed for b0n, UICR set"], size=16)
+    for xa in (162, 485, 803):
+        c.elbow([(480, 83), (480, 97), (xa, 97), (xa, 109)], "ln")
+    arts = [
+        (22, "merged_CPUNET.hex", ["UICR + b0n + controller", "J-Link: --core network"]),
+        (256, "merged.hex", ["MCUboot + application core", "J-Link: the application core"]),
+        (490, "clip-<version>-ota.zip", ["both cores + a manifest", "BLE OTA: the app, nRF Connect"]),
+        (724, "clip-<version>-signed.bin", ["the application core only", "USB serial DFU: clip.dfu"]),
+    ]
+    for xa, title, sub in arts:
+        c.box(xa, 282, 214, 92, [title], sub, cls="hi" if xa in (22, 256) else "soft", size=14.5)
+    c.elbow([(162, 219), (162, 240), (330, 240), (330, 279)], "ln")
+    c.link(420, 219, 420, 279, "ln")
+    c.elbow([(560, 219), (560, 256), (800, 256), (800, 279)], "ln")
+    c.link(540, 219, 540, 279, "ln")
+    c.link(680, 219, 680, 279, "ln")
+    c.elbow([(720, 219), (720, 248), (129, 248), (129, 279)], "ln")
+    notes = [
+        "Debug and production are two builds of the same three images: eight files per release.",
+        "west flash writes both hex files in that order by itself; a blank device needs both, the network core first.",
+        "OTA and DFU fill the secondary slots and MCUboot installs them on the next boot; only a programmer writes MCUboot itself.",
+    ]
+    for i, s in enumerate(notes):
+        c.text(22, 412 + i * 24, s, 12.5, "start", "t2", italic=True)
+
+
+@diagram("ci-release-pipeline", 960, 540, "Continuous integration and a release",
+         "Pull requests and pushes to main or a release branch run five workflows: the application "
+         "in both variants, the sample and test images, the two Python suites, the mobile SDKs and "
+         "the app, and the documentation site. A pushed tag runs the release workflow, which builds "
+         "both variants, attaches the eight files to a GitHub Release and rebuilds the site with an "
+         "archived copy of the documentation.")
+def ci_release_pipeline(c):
+    c.box(22, 28, 250, 76, ["Pull request", "push to main or release/**"], cls="hi", size=15)
+    jobs = [
+        ("firmware.yml", ["the application: debug + production, a compile check"]),
+        ("firmware-images.yml", ["11 samples and 10 test images in 7 shards",
+                                 "only when something they are made of changed"]),
+        ("python-tests.yml", ["the legacy unit tests and the SDK, Python 3.10 and 3.12"]),
+        ("mobile-ci.yml", ["the three mobile SDKs and the app: analyze, unit tests"]),
+        ("docs.yml", ["the documentation site — deploys from main only"]),
+    ]
+    for i, (name, sub) in enumerate(jobs):
+        y = 28 + i * 62
+        c.box(330, y, 340, 52, [name], sub, cls="soft", size=14.5, sub_size=12)
+        c.elbow([(275, 66), (302, 66), (302, y + 26), (327, y + 26)], "lnb")
+        c.path(f"M673 {y + 26} H692", "ln")
+    c.path("M692 54 V334", "ln")
+    c.box(712, 150, 226, 84, ["All green"], ["then the branch can", "be merged"], size=15)
+    c.link(692, 192, 709, 192, "ln")
+    c.box(22, 388, 250, 84, ["git tag vX.Y.Z", "git push origin vX.Y.Z"], cls="hi", size=15)
+    c.link(275, 430, 327, 430, "lnb")
+    c.label(301, 416, "a tag", cls="t")
+    c.box(330, 376, 340, 108, ["release.yml"],
+          ["builds debug and production from the tag", "8 files attached, the release notes",
+           "docs/release_notes/vX.Y.Z.md as the body"], cls="hi", size=16)
+    c.link(673, 412, 709, 412, "lnb")
+    c.box(712, 376, 226, 76, ["GitHub Release"], ["flagged as a pre-release"], size=15)
+    c.elbow([(275, 455), (298, 455), (298, 496), (709, 496)], "lnb")
+    c.box(712, 462, 226, 68, ["docs.yml on the tag"], ["an archived copy under /vX.Y.Z/"], size=14.5)
+    c.text(22, 524, "Every firmware job uses NCS v3.3.0, Zephyr SDK 0.17.0 and the five MCUboot "
+                    "patches of this repository.", 12.5, "start", "t2", italic=True)
+
+
+@diagram("settings-persistence", 960, 466, "How a setting reaches the flash",
+         "A setter stores the value in RAM, marks it and answers at once. A hundred milliseconds "
+         "later the system work queue writes the changed keys: one line is appended to the settings "
+         "file in about a second, and about once in forty saves the file is rewritten as a whole. "
+         "A reboot or a power-off flushes what is pending first.")
+def settings_persistence(c):
+    c.box(22, 36, 200, 84, ["AT+TIME= …"], ["any setter"], size=16)
+    c.link(225, 78, 255, 78, "lnb")
+    c.box(258, 36, 210, 84, ["Value in RAM"], ["marked as changed"], cls="hi", size=16)
+    c.link(471, 78, 501, 78, "lnb")
+    c.box(504, 36, 200, 84, ["Reply sent"], ["at once: 0.1 – 0.2 s"], size=16)
+    c.text(724, 70, "The answer does not mean", 12.5, "start", "t2", italic=True)
+    c.text(724, 88, "the value is on the flash yet.", 12.5, "start", "t2", italic=True)
+    c.link(363, 123, 363, 169, "lnb")
+    c.label(373, 150, "100 ms later, on the system work queue", anchor="start", cls="t2")
+    c.box(258, 172, 210, 84, ["The last value", "of each key"], ["older ones are skipped"], cls="hi", size=15.5)
+    c.link(471, 214, 501, 214, "lnb")
+    c.box(504, 172, 200, 84, ["settings_save_one"], ["one line appended,", "about 1 s"], size=15.5)
+    c.link(707, 214, 747, 214, "lnb")
+    c.box(750, 172, 188, 84, ["/lfs/settings/run"], ["LittleFS on the", "external SPI flash"], cls="hi", size=15)
+    c.box(504, 286, 434, 52, ["about once in 40 saves: the whole file is rewritten", "(64 lines) — about 5 s"],
+          cls="soft", size=13.5)
+    c.path("M604 259 V283", "lnm", dash="4 5")
+    notes = [
+        "Before a reboot or a power-off the firmware flushes first: what is still pending is written.",
+        "A power cut inside that second loses the new value; a failed write is logged, not answered.",
+        "Kept here too: the serial number (with a copy in the page at 0xFE000 and in sn.bin), the Bluetooth bonds,",
+        "the unsynced flag and the fuel-gauge state (every ten minutes). A corrupt file blocks the load for about",
+        "40 seconds — the watchdog then wipes it and reboots.",
+    ]
+    for i, s in enumerate(notes):
+        c.text(22, 372 + i * 20, s, 12.5, "start", "t2", italic=True)
+
+
+@diagram("sd-card-lifecycle", 960, 344, "The card's power and its references",
+         "A command that needs the card powers it up and mounts it; every mount adds a reference, "
+         "and every AT command holds the card while it runs. Forty-five seconds after the last use "
+         "the card is unmounted, released for good and powered down, so the next mount is a clean "
+         "power cycle. A failed mount leaves the card off; a format balances its own reference.")
+def sd_card_lifecycle(c):
+    states = [
+        (22, "Off", ["LDO2 off,", "the SPI bus asleep"], "box"),
+        (250, "Mounting", ["LDO2 on, SPI up,", "FAT mount: one reference"], "soft"),
+        (498, "In use", ["every AT command holds", "the card; a mount", "counts for 3 seconds"], "hi"),
+        (746, "Released for good", ["unmount, deinit,", "SPI asleep, LDO2 off"], "soft"),
+    ]
+    for xa, title, sub, cls in states:
+        c.box(xa, 36, 192 if xa != 498 else 200, 104, [title], sub, cls=cls, size=15.5)
+    c.link(217, 88, 247, 88, "lnb")
+    c.label(232, 74, "mount", cls="t", size=12)
+    c.link(453, 88, 495, 88, "lnb")
+    c.label(474, 74, "+1", cls="t", size=12)
+    c.link(701, 88, 743, 88, "lnb")
+    c.label(722, 74, "45 s", cls="t", size=12)
+    c.elbow([(842, 143), (842, 178), (112, 178), (112, 143)], "lnb")
+    c.label(477, 178, "the next mount is a clean power cycle", cls="t2", size=12.5)
+    notes = [
+        "The reference is a count: FatFs initializes the disk on every mount and once more for a format — AT+FORMAT balances its own.",
+        "A mount that fails leaves the card off, so the next attempt starts from a clean power cycle (it used to fail until a reboot).",
+        "With the SD log on — the debug image — the card never idles out; AT+LOG=off lets it power down.",
+        "The 3-second hold after a mount keeps the idle tick from pulling the card away from work that just mounted it.",
+    ]
+    for i, s in enumerate(notes):
+        c.text(22, 230 + i * 24, s, 12.5, "start", "t2", italic=True)
+
+
+@diagram("at-command-sequence", 960, 556, "The path of an AT command",
+         "Sequence between a client, the transport, the AT thread and the device: the command is "
+         "queued for the AT thread, which parses it and calls the handler with the card held, then "
+         "answers in JSON on the transport that asked. Over UDP, Wi-Fi is closed 300 milliseconds "
+         "after the answer. Events — the button, a state change, the battery, USB — arrive as "
+         "notifications on the active transport.")
+def at_command_sequence(c):
+    x = lifelines(c, [(140, 220, "Client", "app · SDK · tool"),
+                      (385, 190, "Transport", "BLE · UDP · USB"),
+                      (620, 180, "AT thread", "at_server"),
+                      (850, 170, "The device", "card · Wi-Fi · state")], 500)
+    a, t, s, d = x["Client"], x["Transport"], x["AT thread"], x["The device"]
+
+    def msg(y, x1, x2, text, cls="lnb", dash=None):
+        c.link(x1 + 10, y, x2 - 10, y, cls, dash=dash)
+        c.label((x1 + x2) / 2, y - 14, text, size=12.5, cls="t")
+
+    msg(120, a, t, "AT+LIST?  — a BLE write, a UDP frame, a USB line")
+    msg(148, t, s, "queued for the AT thread")
+    c.label(c.w / 2, 172, "Empty, or 256 bytes and longer: dropped without an answer.", size=12.5, cls="t2")
+    c.box(s - 118, 190, 236, 58, ["parse: name, type, arguments", "the card is held meanwhile"],
+          cls="soft", size=13)
+    msg(284, s, d, "the handler reads the card, sets a value, posts an event…")
+    msg(312, d, s, "the result")
+    msg(346, s, a, "JSON reply on the transport that asked")
+    c.label(c.w / 2, 374, "Over BLE the reply waits for a buffer; a running download yields to it.",
+            size=12.5, cls="t2")
+    c.box(s - 118, 390, 236, 50, ["after the reply (over UDP):", "Wi-Fi is closed 300 ms later"],
+          cls="soft", size=13)
+    msg(468, d, a, '{"event":…} — the button, a state change, battery, USB', cls="lnm", dash="5 4")
+    c.label(c.w / 2, 504, "Where an event goes: the first connected transport, Wi-Fi UDP before Bluetooth — "
+                          "a reply takes the way its command came.", size=12.5, cls="t2")
+    c.label(c.w / 2, 530, "A button press is an event too: the dispatcher changes the state and the "
+                          "side effects follow.", size=12.5, cls="t2")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)

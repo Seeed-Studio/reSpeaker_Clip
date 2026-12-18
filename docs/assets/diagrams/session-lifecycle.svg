@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 404" width="100%" role="img" aria-labelledby="session-lifecycle-t session-lifecycle-d">
+<title id="session-lifecycle-t">The life of a recording</title>
+<desc id="session-lifecycle-d">A recording in state RECORDING writes numbered Opus files, a new one every 15000 frames, with session.json and marks.bin beside them. AT+STOP finishes it; it is unsynced until a download brought every file. A paused recording writes nothing. A reset in the middle is settled when the session is first listed. AT+GC removes synced recordings, AT+PURGE all.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="session-lifecycle-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="404" class="card" rx="14"/>
+<rect x="22.0" y="46.0" width="180.0" height="88.0" rx="10" class="hi"/>
+<text x="112.0" y="77.1" font-size="17" text-anchor="middle" font-weight="600" class="t">Recording</text>
+<text x="112.0" y="98.5" font-size="12.5" text-anchor="middle" class="t2">state RECORDING</text>
+<text x="112.0" y="114.0" font-size="12.5" text-anchor="middle" class="t2">one file per 5 minutes</text>
+<rect x="22.0" y="176.0" width="180.0" height="72.0" rx="10" class="soft"/>
+<text x="112.0" y="206.6" font-size="16" text-anchor="middle" font-weight="600" class="t">Paused</text>
+<text x="112.0" y="227.8" font-size="12.5" text-anchor="middle" class="t2">records nothing</text>
+<path d="M76.0 137.0 L76.0 173.0" fill="none" class="lnb" marker-end="url(#session-lifecycle-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M148.0 173.0 L148.0 137.0" fill="none" class="lnb" marker-end="url(#session-lifecycle-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="70.2" y="148.6" width="83.6" height="16.0" rx="4" class="card"/>
+<text x="112.0" y="160.0" font-size="12" text-anchor="middle" class="t2">double-click</text>
+<path d="M205.0 90.0 L297.0 90.0" fill="none" class="lnb" marker-end="url(#session-lifecycle-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="216.3" y="64.2" width="69.4" height="16.5" rx="4" class="card"/>
+<text x="251.0" y="76.0" font-size="12.5" text-anchor="middle" class="t">AT+STOP</text>
+<rect x="300.0" y="46.0" width="214.0" height="88.0" rx="10" class="box"/>
+<text x="407.0" y="76.7" font-size="15.5" text-anchor="middle" font-weight="600" class="t">Finished — not synced</text>
+<text x="407.0" y="97.8" font-size="12.5" text-anchor="middle" class="t2">session.json closed, the</text>
+<text x="407.0" y="113.2" font-size="12.5" text-anchor="middle" class="t2">unsynced flag is set</text>
+<path d="M517.0 90.0 L609.0 90.0" fill="none" class="lnb" marker-end="url(#session-lifecycle-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="511.1" y="64.6" width="103.9" height="16.0" rx="4" class="card"/>
+<text x="563.0" y="76.0" font-size="12" text-anchor="middle" class="t">AT+DOWNLOAD</text>
+<rect x="612.0" y="46.0" width="140.0" height="88.0" rx="10" class="hi"/>
+<text x="682.0" y="78.8" font-size="16" text-anchor="middle" font-weight="600" class="t">Synced</text>
+<text x="682.0" y="98.4" font-size="10.5" text-anchor="middle" class="t2">every file arrived,</text>
+<text x="682.0" y="111.9" font-size="10.5" text-anchor="middle" class="t2">every CRC32 matched</text>
+<path d="M755.0 90.0 L819.0 90.0" fill="none" class="lnb" marker-end="url(#session-lifecycle-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="764.9" y="64.6" width="44.2" height="16.0" rx="4" class="card"/>
+<text x="787.0" y="76.0" font-size="12" text-anchor="middle" class="t">delete</text>
+<rect x="822.0" y="46.0" width="116.0" height="88.0" rx="10" class="box"/>
+<text x="880.0" y="69.0" font-size="16" text-anchor="middle" font-weight="600" class="t">Gone</text>
+<text x="880.0" y="90.2" font-size="12.5" text-anchor="middle" class="t2">AT+DELETE</text>
+<text x="880.0" y="105.8" font-size="12.5" text-anchor="middle" class="t2">AT+GC</text>
+<text x="880.0" y="121.2" font-size="12.5" text-anchor="middle" class="t2">AT+PURGE</text>
+<rect x="300.0" y="168.0" width="638.0" height="100.0" rx="12" class="grp"/>
+<text x="316.0" y="192.0" font-size="13" text-anchor="start" font-weight="600" class="tb">On the card, from the first frame until it is deleted</text>
+<rect x="316.0" y="206.0" width="101.9" height="26.0" rx="13.0" class="soft"/>
+<text x="366.9" y="223.6" font-size="13" text-anchor="middle" class="t">session.json</text>
+<rect x="425.9" y="206.0" width="87.7" height="26.0" rx="13.0" class="soft"/>
+<text x="469.8" y="223.6" font-size="13" text-anchor="middle" class="t">0001.opus</text>
+<rect x="521.6" y="206.0" width="87.7" height="26.0" rx="13.0" class="soft"/>
+<text x="565.5" y="223.6" font-size="13" text-anchor="middle" class="t">0002.opus</text>
+<rect x="617.4" y="206.0" width="27.7" height="26.0" rx="13.0" class="soft"/>
+<text x="631.2" y="223.6" font-size="13" text-anchor="middle" class="t">…</text>
+<rect x="316.0" y="240.0" width="194.2" height="26.0" rx="13.0" class="soft"/>
+<text x="413.1" y="257.6" font-size="13" text-anchor="middle" class="t">marks.bin — the bookmarks</text>
+<text x="922.0" y="258.0" font-size="12.5" text-anchor="end" font-style="italic" class="t2">a new file every 15000 frames — five minutes</text>
+<text x="22.0" y="312.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Cut by a reset in the middle: the next listing rewrites its session.json with what is really on the card.</text>
+<text x="22.0" y="338.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">A download of a paused or running session takes what exists so far and waits for the next file, up to five minutes.</text>
+<text x="22.0" y="364.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">AT+GC keeps what is not synced; AT+PURGE removes every recording; the automatic-delete setting deletes nothing.</text>
+</svg>

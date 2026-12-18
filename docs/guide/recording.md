@@ -57,6 +57,11 @@ container and not something a player opens directly. The app converts them on
 export (Opus, MP3, WAV); from a computer, the Python tools convert them to Ogg
 Opus or WAV.
 
+<figure>
+  <img src="../assets/diagrams/session-lifecycle.svg" alt="A session from Recording through Paused to Finished and not synced, then downloaded and synced once every file has arrived, until a client deletes it with AT+DELETE, AT+GC or AT+PURGE; below it, what is on the card meanwhile">
+  <figcaption>The life of a recording: on the card from its first frame, gone only when a client deletes it.</figcaption>
+</figure>
+
 ## Bookmarks
 
 A click during a recording sets a bookmark at the current position, and the

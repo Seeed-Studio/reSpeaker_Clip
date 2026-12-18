@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 486" width="100%" role="img" aria-labelledby="build-images-t build-images-d">
+<title id="build-images-t">From west build to the release files</title>
+<desc id="build-images-d">west build is a sysbuild with three images: MCUboot, the application-core image signed with the board&#x27;s RSA key, and the network-core controller image signed for b0n. They are packed into four files: merged.hex for the application core and merged_CPUNET.hex for the network core, both for a programmer; the ota.zip with both cores for BLE OTA; and the signed application binary for USB serial DFU.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="build-images-mk-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker></defs>
+<rect x="0" y="0" width="960" height="486" class="card" rx="14"/>
+<rect x="22.0" y="26.0" width="916.0" height="54.0" rx="10" class="hi"/>
+<text x="480.0" y="59.0" font-size="15" text-anchor="middle" font-weight="600" class="t">west build --board clip/nrf5340/cpuapp applications/clip   — one command, a sysbuild of three images</text>
+<rect x="22.0" y="112.0" width="280.0" height="104.0" rx="10" class="box"/>
+<text x="162.0" y="150.8" font-size="16" text-anchor="middle" font-weight="600" class="t">MCUboot</text>
+<text x="162.0" y="172.0" font-size="12.5" text-anchor="middle" class="t2">the bootloader: OLED, recovery,</text>
+<text x="162.0" y="187.5" font-size="12.5" text-anchor="middle" class="t2">the erase commands</text>
+<rect x="340.0" y="112.0" width="290.0" height="104.0" rx="10" class="hi"/>
+<text x="485.0" y="150.8" font-size="16" text-anchor="middle" font-weight="600" class="t">clip — application core</text>
+<text x="485.0" y="172.0" font-size="12.5" text-anchor="middle" class="t2">signed with the board&#x27;s RSA key,</text>
+<text x="485.0" y="187.5" font-size="12.5" text-anchor="middle" class="t2">below the serial-number page</text>
+<rect x="668.0" y="112.0" width="270.0" height="104.0" rx="10" class="box"/>
+<text x="803.0" y="150.8" font-size="16" text-anchor="middle" font-weight="600" class="t">ipc_radio — network core</text>
+<text x="803.0" y="172.0" font-size="12.5" text-anchor="middle" class="t2">the Bluetooth controller,</text>
+<text x="803.0" y="187.5" font-size="12.5" text-anchor="middle" class="t2">signed for b0n, UICR set</text>
+<path d="M480.0 83.0 L480.0 97.0 L162.0 97.0 L162.0 109.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480.0 83.0 L480.0 97.0 L485.0 97.0 L485.0 109.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480.0 83.0 L480.0 97.0 L803.0 97.0 L803.0 109.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="282.0" width="214.0" height="92.0" rx="10" class="hi"/>
+<text x="129.0" y="314.4" font-size="14.5" text-anchor="middle" font-weight="600" class="t">merged_CPUNET.hex</text>
+<text x="129.0" y="335.2" font-size="12.5" text-anchor="middle" class="t2">UICR + b0n + controller</text>
+<text x="129.0" y="350.8" font-size="12.5" text-anchor="middle" class="t2">J-Link: --core network</text>
+<rect x="256.0" y="282.0" width="214.0" height="92.0" rx="10" class="hi"/>
+<text x="363.0" y="314.4" font-size="14.5" text-anchor="middle" font-weight="600" class="t">merged.hex</text>
+<text x="363.0" y="335.2" font-size="12.5" text-anchor="middle" class="t2">MCUboot + application core</text>
+<text x="363.0" y="350.8" font-size="12.5" text-anchor="middle" class="t2">J-Link: the application core</text>
+<rect x="490.0" y="282.0" width="214.0" height="92.0" rx="10" class="soft"/>
+<text x="597.0" y="314.9" font-size="14.5" text-anchor="middle" font-weight="600" class="t">clip-&lt;version&gt;-ota.zip</text>
+<text x="597.0" y="335.4" font-size="12.0" text-anchor="middle" class="t2">both cores + a manifest</text>
+<text x="597.0" y="350.4" font-size="12.0" text-anchor="middle" class="t2">BLE OTA: the app, nRF Connect</text>
+<rect x="724.0" y="282.0" width="214.0" height="92.0" rx="10" class="soft"/>
+<text x="831.0" y="313.9" font-size="13.0" text-anchor="middle" font-weight="600" class="t">clip-&lt;version&gt;-signed.bin</text>
+<text x="831.0" y="334.5" font-size="12.5" text-anchor="middle" class="t2">the application core only</text>
+<text x="831.0" y="350.0" font-size="12.5" text-anchor="middle" class="t2">USB serial DFU: clip.dfu</text>
+<path d="M162.0 219.0 L162.0 240.0 L330.0 240.0 L330.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M420.0 219.0 L420.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M560.0 219.0 L560.0 256.0 L800.0 256.0 L800.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M540.0 219.0 L540.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M680.0 219.0 L680.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M720.0 219.0 L720.0 248.0 L129.0 248.0 L129.0 279.0" fill="none" class="ln" marker-end="url(#build-images-mk-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="412.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">Debug and production are two builds of the same three images: eight files per release.</text>
+<text x="22.0" y="436.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">west flash writes both hex files in that order by itself; a blank device needs both, the network core first.</text>
+<text x="22.0" y="460.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">OTA and DFU fill the secondary slots and MCUboot installs them on the next boot; only a programmer writes MCUboot itself.</text>
+</svg>

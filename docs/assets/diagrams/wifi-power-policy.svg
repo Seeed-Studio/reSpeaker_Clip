@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 472" width="100%" role="img" aria-labelledby="wifi-power-policy-t wifi-power-policy-d">
+<title id="wifi-power-policy-t">When the Wi-Fi comes up, and when it closes itself</title>
+<desc id="wifi-power-policy-d">A request for Wi-Fi is refused on a battery under 15 percent or 3500 millivolt. Otherwise the access point or the router session comes up. On the charger it stays on until it is switched off; on battery it closes five minutes after the last activity. A router disconnect, a second fall below the floor, AT+WIFI=off, or the button held during an auto-sync window end it too.</desc>
+<style>:root{--bg:#ffffff;--box:#f6f8fa;--soft:#eef3ea;--hi:#e2f0d3;--grp:#fbfcfd;--line:#9aa4ae;--text:#1f2328;--muted:#59636e;--brand:#3f7d1c;}@media (prefers-color-scheme:dark){:root{--bg:#16181d;--box:#20242b;--soft:#1a231e;--hi:#1c2b14;--grp:#191c21;--line:#626d79;--text:#e7e9ec;--muted:#a0aab5;--brand:#8fd14f;}}text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif}.ln,.lnb,.lnm{stroke-width:1.5;fill:none}.bg{fill:var(--bg)}.card{fill:var(--bg)}.box{fill:var(--box)}.soft{fill:var(--soft)}.hi{fill:var(--hi)}.grp{fill:var(--grp)}.t{fill:var(--text)}.t2{fill:var(--muted)}.tb{fill:var(--brand)}.ln{stroke:var(--line)}.lnb{stroke:var(--brand)}.lnm{stroke:var(--muted)}.mk{fill:var(--line)}.mkb{fill:var(--brand)}.mkm{fill:var(--muted)}</style>
+<defs><marker id="wifi-power-policy-mkb-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="strokeWidth" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="mkb"/></marker></defs>
+<rect x="0" y="0" width="960" height="472" class="card" rx="14"/>
+<rect x="22.0" y="28.0" width="310.0" height="76.0" rx="10" class="box"/>
+<text x="177.0" y="60.5" font-size="16" text-anchor="middle" font-weight="600" class="t">A client asks for Wi-Fi</text>
+<text x="177.0" y="81.8" font-size="12.5" text-anchor="middle" class="t2">AT+WIFI=on · AT+WSTA · the app</text>
+<path d="M177.0 107.0 L177.0 133.0" fill="none" class="lnb" marker-end="url(#wifi-power-policy-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="136.0" width="310.0" height="84.0" rx="10" class="soft" stroke-dasharray="6 5"/>
+<text x="177.0" y="175.0" font-size="15" text-anchor="middle" font-weight="600" class="t">On battery, and under</text>
+<text x="177.0" y="193.0" font-size="15" text-anchor="middle" font-weight="600" class="t">15 % or 3500 mV?</text>
+<path d="M335.0 178.0 L385.0 178.0" fill="none" class="lnb" marker-end="url(#wifi-power-policy-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="344.9" y="152.2" width="30.1" height="16.5" rx="4" class="card"/>
+<text x="360.0" y="164.0" font-size="12.5" text-anchor="middle" class="t">yes</text>
+<rect x="388.0" y="146.0" width="300.0" height="64.0" rx="10" class="box"/>
+<text x="538.0" y="172.2" font-size="15" text-anchor="middle" font-weight="600" class="t">Refused</text>
+<text x="538.0" y="193.2" font-size="12.5" text-anchor="middle" class="t2">WiFi Error / Battery Low on the screen</text>
+<path d="M177.0 223.0 L177.0 253.0" fill="none" class="lnb" marker-end="url(#wifi-power-policy-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="186.0" y="232.2" width="22.8" height="16.5" rx="4" class="card"/>
+<text x="190.0" y="244.0" font-size="12.5" text-anchor="start" class="t">no</text>
+<rect x="22.0" y="256.0" width="310.0" height="76.0" rx="10" class="hi"/>
+<text x="177.0" y="288.6" font-size="16" text-anchor="middle" font-weight="600" class="t">Wi-Fi comes up</text>
+<text x="177.0" y="309.8" font-size="12.5" text-anchor="middle" class="t2">the access point, or a router session</text>
+<path d="M335.0 278.0 L385.0 278.0" fill="none" class="lnb" marker-end="url(#wifi-power-policy-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="388.0" y="236.0" width="252.0" height="84.0" rx="10" class="box"/>
+<text x="514.0" y="272.2" font-size="15" text-anchor="middle" font-weight="600" class="t">On the charger</text>
+<text x="514.0" y="293.2" font-size="12.5" text-anchor="middle" class="t2">stays on until it is switched off</text>
+<path d="M335.0 310.0 L360.0 310.0 L360.0 392.0 L385.0 392.0" fill="none" class="lnb" marker-end="url(#wifi-power-policy-mkb-e)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="388.0" y="340.0" width="550.0" height="104.0" rx="10" class="hi"/>
+<text x="663.0" y="370.8" font-size="15" text-anchor="middle" font-weight="600" class="t">On battery: closes itself 5 minutes after the last activity</text>
+<text x="663.0" y="391.8" font-size="12.5" text-anchor="middle" class="t2">a UDP command, a file frame, a client joining or leaving —</text>
+<text x="663.0" y="407.2" font-size="12.5" text-anchor="middle" class="t2">the same rule for the access point and for a router session;</text>
+<text x="663.0" y="422.8" font-size="12.5" text-anchor="middle" class="t2">back under the floor, it closes once nothing is transferred</text>
+<text x="712.0" y="44.0" font-size="13" text-anchor="start" font-weight="600" class="tb">Also closes it</text>
+<text x="712.0" y="66.0" font-size="12.5" text-anchor="start" class="t2">a router disconnect</text>
+<text x="712.0" y="84.0" font-size="12.5" text-anchor="start" class="t2">AT+WIFI=off · AT+WSTA=off</text>
+<text x="712.0" y="102.0" font-size="12.5" text-anchor="start" class="t2">(over UDP: answered first,</text>
+<text x="712.0" y="120.0" font-size="12.5" text-anchor="start" class="t2">closed 300 ms later)</text>
+<text x="712.0" y="138.0" font-size="12.5" text-anchor="start" class="t2">the button held during</text>
+<text x="712.0" y="156.0" font-size="12.5" text-anchor="start" class="t2">an auto-sync window</text>
+<text x="22.0" y="458.0" font-size="12.5" text-anchor="start" font-style="italic" class="t2">An auto-sync window (AT+UDP=auto,1): after a recording stops the device joins the router by itself and stays for 90 seconds after the last transfer.</text>
+</svg>
