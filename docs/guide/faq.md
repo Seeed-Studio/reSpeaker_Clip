@@ -111,7 +111,7 @@ was doing: `AT+WSTA=diag` tells the next start why it restarted.
 - **Idle timeout.** The Wi-Fi switches itself off five minutes after the last
   sync or command on battery, also with a phone still connected. Switch it on
   again from the app, with `AT+WIFI=on`, or — in router mode — `AT+WSTA=on`.
-- **Router mode.** `AT+WSTA` needs the router's name and password first — check
+- **Router mode (experimental in 1.0.0).** `AT+WSTA` needs the router's name and password first — check
   them with `AT+WSTA?`, prefer a 5 GHz network, and see [Wi-Fi](wifi.md).
   A WPA3-only network cannot be joined (WPA2 and mixed WPA2/WPA3 can);
   `AT+WSCAN` marks the ones that cannot. Diagnostics: `AT+WSTA=diag`.

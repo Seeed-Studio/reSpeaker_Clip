@@ -77,6 +77,10 @@ This is not needed for the app's own sync, which goes over the Clip's
 access point. What router mode is for is described in
 [Wi-Fi](../guide/wifi.md).
 
+Router mode is **experimental in 1.0.0**: it is not part of the release's
+acceptance test, so try it before you depend on it
+([release notes](../release_notes/v1.0.0.md#experimental)).
+
 ## Unbind
 
 **Unbind Device** disconnects the Clip, clears the pairing on the device and

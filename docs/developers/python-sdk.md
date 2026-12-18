@@ -137,7 +137,8 @@ The complete reference, with every model and exception, lives with the SDK:
   power-off and unpairing refuse to run otherwise.
 - **The HTTP panel is local.** `clip.web` binds to `127.0.0.1` on purpose; it
   can record and delete sessions.
-- **Router mode is three calls.** The Clip joins the user's router instead of
+- **Router mode is three calls — and experimental in 1.0.0**, like the sync
+  server below ([release notes](../release_notes/v1.0.0.md#experimental)). The Clip joins the user's router instead of
   hosting an access point, so the phone or the computer keeps its internet
   connection. List the networks in range, join one, and talk UDP to the
   address the router leased:

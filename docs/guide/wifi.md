@@ -1,5 +1,5 @@
 ---
-description: "Wi-Fi on the reSpeaker Clip: its own access point for fast sync, router mode, the network names and passwords, and when it switches itself off."
+description: "Wi-Fi on the reSpeaker Clip: its own access point for fast sync, router mode (experimental in 1.0.0), the network names and passwords, and when it switches itself off."
 ---
 
 # Wi-Fi
@@ -16,7 +16,7 @@ The Clip has two Wi-Fi modes.
 </figure>
 
 
-| | Access-point mode (default) | Router mode |
+| | Access-point mode (default) | Router mode (experimental in 1.0.0) |
 |---|---|---|
 | What it is | The Clip is its own access point | The Clip joins your router, like a phone or a laptop |
 | Network name | `ClipAP_XXXX` — the same four characters as the Bluetooth name `Clip XXXX` | Your network |
@@ -70,6 +70,8 @@ see [UDP File Transfer](../protocol/udp.md).
 - **One client.** The access point hands out a single address, so one device can be connected at a time.
 
 ## Router mode
+
+> **Experimental in 1.0.0** — not part of the release's acceptance test: try it, but do not depend on it in production yet ([release notes](../release_notes/v1.0.0.md#experimental)).
 
 In router mode the Clip joins a network instead of creating one. Phones,
 computers and servers on that network can then reach it at the address the
@@ -127,6 +129,8 @@ Notes:
   its fast sync still goes over the access-point mode.
 
 ## Sync without a phone
+
+> **Experimental in 1.0.0** — not part of the release's acceptance test: try it, but do not depend on it in production yet ([release notes](../release_notes/v1.0.0.md#experimental)).
 
 A computer or a server on the same network can pull recordings by itself. The
 device never pushes files: it announces itself, and the server does the

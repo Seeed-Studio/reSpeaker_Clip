@@ -143,8 +143,9 @@ cd mobile/sdk/ios && swift test && swift run SenseCraftVoiceVerifyCLI smoke
 
 ## Limits
 
-- **Router mode has no sync flow yet.** `RouterConnector` lists the networks
-  in range (`scanNetworks()`), joins one with its password (`join()`),
+- **Router mode is experimental in 1.0.0 and has no sync flow yet.** It is
+  not part of the release's acceptance test ([release notes](../release_notes/v1.0.0.md#experimental)).
+  `RouterConnector` lists the networks in range (`scanNetworks()`), joins one with its password (`join()`),
   reports the session (`status()`, `rejoin()`) and leaves it (`leave()`).
   `WifiNetwork.joinable` says whether the firmware can join a network (open
   and WPA2-personal), `needsPassword` whether to ask for one. The one-call

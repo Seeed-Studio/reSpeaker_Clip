@@ -57,8 +57,8 @@ is the everyday path; Wi-Fi fast sync is there when there is a lot to transfer:
 | What happens | The app pulls the files over the BLE link while it stays connected | The Clip switches its Wi-Fi on, the phone joins that network, the files go over UDP, and the phone returns to its normal Wi-Fi |
 | Good to know | Runs in the background while the app is open; an interrupted download resumes | Keep the phone next to the Clip and the app in the foreground |
 
-For a computer, a server, or the router mode in which the phone keeps its own
-network, see [Wi-Fi](../guide/wifi.md).
+For a computer, a server, or the experimental router mode in which the phone
+keeps its own network, see [Wi-Fi](../guide/wifi.md).
 
 Starting a **Fast Sync** yourself takes two taps: tap **Fast Sync** in the
 sync banner at the top of the recordings list. The sheet shows the progress

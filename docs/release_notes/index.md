@@ -13,7 +13,7 @@ cut and published is in the [Release Process](../firmware/release.md).
 
 | Version | What it is |
 |---------|------------|
-| [1.0.0](./v1.0.0.md) | Feature release: router mode (`AT+WSTA`) with a list of networks to choose from, phone-less LAN sync (`AT+UDP`), live audio over Wi-Fi, pause from the button, `clip.dfu`; a hardening pass over Wi-Fi, the SD card, charging and the update path. |
+| [1.0.0](./v1.0.0.md) | Feature release: live audio over Wi-Fi, pause from the button, `clip.dfu`; experimental: router mode (`AT+WSTA`) with a list of networks to choose from, phone-less LAN sync (`AT+UDP`); a hardening pass over Wi-Fi, the SD card, charging and the update path. |
 | [0.1.5](./v0.1.5.md) | Stability release: reliability, battery experience and Wi-Fi robustness; RTC live listening; the factory serial number and its hardening; on-demand storage cleanup (`AT+GC`). |
 | [0.1.4](./v0.1.4.md) | Follow-up for one field bug: after the rapid-click power-off fix, the confirming button release was still occasionally not recognized on the power-off screen. |
 | [0.1.3](./v0.1.3.md) | Accumulated fix round since 0.1.0: interaction latency, fuel-gauge accuracy, display integrity, boot robustness, OTA input gating and the power-off flow; per-device identities in the test firmware, a Python API sync and a documentation overhaul. |

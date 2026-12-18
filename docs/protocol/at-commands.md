@@ -35,7 +35,7 @@ Execute an operation or retrieve status:
 - `AT+STORAGE` - SD card storage statistics
 - `AT+GC` - Clean up empty session leftovers (on demand)
 - `AT+PURGE` - Delete every recording on the card (synced or not)
-- `AT+WSCAN` - Scan both bands and list the strongest networks (page 1)
+- `AT+WSCAN` - Scan both bands and list the strongest networks (page 1) — *experimental in 1.0.0*
 
 ### SET Commands (With Parameters)
 Format: `AT+XX=<value>`
@@ -55,8 +55,8 @@ Set configuration or execute with parameters:
 - `AT+MARKS=<session>` - Get session bookmarks (bare `AT+MARKS` answers `Missing session_id`)
 - `AT+DOWNLOAD=<session/file>` - Start the transfer (bare `AT+DOWNLOAD` answers `Missing session_id`)
 - `AT+WIFI=<on|off>` - Start/stop Wi-Fi AP
-- `AT+WSTA=<ssid>,<psk>` - Join a router (STA mode); `on`/`off`/`scan`/`diag` variants
-- `AT+UDP=<ip>,<port>` - Sync server for phone-less LAN sync; `auto,<0|1>` / `off` variants
+- `AT+WSTA=<ssid>,<psk>` - Join a router (STA mode); `on`/`off`/`scan`/`diag` variants — *experimental in 1.0.0*
+- `AT+UDP=<ip>,<port>` - Sync server for phone-less LAN sync; `auto,<0|1>` / `off` variants — *experimental in 1.0.0*
 - `AT+USB=<on|off>` - Enable/disable USB CDC+MSC
 - `AT+LOG=<off|info|debug>` - Set SD log backend level
 - `AT+AUTODEL=<days|off>` - Auto-delete policy (stored and reported; nothing is deleted — see 3.3.6)
@@ -1317,6 +1317,8 @@ and ask `AT+WIFI?`. The same holds for `AT+WSTA=on` and `AT+WSTA=<ssid>,<psk>`.
 
 ### AT+WSTA - Wi-Fi STA (join a router)
 
+> **Experimental in 1.0.0** — not part of the release's acceptance test: try it, but do not depend on it in production yet ([release notes](../release_notes/v1.0.0.md#experimental)).
+
 `AT+WIFI` makes the Clip an Access Point that the phone joins. `AT+WSTA` is the
 alternative: **the Clip joins the user's router** as a station, phone and Clip
 share the LAN, and the phone keeps its internet connection (phones drop an AP
@@ -1463,6 +1465,8 @@ interrupts stopped restarts with `resetreas` 2 and `fault` empty.
 
 ### AT+WSCAN - Networks in Range (choose a router from a list)
 
+> **Experimental in 1.0.0** — not part of the release's acceptance test: try it, but do not depend on it in production yet ([release notes](../release_notes/v1.0.0.md#experimental)).
+
 `AT+WSTA=<ssid>,<psk>` needs the network's name typed in. `AT+WSCAN` lists
 what is in range, so a phone can offer a list instead: it scans both bands and
 returns the strongest networks — one entry per SSID, strongest first — in
@@ -1534,6 +1538,8 @@ AT+WSCAN?<page>
   or the scan did not end (`timeout …`), the stages `AT+WSTA=scan` reports
 
 ### AT+UDP - Sync Server (phone-less LAN sync)
+
+> **Experimental in 1.0.0** — not part of the release's acceptance test: try it, but do not depend on it in production yet ([release notes](../release_notes/v1.0.0.md#experimental)).
 
 Tells the device where a "sync server" lives so recordings can be pulled
 without a phone. The device never uploads by itself: **whenever Wi-Fi comes
@@ -2109,9 +2115,9 @@ Every command links to its section on this page.
 | [AT+DEVICE](#atdevice---device-name) | QUERY/EXEC | Advertised device name |
 | [AT+NAME](#atname---user-defined-device-name) | SET/QUERY | User-defined device name |
 | [AT+WIFI](#atwifi---wi-fi-ap-control) | SET/QUERY | Access-point mode (`<on|off>`); bare `AT+WIFI` asks for the argument |
-| [AT+WSTA](#atwsta---wi-fi-sta-join-a-router) | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` |
-| [AT+WSCAN](#atwscan---networks-in-range-choose-a-router-from-a-list) | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) |
-| [AT+UDP](#atudp---sync-server-phone-less-lan-sync) | SET/QUERY/EXEC | Sync server for phone-less LAN sync |
+| [AT+WSTA](#atwsta---wi-fi-sta-join-a-router) | SET/QUERY/EXEC | Router mode: join a network, `on`/`off`/`scan`/`diag`/`ps<ms>` — *experimental in 1.0.0* |
+| [AT+WSCAN](#atwscan---networks-in-range-choose-a-router-from-a-list) | SET/QUERY/EXEC | The networks in range, strongest first, in pages (`?<page>`) — *experimental in 1.0.0* |
+| [AT+UDP](#atudp---sync-server-phone-less-lan-sync) | SET/QUERY/EXEC | Sync server for phone-less LAN sync — *experimental in 1.0.0* |
 | [AT+WIFICFG](#atwificfg---wi-fi-channel--regulatory-domain) | SET/QUERY | Wi-Fi channel and regulatory domain |
 | [AT+USB](#atusb---usb-cdcmsc-control) | SET/QUERY | USB CDC and mass storage (`<on|off>`); bare `AT+USB` asks for the argument |
 | [AT+LOG](#atlog---sd-log-backend-control) | SET/QUERY/EXEC | SD log backend level |
