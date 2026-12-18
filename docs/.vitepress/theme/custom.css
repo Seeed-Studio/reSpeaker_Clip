@@ -144,6 +144,254 @@
   background: var(--vp-c-bg-soft);
 }
 
+/* Click a picture to open it in the viewer (theme/ImageViewer.vue): wheel,
+   buttons, double-click and pinch zoom it, a drag moves it. An image that is
+   itself a link, or that carries class="no-zoom", stays as it is. */
+.vp-doc img.zoomable {
+  cursor: zoom-in;
+  transition: filter 0.15s ease;
+}
+
+.vp-doc img.zoomable:hover {
+  filter: brightness(1.04);
+}
+
+.vp-doc img.zoomable:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+.vp-doc figure img.zoomable {
+  border-radius: 14px;
+}
+
+.zoom-hint {
+  position: fixed;
+  z-index: 90;
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.82);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+body.img-viewer-open {
+  overflow: hidden;
+}
+
+.img-viewer {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vp-c-bg);
+  animation: img-viewer-in 0.16s ease;
+}
+
+@keyframes img-viewer-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.img-viewer__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 12px 8px 20px;
+  border-bottom: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+}
+
+.img-viewer__title {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: baseline;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.img-viewer__caption {
+  overflow: hidden;
+  color: var(--vp-c-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.img-viewer__count {
+  flex: none;
+  color: var(--vp-c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.img-viewer__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.img-viewer__actions button,
+.img-viewer__actions a {
+  min-width: 36px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  font: 600 13px/1 var(--vp-font-family-base);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.img-viewer__actions button:hover,
+.img-viewer__actions a:hover {
+  background: var(--vp-c-bg-soft);
+}
+
+.img-viewer__percent {
+  min-width: 64px;
+  color: var(--vp-c-text-2) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.img-viewer__percent.is-fit {
+  color: var(--vp-c-brand-1) !important;
+}
+
+/* The cell centres a picture that fits; a larger one starts at the top-left
+   corner of the scroll area, because auto margins never go negative. */
+.img-viewer__stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: none;
+  background: var(--vp-c-bg-soft);
+  cursor: grab;
+}
+
+.img-viewer__stage:active {
+  cursor: grabbing;
+}
+
+.img-viewer__cell {
+  margin: auto;
+  padding: 24px;
+}
+
+.img-viewer__cell img {
+  display: block;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: var(--vp-shadow-3);
+  user-select: none;
+}
+
+.img-viewer__nav {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 50%;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  box-shadow: var(--vp-shadow-3);
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.img-viewer:hover .img-viewer__nav {
+  opacity: 1;
+}
+
+.img-viewer__nav.is-prev {
+  left: 20px;
+}
+
+.img-viewer__nav.is-next {
+  right: 20px;
+}
+
+.img-viewer__nav:hover {
+  background: var(--vp-c-bg-soft);
+}
+
+@media (hover: none) {
+  .img-viewer__nav {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .img-viewer__bar {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  .img-viewer__caption {
+    display: none;
+  }
+
+  .img-viewer__actions {
+    gap: 4px;
+  }
+
+  .img-viewer__actions button,
+  .img-viewer__actions a {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .img-viewer__percent {
+    min-width: 54px;
+  }
+
+  .img-viewer__cell {
+    padding: 12px;
+  }
+
+  .img-viewer__nav {
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    font-size: 24px;
+  }
+
+  .img-viewer__nav.is-prev {
+    left: 8px;
+  }
+
+  .img-viewer__nav.is-next {
+    right: 8px;
+  }
+}
+
 /* ----------------------------------------------------------------------- */
 /* Home page: hero image and section cards                                 */
 /* ----------------------------------------------------------------------- */

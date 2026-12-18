@@ -115,6 +115,13 @@ people reading the repository on GitHub and is not part of the site.
   compresses them from Seeed's CDN. The three files only the site uses — the
   hero image, the favicon and the social preview — are in `public/images/`
   (the preview is generated: `python3 scripts/gen_og_image.py`, needs Pillow).
+- **Every picture in the page text zooms**: a click opens it in a viewer
+  (`.vitepress/theme/ImageViewer.vue`) where the wheel, the buttons, a
+  double-click or two fingers scale it and the arrow keys move between the
+  pictures of the page. Nothing to add per page; an image that is itself a
+  link, or that carries `class="no-zoom"`, is left alone. The viewer's title
+  is the `figcaption`, or else the `alt` text — one more reason both describe
+  what the picture shows.
 - **Seeed links** use two addresses and no others: the product page
   (`https://www.seeedstudio.com/respeaker-clip-wearable-ai-recorder.html`) and
   the Clip's page on the Seeed Wiki
