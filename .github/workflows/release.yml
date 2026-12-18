@@ -133,8 +133,17 @@ jobs:
           # --repo: the Actions workspace root is NOT a git repo (the
           # checkout lives under respeaker_clip/), and 'gh release create'
           # shells out to git to resolve the repo. Pass it explicitly.
+          # The notes file is a page of the docs site: its frontmatter and its
+          # H1 stay there, the Release gets the body only (the title is the tag).
+          python3 - "respeaker_clip/docs/release_notes/$TAG.md" body.md <<'EOF'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8").read()
+          text = re.sub(r"\A---\n.*?\n---\n", "", text, count=1, flags=re.S)
+          text = re.sub(r"\A\s*# [^\n]*\n", "", text, count=1)
+          open(sys.argv[2], "w", encoding="utf-8").write(text.lstrip())
+          EOF
           gh release create "$TAG" "output/$VER"/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "$TAG" \
-            --notes-file "respeaker_clip/docs/release_notes/$TAG.md" \
+            --notes-file body.md \
             --prerelease
