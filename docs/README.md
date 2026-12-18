@@ -118,7 +118,8 @@ people reading the repository on GitHub and is not part of the site.
 - **Every picture in the page text zooms**: a click opens it in a viewer
   (`.vitepress/theme/ImageViewer.vue`) where the wheel, the buttons, a
   double-click or two fingers scale it and the arrow keys move between the
-  pictures of the page. Nothing to add per page; an image that is itself a
+  pictures of the page; a click on the open picture — or on the backdrop —
+  closes it again. Nothing to add per page; an image that is itself a
   link, or that carries `class="no-zoom"`, is left alone. The viewer's title
   is the `figcaption`, or else the `alt` text — one more reason both describe
   what the picture shows.

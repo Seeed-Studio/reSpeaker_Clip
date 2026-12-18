@@ -178,13 +178,34 @@ function onWheel(event: WheelEvent) {
 }
 
 function onDoubleClick(event: MouseEvent) {
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
   setScale(scale.value > 1.01 ? 1 : 2.5, event.clientX, event.clientY)
 }
 
-// --- drag to move, two fingers to pinch ------------------------------------
+// A click on the picture or on the backdrop closes the viewer. The first click
+// of a double-click is held back for the double-click interval, so that the
+// zoom still wins.
+function onClick(event: MouseEvent) {
+  if (event.detail !== 1 || !stillPress) return
+  stillPress = false
+  closeTimer = setTimeout(() => {
+    closeTimer = null
+    close()
+  }, DOUBLE_CLICK_MS)
+}
+
+// --- drag to move, two fingers to pinch, a plain click closes ---------------
 const pointers = new Map<number, { x: number; y: number }>()
 let drag: { sx: number; sy: number; lx: number; ly: number } | null = null
 let pinch: { d: number; scale: number } | null = null
+let press: { x: number; y: number } | null = null
+let stillPress = false    // the press has not turned into a drag or a pinch
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+const CLICK_TOLERANCE = 6
+const DOUBLE_CLICK_MS = 240
 
 function onPointerDown(event: PointerEvent) {
   stage.value?.setPointerCapture(event.pointerId)
@@ -192,9 +213,12 @@ function onPointerDown(event: PointerEvent) {
   const st = stage.value
   if (!st) return
   if (pointers.size === 1) {
+    press = { x: event.clientX, y: event.clientY }
+    stillPress = true
     drag = { sx: st.scrollLeft, sy: st.scrollTop, lx: event.clientX, ly: event.clientY }
     pinch = null
   } else if (pointers.size === 2) {
+    stillPress = false
     const [a, b] = [...pointers.values()]
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), scale: scale.value }
     drag = null
@@ -204,6 +228,9 @@ function onPointerDown(event: PointerEvent) {
 function onPointerMove(event: PointerEvent) {
   if (!pointers.has(event.pointerId)) return
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_TOLERANCE) {
+    stillPress = false
+  }
   const st = stage.value
   if (!st) return
   if (pointers.size === 2 && pinch) {
@@ -331,7 +358,7 @@ onBeforeUnmount(() => {
           <a :href="current?.src" target="_blank" rel="noopener" title="Open the picture file in a new tab">
             Open
           </a>
-          <button ref="closeButton" type="button" title="Close (Esc)" @click="close">
+          <button ref="closeButton" type="button" title="Close (Esc, or click the picture)" @click="close">
             Close
           </button>
         </div>
@@ -345,6 +372,7 @@ onBeforeUnmount(() => {
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
+        @click="onClick"
         @dblclick="onDoubleClick"
       >
         <div class="img-viewer__cell">
