@@ -6,8 +6,10 @@
 
 /* Device tree overlay for Clip application */
 
-/ {
-    /* Reserved for future use */
+/* Let SoC initialization derive CAPVALUE from each chip's FICR trim. */
+&hfxo {
+    load-capacitors = "internal";
+    load-capacitance-femtofarad = <13500>;
 };
 
 /* Enable display for UI module */
