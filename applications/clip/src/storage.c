@@ -3021,316 +3021,177 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
 /* Bookmark support */
 
 #define BOOKMARK_MAGIC "BMRK"
-#define BOOKMARK_FILE_NAME "marks.bin"
+/* BMRK + little-endian uint16 count + little-endian uint32 offsets.
+ * Only entries covered by BOTH the count and the file length are committed. */
+#define BOOKMARK_HEADER_SIZE 6
+static K_MUTEX_DEFINE(bookmark_mutex);
 
-static int get_bookmark_filepath(const char *session_id, char *filepath, size_t size)
+static int bookmark_write(struct fs_file_t *file, const void *data, size_t len)
 {
-    if (!filepath)
-    {
+    ssize_t n = fs_write(file, data, len);
+    if (n < 0) {
+        return (int)n;
+    }
+    return (size_t)n == len ? 0 : -ENOSPC;
+}
+
+static int bookmark_set_count(struct fs_file_t *file, uint16_t count)
+{
+    int rc = fs_seek(file, 4, FS_SEEK_SET);
+    return rc ? rc : bookmark_write(file, &count, sizeof(count));
+}
+
+static int bookmark_append(struct fs_file_t *file, uint16_t declared,
+                           uint16_t count, uint32_t offset)
+{
+    if (count == UINT16_MAX) {
+        return -EOVERFLOW;
+    }
+    int rc;
+    if (declared > count) {
+        /* Older firmware advanced the count before writing the offset.
+         * Repair that count before extending a truncated file. */
+        rc = bookmark_set_count(file, count);
+        if (!rc) {
+            rc = fs_sync(file);
+        }
+        if (rc) {
+            return rc;
+        }
+    }
+    /* Reuse any uncommitted tail left by a failed append. Never overwrite
+     * a committed entry. Publish the new count only after syncing the data. */
+    rc = fs_seek(file, BOOKMARK_HEADER_SIZE + count * sizeof(offset), FS_SEEK_SET);
+    if (!rc) {
+        rc = bookmark_write(file, &offset, sizeof(offset));
+    }
+    if (!rc) {
+        rc = fs_sync(file);
+    }
+    return rc ? rc : bookmark_set_count(file, count + 1);
+}
+
+static int bookmark_access(const char *session_id, const uint32_t *append,
+                           int64_t start, struct storage_bookmark *out, int limit,
+                           int *total)
+{
+    char path[STORAGE_PATH_MAX];
+    struct fs_dirent entry;
+    struct fs_file_t file;
+    uint8_t header[BOOKMARK_HEADER_SIZE];
+
+    if (!sd_mounted || !session_id) {
         return -EINVAL;
     }
+    int rc = build_marks_path(session_id, path, sizeof(path));
+    if (rc) {
+        return rc;
+    }
+    k_mutex_lock(&bookmark_mutex, K_FOREVER);
+    rc = fs_stat(path, &entry);
+    if (rc == -ENOENT) {
+        if (!append) {
+            if (total) {
+                *total = 0;
+            }
+            rc = 0;
+            goto done;
+        }
+        rc = create_marks_file(path);
+        if (rc) {
+            goto done;
+        }
+        entry.size = sizeof(header);
+    } else if (rc) {
+        goto done;
+    }
+    if (entry.size < sizeof(header)) {
+        rc = -EBADMSG;
+        goto done;
+    }
 
-    return build_marks_path(session_id, filepath, size);
+    fs_file_t_init(&file);
+    rc = fs_open(&file, path, FS_O_READ | (append ? FS_O_WRITE : 0));
+    if (rc) {
+        goto done;
+    }
+    ssize_t n = fs_read(&file, header, sizeof(header));
+    if (n != sizeof(header)) {
+        rc = n < 0 ? (int)n : -EIO;
+        goto close;
+    }
+    if (memcmp(header, BOOKMARK_MAGIC, 4)) {
+        rc = -EBADMSG;
+        goto close;
+    }
+    uint16_t declared;
+    memcpy(&declared, header + 4, sizeof(declared));
+    size_t complete = (entry.size - sizeof(header)) / sizeof(uint32_t);
+    uint16_t count = MIN(declared, complete);
+    if (append) {
+        rc = bookmark_append(&file, declared, count, *append);
+        goto close;
+    }
+    if (total) {
+        *total = count;
+    }
+    if (start < count && limit > 0) {
+        int take = MIN(limit, count - (int)start);
+        rc = fs_seek(&file, sizeof(header) + start * sizeof(uint32_t), FS_SEEK_SET);
+        if (rc) {
+            goto close;
+        }
+        for (int i = 0; i < take; i++) {
+            n = fs_read(&file, &out[i].offset_sec, sizeof(uint32_t));
+            if (n != sizeof(uint32_t)) {
+                rc = n < 0 ? (int)n : -EIO;
+                goto close;
+            }
+        }
+        rc = take;
+    }
+close:
+    {
+        int close_rc = fs_close(&file);
+        if (close_rc) {
+            storage_note_sd_result(close_rc);
+            if (rc >= 0) {
+                rc = close_rc;
+            }
+        }
+    }
+done:
+    k_mutex_unlock(&bookmark_mutex);
+    storage_note_sd_result(rc);
+    return rc;
 }
 
 int storage_add_bookmark(const char *session_id, uint32_t offset_sec)
 {
-    char filepath[128];
-    struct fs_file_t file;
-    int rc;
-    ssize_t ret;
+    return bookmark_access(session_id, &offset_sec, 0, NULL, 0, NULL);
+}
 
-    if (!sd_mounted || !session_id)
-    {
+int storage_read_bookmark_page(const char *session_id, int page, int per_page,
+                               struct storage_bookmark *bookmarks, int max_count, int *total)
+{
+    if (!bookmarks || max_count < 1 || page < 1 || per_page < 1) {
         return -EINVAL;
     }
-
-    /* Get file path */
-    rc = get_bookmark_filepath(session_id, filepath, sizeof(filepath));
-    if (rc != 0)
-    {
-        return rc;
-    }
-
-    /* Check if file exists */
-    struct fs_dirent entry;
-    bool file_exists = (fs_stat(filepath, &entry) == 0);
-
-    if (file_exists)
-    {
-        /* Read current header and count */
-        fs_file_t_init(&file);
-        rc = fs_open(&file, filepath, FS_O_READ | FS_O_WRITE);
-        if (rc != 0)
-        {
-            LOG_ERR("open bookmarks file: %d", rc);
-            return rc;
-        }
-
-        /* Read header */
-        uint8_t header[6];
-        ret = fs_read(&file, header, sizeof(header));
-        if (ret != sizeof(header))
-        {
-            LOG_ERR("read bookmark header: %zd", ret);
-            fs_close(&file);
-            return -EIO;
-        }
-
-        /* Verify magic */
-        if (memcmp(header, BOOKMARK_MAGIC, 4) != 0)
-        {
-            LOG_ERR("Invalid bookmark magic");
-            fs_close(&file);
-            return -EIO;
-        }
-
-        /* Get and increment count */
-        uint16_t count;
-        memcpy(&count, &header[4], 2);
-        count++;
-
-        /* Seek back to count position */
-        rc = fs_seek(&file, 4, FS_SEEK_SET);
-        if (rc != 0)
-        {
-            LOG_ERR("seek to count position: %d", rc);
-            fs_close(&file);
-            return rc;
-        }
-
-        /* Write updated count */
-        ret = fs_write(&file, &count, 2);
-        if (ret != 2)
-        {
-            LOG_ERR("write bookmark count: %zd", ret);
-            fs_close(&file);
-            return -EIO;
-        }
-
-        /* Seek to end to append bookmark */
-        rc = fs_seek(&file, 0, FS_SEEK_END);
-        if (rc != 0)
-        {
-            LOG_ERR("seek to end: %d", rc);
-            fs_close(&file);
-            return rc;
-        }
-
-        /* Write bookmark */
-        ret = fs_write(&file, &offset_sec, sizeof(uint32_t));
-        if (ret != sizeof(uint32_t))
-        {
-            LOG_ERR("write bookmark: %zd", ret);
-            fs_close(&file);
-            return -EIO;
-        }
-
-        fs_close(&file);
-
-        LOG_DBG("Added bookmark %u at %u seconds", count, offset_sec);
-    }
-    else
-    {
-        /* Create new file with header */
-        fs_file_t_init(&file);
-        rc = fs_open(&file, filepath, FS_O_CREATE | FS_O_WRITE);
-        if (rc != 0)
-        {
-            LOG_ERR("create bookmarks file: %d", rc);
-            return rc;
-        }
-
-        /* Write header */
-        uint8_t header[6];
-        memcpy(header, BOOKMARK_MAGIC, 4);
-        uint16_t count = 1;
-        memcpy(&header[4], &count, 2);
-        ret = fs_write(&file, header, sizeof(header));
-        if (ret != sizeof(header))
-        {
-            LOG_ERR("write bookmark header: %zd", ret);
-            fs_close(&file);
-            return -EIO;
-        }
-
-        /* Write first bookmark */
-        ret = fs_write(&file, &offset_sec, sizeof(uint32_t));
-        if (ret != sizeof(uint32_t))
-        {
-            LOG_ERR("write first bookmark: %zd", ret);
-            fs_close(&file);
-            return -EIO;
-        }
-
-        fs_close(&file);
-
-        LOG_DBG("bookmarks: first mark at %us", offset_sec);
-    }
-
-    return 0;
+    return bookmark_access(session_id, NULL, (int64_t)(page - 1) * per_page,
+                           bookmarks, MIN(per_page, max_count), total);
 }
 
 int storage_get_bookmarks(const char *session_id, int page, int per_page,
                           struct storage_bookmark *bookmarks, int max_count)
 {
-    char filepath[128];
-    struct fs_file_t file;
-    uint8_t header[6];
-    ssize_t ret;
-    uint16_t count;
-    int start_index, end_index;
-    int rc;
-
-    if (!sd_mounted || !session_id || !bookmarks || max_count <= 0)
-    {
-        return -EINVAL;
-    }
-
-    if (page < 1 || per_page < 1)
-    {
-        return -EINVAL;
-    }
-
-    /* Get file path */
-    rc = get_bookmark_filepath(session_id, filepath, sizeof(filepath));
-    if (rc != 0)
-    {
-        return rc;
-    }
-
-    /* Open file */
-    fs_file_t_init(&file);
-    rc = fs_open(&file, filepath, FS_O_READ);
-    if (rc != 0)
-    {
-        /* File doesn't exist yet - no bookmarks */
-        return 0;
-    }
-
-    /* Read header */
-    ret = fs_read(&file, header, sizeof(header));
-    if (ret != sizeof(header))
-    {
-        LOG_ERR("Invalid bookmark file");
-        fs_close(&file);
-        return -EIO;
-    }
-
-    /* Verify magic */
-    if (memcmp(header, BOOKMARK_MAGIC, 4) != 0)
-    {
-        LOG_ERR("Invalid bookmark magic");
-        fs_close(&file);
-        return -EIO;
-    }
-
-    /* Get count */
-    memcpy(&count, &header[4], 2);
-    if (count > 10000)
-    { /* Sanity check */
-        LOG_WRN("Bookmark count too large: %u", count);
-        count = 0;
-    }
-
-    /* Calculate pagination bounds. Compute in 64-bit: page/per_page come from
-     * an unbounded AT argument and (page - 1) * per_page used to wrap
-     * negative, producing a negative fs_seek() offset. */
-    int64_t start64 = (int64_t)(page - 1) * per_page;
-    if (start64 >= count)
-    {
-        /* Page beyond available data */
-        fs_close(&file);
-        return 0;
-    }
-    start_index = (int)start64;
-
-    end_index = start_index + per_page;
-    if (end_index > (int)count)
-    {
-        end_index = count;
-    }
-
-    /* Adjust max_count */
-    if (max_count < (end_index - start_index))
-    {
-        end_index = start_index + max_count;
-    }
-
-    /* Seek to first bookmark in page */
-    off_t seek_pos = sizeof(header) + (start_index * sizeof(uint32_t));
-    ret = fs_seek(&file, seek_pos, FS_SEEK_SET);
-    if (ret < 0)
-    {
-        LOG_ERR("Failed to seek to bookmark position");
-        fs_close(&file);
-        return ret;
-    }
-
-    /* Read bookmarks */
-    int read_count = 0;
-    for (int i = start_index; i < end_index; i++)
-    {
-        uint32_t offset_sec;
-        ret = fs_read(&file, (uint8_t *)&offset_sec, sizeof(uint32_t));
-        if (ret != sizeof(uint32_t))
-        {
-            break;
-        }
-        bookmarks[read_count].offset_sec = offset_sec;
-        read_count++;
-    }
-
-    fs_close(&file);
-
-    return read_count;
+    return storage_read_bookmark_page(session_id, page, per_page, bookmarks, max_count, NULL);
 }
 
 int storage_count_bookmarks(const char *session_id)
 {
-    char filepath[128];
-    struct fs_file_t file;
-    uint8_t header[6];
-    ssize_t ret;
-    uint16_t count = 0;
-    int rc;
-
-    if (!sd_mounted || !session_id)
-    {
-        return -EINVAL;
-    }
-
-    /* Get file path */
-    rc = get_bookmark_filepath(session_id, filepath, sizeof(filepath));
-    if (rc != 0)
-    {
-        return rc;
-    }
-
-    /* Open file */
-    fs_file_t_init(&file);
-    rc = fs_open(&file, filepath, FS_O_READ);
-    if (rc != 0)
-    {
-        /* File doesn't exist yet - no bookmarks */
-        return 0;
-    }
-
-    /* Read header */
-    ret = fs_read(&file, header, sizeof(header));
-    if (ret == sizeof(header))
-    {
-        /* Verify magic */
-        if (memcmp(header, BOOKMARK_MAGIC, 4) == 0)
-        {
-            /* Get count */
-            memcpy(&count, &header[4], 2);
-        }
-    }
-
-    fs_close(&file);
-
-    return count;
+    int count = 0;
+    int rc = bookmark_access(session_id, NULL, 0, NULL, 0, &count);
+    return rc < 0 ? rc : count;
 }
 
 /* File writing state tracking for transfer coordination */

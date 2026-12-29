@@ -1864,15 +1864,6 @@ static int cmd_mark_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         return create_json_response(false, "No active session", NULL, response, len);
     }
 
-    /*
-     * audio_get_session_id() deliberately keeps the LAST session after a
-     * stop (GSTAT/IDLE notifications read it), so a non-NULL id does not
-     * mean a recording is running. The event layer rejects MARK with
-     * CLIP_EVENT_INVALID when !audio_is_recording(), but this handler posts
-     * asynchronously and used to return ok:true regardless — the host
-     * showed a bookmark that was never written. Check the ground truth
-     * here (pause keeps recording_active set, so PAUSED still works).
-     */
     /* RTC first: its session is active from START=RTC on, while the
      * audio thread may still be initialising — answering "Not recording"
      * there was misleading (bug report CLIP-015-001, note 8). */
@@ -1889,23 +1880,16 @@ static int cmd_mark_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         return create_json_response(false, "Not recording", NULL, response, len);
     }
 
-    struct audio_stats audio_stats;
-    if (audio_get_stats(&audio_stats) != 0) {
-        return create_json_response(false, "Failed to get recording stats",
-                                   NULL, response, len);
+    /* A queued event is not a committed bookmark. Return the timestamp
+     * from the writer, even when dispatch crosses a second boundary. */
+    struct clip_event_result_info info;
+    int rc = clip_post_event_sync(CLIP_EVENT_MARK, &info);
+    if (rc || info.result != CLIP_EVENT_OK) {
+        return create_json_response(false, "Failed to save bookmark", NULL, response, len);
     }
 
-    uint32_t recording_sec = audio_stats.recording_time_ms / 1000;
-
-    /* Post the MARK event — the event handler adds the bookmark (via
-     * audio_add_bookmark) AND vibrates + updates the display. Doing the add
-     * only in the event handler (not here too) avoids a double bookmark on
-     * AT+MARK (this handler used to call storage_add_bookmark directly, which
-     * conflicted with the event handler's own add). */
-    clip_post_event(CLIP_EVENT_MARK);
-
     char data[64];
-    snprintf(data, sizeof(data), "{\"offset\":%u}", recording_sec);
+    snprintf(data, sizeof(data), "{\"offset\":%u}", info.mark_offset);
 
     return create_json_response(true, NULL, data, response, len);
 }
@@ -1993,6 +1977,11 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                 }
 
                 int bm = storage_count_bookmarks(list_ids[i]);
+                /* Keep audio discoverable with a malformed legacy header.
+                 * A media error, though, must not masquerade as zero marks. */
+                if (bm < 0 && bm != -EBADMSG) {
+                    return create_json_response(false, "Failed to get bookmark count", NULL, response, len);
+                }
                 if (bm < 0) bm = 0;
 
                 if (!first) {
@@ -2100,6 +2089,11 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         }
 
         int bm = storage_count_bookmarks(session_id);
+        /* Keep audio discoverable with a malformed legacy header.
+         * A media error, though, must not masquerade as zero marks. */
+        if (bm < 0 && bm != -EBADMSG) {
+            return create_json_response(false, "Failed to get bookmark count", NULL, response, len);
+        }
         if (bm < 0) bm = 0;
 
         char data[256];
@@ -2148,6 +2142,11 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         }
 
         int bm = storage_count_bookmarks(list_ids[i]);
+        /* Keep audio discoverable with a malformed legacy header.
+         * A media error, though, must not masquerade as zero marks. */
+        if (bm < 0 && bm != -EBADMSG) {
+            return create_json_response(false, "Failed to get bookmark count", NULL, response, len);
+        }
         if (bm < 0) bm = 0;
 
         if (!first) {
@@ -2220,11 +2219,7 @@ static int cmd_marks_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         if (token) {
             per_page = parse_int_clamped(token, 1, 100, 20);
         }
-
-        /* storage_get_bookmarks() computes (page - 1) * per_page in int.
-         * Cap the page BEFORE that multiplication: a huge page wrapped
-         * negative, produced a negative fs_seek() offset and turned the
-         * query into a generic failure. */
+        /* Preserve the existing AT page number for oversized requests. */
         if (page > INT_MAX / per_page) {
             page = INT_MAX / per_page;
         }
@@ -2249,15 +2244,11 @@ static int cmd_marks_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 
     /* Get bookmarks with pagination */
     struct storage_bookmark bookmarks[per_page];
-    int count = storage_get_bookmarks(session_id, page, per_page, bookmarks, per_page);
+    int total;
+    int count = storage_read_bookmark_page(session_id, page, per_page, bookmarks,
+                                           per_page, &total);
     if (count < 0) {
         return create_json_response(false, "Failed to get bookmarks", NULL, response, len);
-    }
-
-    /* Get total count */
-    int total = storage_count_bookmarks(session_id);
-    if (total < 0) {
-        total = count;  /* Fallback */
     }
 
     /* Build JSON response - wrap in data field to match clip format */

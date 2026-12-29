@@ -493,6 +493,10 @@ int storage_get_bookmarks(const char *session_id, int page, int per_page,
  */
 int storage_count_bookmarks(const char *session_id);
 
+/** Read a page and its total from the same committed bookmark header. */
+int storage_read_bookmark_page(const char *session_id, int page, int per_page,
+                               struct storage_bookmark *bookmarks, int max_count, int *total);
+
 /* File writing state tracking for transfer coordination */
 
 /**

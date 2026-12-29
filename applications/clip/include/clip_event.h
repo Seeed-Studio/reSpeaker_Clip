@@ -53,6 +53,7 @@ enum clip_event_result {
 struct clip_event_result_info {
     enum clip_event_result result;
     int error_code;
+    uint32_t mark_offset; /* Seconds actually written by MARK */
     struct audio_stats stopped; /* STOP snapshot before the dispatcher accepts another START */
 };
 

@@ -675,26 +675,22 @@ bool audio_session_is_rtc(void)
     return is_rtc;
 }
 
-int audio_add_bookmark(void)
+int audio_add_bookmark_with_offset(uint32_t *offset)
 {
-    uint32_t recording_sec;
-    struct audio_stats stats;
-
-    /* Check if recording is active */
-    if (!audio_is_recording()) {
+    if (!audio_is_recording() || !session_persists) {
         return -EINVAL;
     }
-
-    /* Get current statistics */
-    if (audio_get_stats(&stats) != 0) {
-        return -EIO;
+    uint32_t seconds = audio_recording_elapsed_sec();
+    int rc = storage_add_bookmark(current_session_id, seconds);
+    if (!rc && offset) {
+        *offset = seconds;
     }
+    return rc;
+}
 
-    /* Calculate recording time in seconds */
-    recording_sec = stats.recording_time_ms / 1000;
-
-    /* Add bookmark via storage module */
-    return storage_add_bookmark(current_session_id, recording_sec);
+int audio_add_bookmark(void)
+{
+    return audio_add_bookmark_with_offset(NULL);
 }
 
 uint32_t audio_recording_elapsed_sec(void)

@@ -222,6 +222,7 @@ int audio_get_energy_fine(void);
  * @return 0 on success, negative error code on failure
  */
 int audio_add_bookmark(void);
+int audio_add_bookmark_with_offset(uint32_t *offset);
 
 /**
  * @brief Free stack bytes of the audio recording thread

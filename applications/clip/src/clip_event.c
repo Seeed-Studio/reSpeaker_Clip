@@ -1115,11 +1115,14 @@ static enum clip_event_result execute_transition(enum clip_event event,
          * AT+MARK is rejected earlier in the AT layer). */
         if (rtc_stream_session_active()) {
             LOG_DBG("MARK not supported in RTC mode");
+            if (reply) {
+                return CLIP_EVENT_INVALID;
+            }
             haptic_play_pattern(HAPTIC_SHORT);
             return CLIP_EVENT_OK;
         }
 
-        err = audio_add_bookmark();
+        err = audio_add_bookmark_with_offset(reply ? &reply->mark_offset : NULL);
         if (err) {
             LOG_ERR("audio_add_bookmark failed: %d", err);
             return CLIP_EVENT_ERROR;
