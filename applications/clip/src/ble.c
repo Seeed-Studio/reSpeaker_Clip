@@ -135,20 +135,8 @@ static void security_request_handler(struct k_work *work)
         if (sec_err) {
             LOG_ERR("Security request failed: %d", sec_err);
             if (sec_err == -ENOMEM) {
-                /* Keys pool is full of stale/unloadable bonds. This happens
-                 * after an incompatible upgrade with
-                 * MAX_PAIRED=1: a bond for this peer exists in settings but
-                 * can't be loaded into the single RAM slot, which another
-                 * (stale) bond occupies -> bt_keys_get_addr() returns NULL.
-                 *
-                 * This path only runs for a peer we consider bonded (we only
-                 * request security for bonded peers); a stranger is not
-                 * bonded, never gets a security request, and so can never
-                 * reach here. So clearing here cannot be used to evict an
-                 * owner — it only drops bonds that are already unusable.
-                 * Clear them and disconnect so the peer re-pairs fresh. */
-                LOG_WRN("bond pool full, clearing stale");
-                (void)ble_clear_bonds();
+                /* Resource exhaustion does not prove any stored key is stale.
+                 * This handler also runs for new, unpaired connections. */
                 (void)bt_conn_disconnect(conn,
                                          BT_HCI_ERR_REMOTE_USER_TERM_CONN);
             }
