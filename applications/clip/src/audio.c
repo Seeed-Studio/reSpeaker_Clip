@@ -1708,6 +1708,37 @@ static void cleanup_speex_preprocessor(void)
 }
 #endif
 
+/* Each signed 16-bit product fits int32_t. The sum of 78 products
+ * can reach 78 * 2^30, so keep both sums and comparisons in 64 bits. */
+static int estimate_mic_lag(const int16_t *stereo_input, int frame_size)
+{
+    /* Cross-correlation for delay estimation (lags -1, 0, +1).
+     * Only need 3 taps since max ITD is ~1 sample.
+     * Use a subset of the frame for speed (first 80 samples = 5ms).
+     */
+    int64_t corr_m1 = 0;  /* lag -1: right leads by 1 sample */
+    int64_t corr_0  = 0;  /* lag  0: no delay */
+    int64_t corr_p1 = 0;  /* lag +1: left leads by 1 sample */
+
+    int corr_len = frame_size > 80 ? 80 : frame_size;
+    for (int i = 1; i < corr_len - 1; i++) {
+        int32_t l = stereo_input[i * 2];
+        int32_t r = stereo_input[i * 2 + 1];
+        int32_t r_prev = stereo_input[(i - 1) * 2 + 1];
+        int32_t r_next = stereo_input[(i + 1) * 2 + 1];
+
+        corr_m1 += l * r_next;
+        corr_0  += l * r;
+        corr_p1 += l * r_prev;
+    }
+
+    int best_lag = 0;
+    int64_t best_corr = corr_0;
+    if (corr_m1 > best_corr) { best_corr = corr_m1; best_lag = -1; }
+    if (corr_p1 > best_corr) { best_corr = corr_p1; best_lag = 1; }
+    return best_lag;
+}
+
 static int16_t *process_pcm_frame(int16_t *stereo_input, int frame_size)
 {
     /* stereo_input layout: L0, R0, L1, R1, L2, R2, ... */
@@ -1729,30 +1760,7 @@ static int16_t *process_pcm_frame(int16_t *stereo_input, int frame_size)
          * Delay alignment prevents comb filtering from phase offset.
          */
 
-        /* Cross-correlation for delay estimation (lags -1, 0, +1).
-         * Only need 3 taps since max ITD is ~1 sample.
-         * Use a subset of the frame for speed (first 80 samples = 5ms).
-         */
-        int32_t corr_m1 = 0;  /* lag -1: right leads by 1 sample */
-        int32_t corr_0  = 0;  /* lag  0: no delay */
-        int32_t corr_p1 = 0;  /* lag +1: left leads by 1 sample */
-
-        int corr_len = frame_size > 80 ? 80 : frame_size;
-        for (int i = 1; i < corr_len - 1; i++) {
-            int32_t l = stereo_input[i * 2];
-            int32_t r = stereo_input[i * 2 + 1];
-            int32_t r_prev = stereo_input[(i - 1) * 2 + 1];
-            int32_t r_next = stereo_input[(i + 1) * 2 + 1];
-
-            corr_m1 += l * r_next;
-            corr_0  += l * r;
-            corr_p1 += l * r_prev;
-        }
-
-        int best_lag = 0;
-        int32_t best_corr = corr_0;
-        if (corr_m1 > best_corr) { best_corr = corr_m1; best_lag = -1; }
-        if (corr_p1 > best_corr) { best_corr = corr_p1; best_lag = 1; }
+        int best_lag = estimate_mic_lag(stereo_input, frame_size);
 
         /* Merge with delay alignment */
         for (int i = 0; i < frame_size; i++) {
