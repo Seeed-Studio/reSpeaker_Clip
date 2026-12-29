@@ -21,6 +21,12 @@ struct fs_dir_t { int group, pos; };
 struct fs_dirent { int type, size; char name[32]; };
 #define CONFIG_CLIP_STORAGE_CHUNK_SIZE 32
 #define RECORDING_SYNC_FRAMES 500
+#define CONFIG_CLIP_STORAGE_FULL_PERCENT 95
+#define k_mutex_lock(m,t) ((void)0)
+#define k_mutex_unlock(m) ((void)0)
+static uint32_t sd_total_mb = 1000, free_space_mb = 51;
+static int space_error;
+static int update_free_space(void) { return space_error; }
 struct storage_file { bool is_open; int internal_file; uint32_t bytes_written, frames_written; };
 static uint64_t total_bytes;
 static int syncs;
@@ -132,7 +138,8 @@ static void check_checkpoint(int failure)
     write_rc = 12;
     assert(!storage_write_frame(&f, payload, sizeof(payload)));
     assert(!syncs && !writes);
-    assert(storage_write_frame(&f, payload, sizeof(payload)) == failure);
+    int expected = failure ? failure : (free_space_mb <= 50 ? -ENOSPC : 0);
+    assert(storage_write_frame(&f, payload, sizeof(payload)) == expected);
     assert(syncs == 1 && writes == 1 && !buffer_pos);
     assert(f.frames_written == (failure ? 499 : 500));
     assert(storage_close_file(&f) == failure && writes == 1);
@@ -142,6 +149,12 @@ int main(void)
 {
     check_checkpoint(0);
     check_checkpoint(-EIO);
+    free_space_mb = 50;
+    check_checkpoint(0);
+    free_space_mb = 51;
+    space_error = -EIO;
+    assert(recording_space_status() == -EIO);
+    space_error = 0;
     check_opus_framing();
     assert(transfer_read_valid(0, 5000, 4096));
     assert(transfer_read_valid(4096, 5000, 900));

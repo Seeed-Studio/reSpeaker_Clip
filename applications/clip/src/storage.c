@@ -1131,6 +1131,20 @@ static int flush_write_buffer(void)
     return 0;
 }
 
+/* Check the existing mount only. Never power-cycle an open recording.
+ * The reserve leaves room for the final FAT and session metadata writes. */
+static int recording_space_status(void)
+{
+    k_mutex_lock(&sd_lifecycle_mutex, K_FOREVER);
+    int rc = update_free_space();
+    if (!rc && storage_is_full()) {
+        rc = -ENOSPC;
+    }
+    k_mutex_unlock(&sd_lifecycle_mutex);
+    storage_note_sd_result(rc);
+    return rc;
+}
+
 int storage_create_file(struct storage_file *file, const char *session_id, uint32_t chunk_index)
 {
     char filepath[STORAGE_PATH_MAX];
@@ -1149,6 +1163,10 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
         return -EBUSY;
     }
     if (chunk_index > 1) {
+        rc = recording_space_status();
+        if (rc) {
+            return rc;
+        }
         rc = update_session_json(session_id, STORAGE_KEEP_DURATION,
                                  chunk_index - 1, total_bytes - session_bytes_base, false);
         if (rc != 0) {
@@ -1274,7 +1292,10 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
     file->bytes_written += len + 2; /* +2 for length header */
     file->frames_written++;
     total_bytes += len + 2;
-    return 0;
+    /* The frame is durable. Stop normally at the reserve, without
+     * marking this segment damaged or replaying its last packet. */
+    return file->frames_written % RECORDING_SYNC_FRAMES == 0 ?
+           recording_space_status() : 0;
 }
 
 int storage_close_file(struct storage_file *file)

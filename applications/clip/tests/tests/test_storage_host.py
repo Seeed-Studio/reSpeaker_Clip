@@ -19,7 +19,8 @@ def test_storage_faults_and_paging(tmp_path):
     limit = re.search(r"^#define AUDIO_MAX_PACKET_SIZE\s+\d+", header, re.M)
     routines = [limit.group(), src[start:src.index("};", start) + 2]]
     for name in ("scan_opus_chunk", "opus_frames_complete",
-                 "flush_write_buffer", "storage_write_frame", "storage_close_file", "metadata_recording",
+                 "storage_is_full", "recording_space_status", "flush_write_buffer",
+                 "storage_write_frame", "storage_close_file", "metadata_recording",
                  "add_session_id", "storage_list_id_page", "session_reclaimable",
                  "note_completed_file", "update_sync_count", "transfer_read_valid"):
         match = re.search(

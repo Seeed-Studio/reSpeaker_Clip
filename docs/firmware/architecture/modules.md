@@ -420,7 +420,7 @@ may be lost. Card firmware and power loss during writes can affect durability.
 
 **Storage-Full Protection**: usage is tracked via `fs_statvfs`.
 `storage_is_full()` returns true when SD usage reaches
-`CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). On full, recording is refused
+`CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). The recorder rechecks this limit every 10 seconds and before opening another segment. On full, recording is refused
 and *Cannot Record* / *Storage Full* is shown on the OLED; a write error
 while recording stops it with *Rec Stopped* / *Storage Full*. A BLE event is
 posted in both cases.
