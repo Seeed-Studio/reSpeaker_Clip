@@ -867,11 +867,11 @@ int ble_init(void)
         return err;
     }
 
-    /* Load BT settings (bond keys). Guard with the watchdog: a corrupt
-     * settings file (e.g. from repeated pair/unpair) blocks ~40s. */
-    settings_load_watchdog_arm();
-    settings_load_subtree("bt");
-    settings_load_watchdog_disarm();
+    /* Do not advertise as unpaired after a reported bond load failure. */
+    err = config_load_subtree("bt");
+    if (err) {
+        return err;
+    }
 
     /* If not bonded, switch display to pairing guide */
     if (!ble_is_bonded()) {

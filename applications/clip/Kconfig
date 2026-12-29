@@ -96,7 +96,7 @@ config CLIP_DISPLAY_PAIRING_TIMEOUT_MS
 	default 60000
 
 config CLIP_SETTINGS_LOAD_TIMEOUT_MS
-	int "settings_load watchdog timeout (ms)"
+	int "Warn when a settings subtree load takes this long (ms)"
 	default 3000
 
 config CLIP_SD_IDLE_DELAY_MS

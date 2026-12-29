@@ -14,7 +14,6 @@
 #include <zephyr/drivers/flash.h>
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/settings/settings.h>
-#include <zephyr/sys/reboot.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/atomic.h>
 #include <time.h>
@@ -51,14 +50,11 @@ static char g_serial_number[CLIP_SN_MAX_LEN + 1];
 
 /* ---- Factory SN dual backup (fixed linker section, outside the image) ----
  *
- * The settings file is a high-churn area: BLE pair/unpair writes, power
- * cuts mid-save, and the corrupt-file watchdog wipe (fs_unlink) all
- * regularly destroy it — and the SN went down with it. The SN is
+ * Power loss during a settings write can damage the SN mirror. The SN is
  * one-time factory data, so it now also lives in the internal-flash
  * page at 0xFE000 (the app-slot tail), outside the linked image:
  *  - OTA / MCUboot copy only the image, never this far
- *  - the watchdog wipe, erase-settings and LittleFS live in external
- *    flash and cannot reach it
+ *  - formatting external LittleFS cannot reach it
  *  - J-Link app flashing only writes the image area
  *  - the page must stay above the signed image (budget: signed.bin
  *    <= 0xE8000 bytes). linker/sn_reserve.ld bounds the link at build
@@ -190,8 +186,7 @@ static int sn_ab_write(const char *sn, size_t len)
  * written through the normal filesystem API — no raw flash access, no
  * partition/geometry change (paired devices and the frozen MCUboot
  * never see a difference). A separate inode from the settings file, so
- * settings-file corruption and the watchdog's file-scoped unlink leave
- * it alone. The settings key (sn/value) stays as the migration source
+ * damage to settings records leaves it alone. Keep sn/value for migration
  * for units upgraded from older firmware. */
 #define SN_FILE_PATH "/lfs/sn.bin"
 
@@ -278,8 +273,7 @@ static void sn_ab_init(void)
     g_sn_seq = best->seq;
     if (strcmp(g_serial_number, best->sn) != 0) {
         /* The fixed-section/file copies win over the settings mirror:
-         * they are the copies the watchdog wipe / reformat can only
-         * partially reach. */
+         * they are independent of the shared settings file. */
         size_t len = best->len;
         memcpy(g_serial_number, best->sn, len);
         g_serial_number[len] = '\0';
@@ -305,11 +299,6 @@ static void sn_ab_init(void)
     }
 }
 
-/* settings_load is normally <100 ms. A corrupt settings file (typically
- * from repeated BLE pair/unpair churning bond records) makes it block for
- * ~40 seconds, and it cannot be interrupted — so a watchdog on a separate
- * thread wipes the file and reboots at this timeout; the next boot loads
- * clean. Wipe loses bonds + app config + time. */
 #define SETTINGS_LOAD_TIMEOUT_MS        CONFIG_CLIP_SETTINGS_LOAD_TIMEOUT_MS
 
 /* Config entry for settings handler */
@@ -546,10 +535,54 @@ static struct fs_mount_t lfs_mnt = {
     .storage_dev = (void *)FIXED_PARTITION_ID(lfs_storage),
 };
 
+/* MCUboot's explicit erase-settings command clears just these two
+ * sectors. Old data can remain elsewhere even after an intentional reset. */
+#define LFS_SUPERBLOCK_BYTES 0x20000U
+
+static bool settings_superblocks_blank(void)
+{
+    const struct flash_area *fa;
+    uint8_t buf[256];
+
+    if (flash_area_open(FIXED_PARTITION_ID(lfs_storage), &fa)) {
+        return false;
+    }
+
+    bool blank = fa->fa_size >= LFS_SUPERBLOCK_BYTES;
+    uint8_t erased = flash_area_erased_val(fa);
+
+    for (size_t off = 0; blank && off < LFS_SUPERBLOCK_BYTES; off += sizeof(buf)) {
+        if (flash_area_read(fa, off, buf, sizeof(buf))) {
+            blank = false;
+            break;
+        }
+        for (size_t i = 0; i < sizeof(buf); i++) {
+            if (buf[i] != erased) {
+                blank = false;
+                break;
+            }
+        }
+    }
+    flash_area_close(fa);
+    return blank;
+}
+
 static int mount_littlefs(void)
 {
+    lfs_mnt.flags |= FS_MOUNT_FLAG_NO_FORMAT;
     int rc = fs_mount(&lfs_mnt);
-    if (rc != 0 && rc != -EBUSY) {
+
+    if (rc && rc != -EBUSY) {
+        k_msleep(50);
+        rc = fs_mount(&lfs_mnt);
+    }
+    if (rc && rc != -EBUSY && settings_superblocks_blank()) {
+        /* Permit initialization only for a new or explicitly erased pair. */
+        lfs_mnt.flags &= ~FS_MOUNT_FLAG_NO_FORMAT;
+        rc = fs_mount(&lfs_mnt);
+        lfs_mnt.flags |= FS_MOUNT_FLAG_NO_FORMAT;
+    }
+    if (rc && rc != -EBUSY) {
         LOG_ERR("LittleFS mount failed: %d", rc);
         return rc;
     }
@@ -666,58 +699,21 @@ int config_set_auto_delete_days(int8_t days)
     return config_save_later(setting_index(SETTING_AUTODEL), sizeof(days));
 }
 
-/* settings_load watchdog. `done` is published by the thread that called
- * settings_load once it returns; the watchdog (on the system workqueue)
- * checks it under settings_load_mu. The lock closes a TOCTOU where the
- * handler had already read false and would unlink+reboot even though the
- * load had just completed successfully. */
-static K_MUTEX_DEFINE(settings_load_mu);
-static bool settings_load_done;
-
-static void settings_load_watchdog_handler(struct k_work *work)
+int config_load_subtree(const char *name)
 {
-    (void)work;
+    /* The hardware watchdog is already running. Slow reads alone are
+     * never grounds for deleting the shared settings file. */
+    int64_t start = k_uptime_get();
+    int err = settings_load_subtree(name);
+    int64_t elapsed = k_uptime_get() - start;
 
-    k_mutex_lock(&settings_load_mu, K_FOREVER);
-
-    if (settings_load_done) {
-        k_mutex_unlock(&settings_load_mu);
-        return;
+    if (elapsed >= SETTINGS_LOAD_TIMEOUT_MS) {
+        LOG_WRN("Slow settings load %s: %lld ms", name, (long long)elapsed);
     }
-
-    /* settings_load is still blocked past the timeout: the settings file
-     * is corrupt and the load can't be interrupted. Wipe and reboot so
-     * the next boot loads clean defaults in <100 ms. */
-    LOG_WRN("settings_load stuck >%dms, wiping + reboot", SETTINGS_LOAD_TIMEOUT_MS);
-    fs_unlink(CONFIG_SETTINGS_FILE_PATH);
-
-    k_mutex_unlock(&settings_load_mu);
-    sys_reboot(SYS_REBOOT_COLD);
-}
-
-K_WORK_DELAYABLE_DEFINE(settings_load_watchdog, settings_load_watchdog_handler);
-
-/* Public arm/disarm so other modules (e.g. ble.c loading BT bonds) can
- * guard their own settings_load_subtree() calls against a corrupt file. */
-void settings_load_watchdog_arm(void)
-{
-    k_mutex_lock(&settings_load_mu, K_FOREVER);
-    settings_load_done = false;
-    k_mutex_unlock(&settings_load_mu);
-    k_work_schedule(&settings_load_watchdog, K_MSEC(SETTINGS_LOAD_TIMEOUT_MS));
-}
-
-void settings_load_watchdog_disarm(void)
-{
-    /* Publish completion before cancelling: if the handler already started,
-     * it blocks on settings_load_mu until we release, then sees done=true
-     * and returns without touching the file. */
-    k_mutex_lock(&settings_load_mu, K_FOREVER);
-    settings_load_done = true;
-    k_mutex_unlock(&settings_load_mu);
-
-    struct k_work_sync sync;
-    k_work_cancel_delayable_sync(&settings_load_watchdog, &sync);
+    if (err) {
+        LOG_ERR("Settings load %s failed: %d", name, err);
+    }
+    return err;
 }
 
 int config_init(void)
@@ -734,17 +730,6 @@ int config_init(void)
         LOG_WRN("LittleFS mount failed: %d", err);
         return 0;  /* Continue with defaults */
     }
-
-    // /* TEMPORARY: Clear all settings to fix pairing issues */
-    // LOG_WRN("=== CLEARING ALL SETTINGS ===");
-
-    // /* Delete the settings file to clear all data */
-    // int rc = fs_unlink(CONFIG_SETTINGS_FILE_PATH);
-    // if (rc == 0) {
-    //     LOG_INF("settings deleted, data cleared");
-    // } else {
-    //     LOG_WRN("settings unlink %d (may not exist)", rc);
-    // }
 
     /* Initialize settings subsystem */
     err = settings_subsys_init();
@@ -769,30 +754,15 @@ int config_init(void)
         LOG_WRN("SN handler register failed: %d", err);
     }
 
-    /* Arm the settings-load watchdog before the blocking load. */
-    settings_load_watchdog_arm();
-
-    /* Load config settings */
-    err = settings_load_subtree("config");
-
-    /* Factory SN lives in the same settings file — load it under the same
-     * watchdog guard. config_init used to end with a full settings_load()
-     * which restored every subtree; the boot hardening replaced that with
-     * per-subtree loads, and the SN subtree was never added to the list —
-     * AT+SN wrote the value but every reboot loaded nothing back. */
-    settings_load_subtree("sn");
-
-    settings_load_watchdog_disarm();
-
+    err = config_load_subtree("config");
     if (err) {
-        LOG_WRN("config load %d, save defaults", err);
-        config_save();
-    } else {
-        LOG_INF("Config loaded: mode=%d", ctx->config.mode);
+        /* Do not persist defaults or generate a replacement password. */
+        return err;
     }
+    LOG_INF("Config loaded: mode=%d", ctx->config.mode);
 
-    /* Load time settings (optional) */
-    settings_load_subtree("time");
+    config_load_subtree("sn");
+    config_load_subtree("time");
 
     /* Adopt / migrate / heal the raw dual-backup SN copies (settings
      * value, if any, is the migration source). */
@@ -1137,7 +1107,7 @@ int config_reformat_settings(void)
         (void)mount_littlefs();
         return -ENODEV;
     }
-    rc = flash_erase(flash_dev, fa->fa_off, 0x20000); /* superblock pair */
+    rc = flash_erase(flash_dev, fa->fa_off, LFS_SUPERBLOCK_BYTES); /* superblock pair */
     flash_area_close(fa);
     if (rc != 0) {
         LOG_WRN("settings heal: erase %d", rc);

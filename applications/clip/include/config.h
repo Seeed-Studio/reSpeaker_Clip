@@ -296,16 +296,7 @@ int config_set_wifi_auto(bool on);
 int8_t config_get_auto_delete_days(void);
 int config_set_auto_delete_days(int8_t days);
 
-/**
- * @brief Arm/disarm the settings_load watchdog
- *
- * settings_load can block for ~40s on a corrupt settings file and cannot
- * be interrupted. Arm a watchdog (on the system workqueue thread, which
- * runs independently of the main thread where settings_load executes)
- * before a settings_load_subtree() call; if it hasn't returned within
- * SETTINGS_LOAD_TIMEOUT_MS, the watchdog wipes the file and reboots.
- */
-void settings_load_watchdog_arm(void);
-void settings_load_watchdog_disarm(void);
+/** Load a settings subtree and report slow reads without modifying storage. */
+int config_load_subtree(const char *name);
 
 #endif /* CLIP_CONFIG_H */
