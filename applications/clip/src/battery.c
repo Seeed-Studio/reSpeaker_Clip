@@ -269,7 +269,7 @@ static bool fg_initialized;
  * shared. */
 static K_MUTEX_DEFINE(battery_mutex);
 
-/* 60-second periodic battery level polling */
+/* Check every five seconds while recording, every minute when idle. */
 static struct k_work_delayable battery_level_work;
 
 /* Delayed update after VBUS detection (charger needs time to start) */
@@ -363,6 +363,24 @@ bool battery_vbus_present(void)
 	return vbus_present_cached;
 }
 
+
+static bool recording_lockout(bool locked, bool external_power, unsigned int soc, int mv)
+{
+	if (external_power) {
+		return false;
+	}
+	if (mv <= BATTERY_REC_MIN_MV || soc <= BATTERY_REC_MIN_SOC) {
+		return true;
+	}
+	return locked && soc < BATTERY_REC_UNLOCK_SOC;
+}
+
+void battery_recording_started(void)
+{
+	if (init_complete) {
+		k_work_reschedule(&battery_level_work, K_SECONDS(5));
+	}
+}
 
 /* Recording allowed? Cleared at critical battery (a graceful STOP ran
  * there); latched until charging/VBUS or recovery — the latch is what
@@ -749,30 +767,6 @@ static void read_and_update_locked(void)
 		bool battery_full = (percent >= BATTERY_FULL_THRESHOLD);
 		charging = charger_connected && (!charger_complete || !battery_full);
 
-		/* Recording lockout at critical battery — RAW gauge values (the
-		 * displayed % is rate-limited/latched and lags). Latch below 3%
-		 * SoC or 3.45V; clear only on charging/VBUS or recovery to >=8%
-		 * (hysteresis against flapping at the threshold). The first
-		 * crossing while recording posts a graceful STOP so files flush
-		 * and session metadata finalizes, instead of the pack dying
-		 * mid-write. VBUS exempts from the refusal (external power). */
-		if (!atomic_get(&rec_lockout)) {
-			if (percent <= BATTERY_REC_MIN_SOC ||
-			    voltage * 1000.0f <= (float)BATTERY_REC_MIN_MV) {
-				atomic_set(&rec_lockout, 1);
-				LOG_WRN("battery critical (%u%%, %dmV): recording lockout",
-					percent, (int)(voltage * 1000.0f));
-				ble_notify_event("battery", "low");
-				if (audio_is_recording()) {
-					clip_post_event(CLIP_EVENT_STOP);
-				}
-			}
-		} else if (charging || vbus_connected ||
-			   percent >= BATTERY_REC_UNLOCK_SOC) {
-			atomic_clear(&rec_lockout);
-			LOG_WRN("battery recovered: recording unlocked");
-		}
-
 		/* Debug log for charging state */
 		if (charger_connected && !last_charging) {
 			LOG_DBG("Chg: VBUS=%d trk=%d CC=%d CV=%d done=%d SoC=%u%% full=%d",
@@ -783,6 +777,20 @@ static void read_and_update_locked(void)
 		percent = voltage_soc_estimate(voltage);
 		bool battery_full = (percent >= BATTERY_FULL_THRESHOLD);
 		charging = charger_connected && (!charger_complete || !battery_full);
+	}
+
+	/* Use the raw gauge or voltage fallback before display smoothing.
+	 * Retry STOP on later polls if the event queue was full. */
+	bool locked = atomic_get(&rec_lockout);
+	int mv = (int)(voltage * 1000.0f + 0.5f);
+	bool block = recording_lockout(locked, vbus_connected || charging, percent, mv);
+	atomic_set(&rec_lockout, block);
+	if (block && !locked) {
+		LOG_WRN("battery critical (%u%%, %dmV): recording lockout", percent, mv);
+		ble_notify_event("battery", "low");
+	}
+	if (block && init_complete && (audio_is_recording() || audio_start_pending())) {
+		clip_post_event(CLIP_EVENT_STOP);
 	}
 
 #if CONFIG_CLIP_BATTERY_SHUTDOWN_ENABLE
@@ -1050,24 +1058,19 @@ static void battery_delayed_update_handler(struct k_work *work)
 	read_and_update();
 }
 
-/* 60-second periodic battery level polling */
+/* Check every five seconds while recording, every minute when idle. */
 static void battery_level_handler(struct k_work *work)
 {
 	read_and_update();
-	/* Persist the fuel-gauge state when its displayed integer SoC changes,
-	 * and at least every 10 polls (~10 min) so a reboot never loses more
-	 * than ~10 min of coulomb counting. read_and_update() has already
-	 * released battery_mutex, so take it here — the save reads the library
-	 * state, which must not race a concurrent poll. */
-	static uint32_t fg_save_polls;
-	if (last_percent != last_saved_soc || ++fg_save_polls >= 10) {
-		fg_save_polls = 0;
+	/* Faster safety polls must not turn the ten-minute backup into
+	 * a ten-poll backup. */
+	if (last_percent != last_saved_soc || battery_fg_state_age_ms() >= 600000) {
 		k_mutex_lock(&battery_mutex, K_FOREVER);
 		battery_save_fg_state_unlocked();
 		k_mutex_unlock(&battery_mutex);
 		last_saved_soc = last_percent;
 	}
-	k_work_schedule(&battery_level_work, K_SECONDS(60));
+	k_work_schedule(&battery_level_work, K_SECONDS(audio_is_recording() ? 5 : 60));
 }
 
 int battery_init(void)

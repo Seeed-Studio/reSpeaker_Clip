@@ -25,6 +25,7 @@
 #endif
 
 #include "audio.h"
+#include "battery.h"
 #include "haptic.h"
 #include "clip.h"
 #include "config.h"
@@ -970,6 +971,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
     }
 
     recording_active = true;
+    battery_recording_started();
     is_paused = false;
     /* Only now is the start no longer pending: until this line a STOP must
      * take audio_stop_recording's pending-start path. */

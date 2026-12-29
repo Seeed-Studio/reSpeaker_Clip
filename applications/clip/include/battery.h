@@ -65,6 +65,9 @@ void battery_get_diag(struct battery_diag *out);
  * (AT + button) gate on this. */
 bool battery_recording_allowed(void);
 
+/** Shorten the next battery check when capture starts. */
+void battery_recording_started(void);
+
 /* WiFi AP allowed? Blocked while discharging below
  * CONFIG_CLIP_WIFI_MIN_BATTERY_PERCENT (default 15%) or
  * CONFIG_CLIP_WIFI_MIN_BATTERY_MV (default 3500 mV). Charging or VBUS
