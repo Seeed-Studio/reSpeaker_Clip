@@ -348,6 +348,10 @@ int storage_count_sessions(void);
  */
 int storage_list_session_ids(char ids[][16], int max_ids);
 
+/** Return the page length, with newest IDs at ids[0..n) and the full count in total. */
+int storage_list_id_page(char ids[][16], int capacity, int64_t offset,
+                         int limit, int *total);
+
 /**
  * @brief List sessions with pagination support
  *

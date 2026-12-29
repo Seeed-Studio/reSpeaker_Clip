@@ -239,7 +239,7 @@ static void prune_empty_parents(const char *session_id);
 static bool session_is_metadata_only(const char *session_id);
 static void prune_empty_time_buckets(void);
 static int validate_session_id(const char *session_id);
-static int scan_session_ids(char ids[][16], int max_ids, int *total);
+static int scan_session_ids(char ids[][16], int max_ids, int *total, const char *before);
 static bool scan_unsynced_newest(void);
 
 static int storage_path_format(char *path, size_t path_size, const char *fmt, ...)
@@ -1405,7 +1405,7 @@ int storage_count_sessions(void)
     if (!sd_mounted) {
         return -EINVAL;
     }
-    scan_rc = scan_session_ids(NULL, 0, &total);
+    scan_rc = scan_session_ids(NULL, 0, &total, NULL);
     return scan_rc < 0 ? scan_rc : total;
 }
 
@@ -1475,7 +1475,7 @@ static void add_session_id(char ids[][16], int max_ids, int *stored,
 }
 
 static int scan_bucket_sessions(const char *day_name, char ids[][16],
-                                int max_ids, int *stored, int *total)
+                                int max_ids, int *stored, int *total, const char *before)
 {
     char day_path[STORAGE_PATH_MAX];
     char hour_path[STORAGE_PATH_MAX];
@@ -1495,7 +1495,7 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
         return rc;
     }
 
-    while (fs_readdir(&day_dir, &hour_entry) == 0 && hour_entry.name[0] != '\0') {
+    while ((rc = fs_readdir(&day_dir, &hour_entry)) == 0 && hour_entry.name[0] != '\0') {
         if (hour_entry.type != FS_DIR_ENTRY_DIR ||
             !is_decimal_name(hour_entry.name, 2)) {
             continue;
@@ -1510,10 +1510,11 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
         struct fs_dir_t hour_dir;
         struct fs_dirent minute_entry;
         fs_dir_t_init(&hour_dir);
-        if (fs_opendir(&hour_dir, hour_path) != 0) {
-            continue;
+        rc = fs_opendir(&hour_dir, hour_path);
+        if (rc) {
+            break;
         }
-        while (fs_readdir(&hour_dir, &minute_entry) == 0 &&
+        while ((rc = fs_readdir(&hour_dir, &minute_entry)) == 0 &&
                minute_entry.name[0] != '\0') {
             if (minute_entry.type != FS_DIR_ENTRY_DIR ||
                 !is_decimal_name(minute_entry.name, 2)) {
@@ -1531,10 +1532,11 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
             struct fs_dir_t minute_dir;
             struct fs_dirent session_entry;
             fs_dir_t_init(&minute_dir);
-            if (fs_opendir(&minute_dir, minute_path) != 0) {
-                continue;
+            rc = fs_opendir(&minute_dir, minute_path);
+            if (rc) {
+                break;
             }
-            while (fs_readdir(&minute_dir, &session_entry) == 0 &&
+            while ((rc = fs_readdir(&minute_dir, &session_entry)) == 0 &&
                    session_entry.name[0] != '\0') {
                 char metadata_path[STORAGE_PATH_MAX];
                 struct fs_dirent metadata_entry;
@@ -1552,8 +1554,14 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
                     fs_closedir(&day_dir);
                     return rc;
                 }
-                if (fs_stat(metadata_path, &metadata_entry) == 0 &&
-                    metadata_entry.type == FS_DIR_ENTRY_FILE) {
+                rc = fs_stat(metadata_path, &metadata_entry);
+                if (rc == -ENOENT) {
+                    continue;
+                }
+                if (rc) {
+                    break;
+                }
+                if (metadata_entry.type == FS_DIR_ENTRY_FILE) {
                     char session_id[16];
 
                     rc = storage_path_format(session_id, sizeof(session_id),
@@ -1567,12 +1575,13 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
                         fs_closedir(&day_dir);
                         return rc;
                     }
+                    if (before && strcmp(session_id, before) >= 0) {
+                        continue;
+                    }
                     add_session_id(ids, max_ids, stored, total, session_id);
-                    /* Stop walking once enough IDs are collected — the tree
-                     * can hold thousands of sessions but we only need max_ids
-                     * (64 for the untransferred check, 200 for a LIST page).
-                     * max_ids==0 means count-only, so keep walking. */
-                    if (max_ids > 0 && *stored >= max_ids) {
+                    /* Only bounded maintenance walks may stop early. FAT
+                     * enumeration order is unrelated to recording time. */
+                    if (!total && max_ids > 0 && *stored >= max_ids) {
                         fs_closedir(&minute_dir);
                         fs_closedir(&hour_dir);
                         fs_closedir(&day_dir);
@@ -1581,14 +1590,20 @@ static int scan_bucket_sessions(const char *day_name, char ids[][16],
                 }
             }
             fs_closedir(&minute_dir);
+            if (rc) {
+                break;
+            }
         }
         fs_closedir(&hour_dir);
+        if (rc) {
+            break;
+        }
     }
     fs_closedir(&day_dir);
-    return 0;
+    return rc;
 }
 
-static int scan_session_ids(char ids[][16], int max_ids, int *total)
+static int scan_session_ids(char ids[][16], int max_ids, int *total, const char *before)
 {
     struct fs_dir_t root_dir;
     struct fs_dirent entry;
@@ -1602,22 +1617,26 @@ static int scan_session_ids(char ids[][16], int max_ids, int *total)
         return rc;
     }
 
-    while (fs_readdir(&root_dir, &entry) == 0 && entry.name[0] != '\0') {
+    while ((rc = fs_readdir(&root_dir, &entry)) == 0 && entry.name[0] != '\0') {
         if (entry.type != FS_DIR_ENTRY_DIR) {
             continue;
         }
         if (is_decimal_name(entry.name, 8)) {
-            rc = scan_bucket_sessions(entry.name, ids, max_ids, &stored, &count);
+            rc = scan_bucket_sessions(entry.name, ids, max_ids, &stored,
+                                      total ? &count : NULL, before);
             if (rc != 0) {
                 fs_closedir(&root_dir);
                 return rc;
             }
-            if (max_ids > 0 && stored >= max_ids) {
+            if (!total && max_ids > 0 && stored >= max_ids) {
                 break;
             }
         }
     }
     fs_closedir(&root_dir);
+    if (rc) {
+        return rc;
+    }
     if (total) {
         *total = count;
     }
@@ -1629,37 +1648,65 @@ int storage_list_session_ids(char ids[][16], int max_ids)
     if (!sd_mounted || !ids || max_ids <= 0) {
         return -EINVAL;
     }
-    return scan_session_ids(ids, max_ids, NULL);
+    return scan_session_ids(ids, max_ids, NULL, NULL);
+}
+
+/* Retain only the newest capacity IDs per pass. For a deep page, move
+ * the exclusive cursor past entire windows, or just far enough for a
+ * page crossing the boundary. No allocation proportional to card size. */
+int storage_list_id_page(char ids[][16], int capacity, int64_t offset,
+                         int limit, int *total)
+{
+    if (!sd_mounted || !ids || !total || offset < 0 || limit <= 0 || limit > capacity) {
+        return -EINVAL;
+    }
+    char before[16] = {0};
+    int count;
+    while (true) {
+        int n = scan_session_ids(ids, capacity, &count, before[0] ? before : NULL);
+        if (n < 0) {
+            return n;
+        }
+        if (!before[0]) {
+            *total = count;
+        }
+        if (offset >= count) {
+            return 0;
+        }
+        int take = MIN(limit, count - (int)offset);
+        if (offset + take <= n) {
+            memmove(ids, ids + offset, take * sizeof(ids[0]));
+            return take;
+        }
+        int skip = MIN(n, (int)offset);
+        if (!skip) {
+            return -EIO;
+        }
+        memcpy(before, ids[skip - 1], sizeof(before));
+        offset -= skip;
+    }
 }
 
 int storage_list_sessions_paginated(struct storage_session_info *sessions,
                                     int offset, int limit)
 {
     char ids[200][16];
-    int id_count;
+    int total;
     int result = 0;
 
-    if (!sd_mounted || !sessions || offset < 0 || limit <= 0) {
+    if (!sessions) {
         return -EINVAL;
     }
-
-    /* 64-bit: offset + limit can overflow int for a huge page argument and
-     * make `wanted` negative (storage_list_session_ids then returns
-     * -EINVAL). Clamp before narrowing. */
-    int64_t end64 = (int64_t)offset + limit;
-    int wanted = (end64 > (int64_t)ARRAY_SIZE(ids)) ? (int)ARRAY_SIZE(ids)
-                                                    : (int)end64;
-    id_count = storage_list_session_ids(ids, wanted);
-    if (id_count < 0) {
-        return id_count;
+    int n = storage_list_id_page(ids, ARRAY_SIZE(ids), offset, MIN(limit, (int)ARRAY_SIZE(ids)), &total);
+    if (n < 0) {
+        return n;
     }
-    for (int i = offset; i < id_count && result < limit; i++) {
+    for (int i = 0; i < n; i++) {
         if (storage_get_session_info(ids[i], &sessions[result]) == 0) {
             result++;
         }
     }
     return result;
-
 }
 
 /* The session the microphone is writing right now, or is still starting.

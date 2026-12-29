@@ -1924,31 +1924,20 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
                 per_page = max_fit;
             }
 
-            int total_count = storage_list_session_ids(list_ids, 200);
-            if (total_count < 0) {
+            /* Do the multiply in 64 bits even for an out-of-range page. */
+            int64_t offset64 = (int64_t)(page - 1) * per_page;
+            int total_count;
+            int page_count = storage_list_id_page(list_ids, ARRAY_SIZE(list_ids),
+                                                  offset64, per_page, &total_count);
+            if (page_count < 0) {
                 return create_json_response(false, "Failed to list sessions", NULL, response, len);
             }
-
-            /*
-             * Compute the page offset in 64-bit: page comes from an
-             * unbounded user argument, and the old 32-bit expression
-             * ((page - 1) * per_page) wrapped negative for e.g.
-             * AT+LIST?42949674&50. The wrapped offset passed the
-             * "offset >= total_count" check, then indexed list_ids[] with
-             * a negative subscript and hard-faulted the device.
-             */
-            int64_t offset64 = (int64_t)(page - 1) * per_page;
-
-            if (offset64 < 0 || offset64 >= total_count) {
+            if (!page_count) {
                 int n = snprintf(response, len,
                     "{\"ok\":true,\"data\":{\"total\":%d,\"page\":%d,\"per_page\":%d,\"sessions\":[]}}\n",
                     total_count, page, per_page);
                 return (n < 0 || n >= len) ? AT_ERR_NOMEM : n;
             }
-
-            int offset = (int)offset64;
-            int end = offset + per_page;
-            if (end > total_count) end = total_count;
 
             char *p = response;
             size_t rem = len;
@@ -1961,18 +1950,17 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             p += n; rem -= n; written += n;
 
             /* Track whether an object was actually emitted: the first
-             * entries can be skipped (unreadable session.json, auto-deleted
+             * entries can be skipped (unreadable session.json or
              * empty session), and keying the comma off "i > offset" then
              * produced a leading comma and invalid JSON. */
             bool first = true;
 
-            for (int i = offset; i < end && rem > 100; i++) {
+            for (int i = 0; i < page_count && rem > 100; i++) {
                 struct storage_session_info info;
                 if (storage_get_session_info(list_ids[i], &info) != 0) continue;
 
-                /* Auto-delete empty sessions */
+                /* A failed card scan must never turn a LIST into a delete. */
                 if (info.file_count == 0 && info.total_bytes == 0) {
-                    storage_delete_session(list_ids[i]);
                     continue;
                 }
 
@@ -2104,13 +2092,13 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     }
 
     /* No arguments - list first page (default: page=1, per_page=10) */
-    int total_count = storage_list_session_ids(list_ids, 200);
-    if (total_count < 0) {
+    int total_count;
+    const int per_page = 10;
+    int result_count = storage_list_id_page(list_ids, ARRAY_SIZE(list_ids), 0,
+                                            per_page, &total_count);
+    if (result_count < 0) {
         return create_json_response(false, "Failed to list sessions", NULL, response, len);
     }
-
-    int per_page = 10;
-    int result_count = total_count < per_page ? total_count : per_page;
 
     char *p = response;
     size_t rem = len;
