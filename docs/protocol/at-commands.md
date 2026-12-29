@@ -303,13 +303,21 @@ AT+STORAGE?
     "used_mb": 1193,
     "used_pct": 7,
     "recorded_mb": 980,
-    "unsynced": false
+    "unsynced": false,
+    "mount_ms": 182,
+    "mount_attempts": 1,
+    "mount_error": 0
   }
 }
 ```
 
 **Fields:**
-- `mounted`: Whether the SD card is currently mounted (see note)
+- `mounted` indicates whether the SD card is mounted now.
+- `mount_ms` measures the latest boot or wake mount in milliseconds, including retries, recording directory checks and the initial capacity query.
+- `mount_attempts` counts the attempts in that cycle.
+- `mount_error` retains the last negative error code in that cycle, or zero if every step succeeded. A mounted card with a negative code recovered after a retry.
+
+These three diagnostics are optional on older firmware. Reading them does not wake an idle card. To measure a wake, wait for `mounted` to become false, send `AT+LIST` or start recording, then query `AT+STORAGE?` again.
 - `total_mb`: Card capacity in MB
 - `free_mb`: Free space in MB
 - `used_mb`: Used space in MB (`total - free`)

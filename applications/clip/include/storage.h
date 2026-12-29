@@ -22,6 +22,9 @@
  * @brief Storage statistics
  */
 struct storage_stats {
+    uint32_t mount_ms;          /* Most recent cold mount, including retries */
+    int mount_error;            /* Last failure in that cycle, even if recovered */
+    uint8_t mount_attempts;
     uint32_t total_chunks;      /* Total chunk files */
     uint64_t total_bytes;       /* Total bytes stored */
     uint32_t free_space_mb;     /* Free space in MB */
@@ -98,6 +101,9 @@ bool storage_is_mounted(void);
  */
 int storage_idle_poweroff(void);
 
+/** A media error requires a safe idle power cycle before further use. */
+bool storage_recovery_pending(void);
+
 /**
  * @brief Hold the card: the idle power-off leaves it alone until the matching
  * release (calls nest).
@@ -130,6 +136,9 @@ int storage_resume(void);
  * @return 0 when mounted, negative error code otherwise
  */
 int storage_ensure_mounted(void);
+
+/** Mount and verify available space once for a recording start. */
+int storage_prepare_recording(void);
 
 /**
  * @brief Check if the SD card rail is powered

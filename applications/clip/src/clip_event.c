@@ -458,15 +458,18 @@ static void sd_idle_poweroff_work_handler(struct k_work *work)
 {
     /* storage_idle_poweroff() checks writing_file + the busy callback UNDER
      * the lock, so no TOCTOU with a recording/transfer starting mid-check. */
-    (void)storage_idle_poweroff();
-    /* Keep re-arming so we re-evaluate each interval (no-op once powered off) */
-    k_work_schedule(&sd_idle_poweroff_work, SD_IDLE_POWEROFF_DELAY_MS);
+    int rc = storage_idle_poweroff();
+    /* Poll only while a fault is waiting for a user or lease to drain. */
+    k_work_schedule(&sd_idle_poweroff_work,
+                    rc == -EBUSY && storage_recovery_pending() ?
+                    K_SECONDS(1) : SD_IDLE_POWEROFF_DELAY_MS);
 }
 
 void clip_storage_activity_notify(void)
 {
     /* Any SD access re-arms the idle timer */
-    k_work_reschedule(&sd_idle_poweroff_work, SD_IDLE_POWEROFF_DELAY_MS);
+    k_work_reschedule(&sd_idle_poweroff_work, storage_recovery_pending() ?
+                      K_SECONDS(1) : SD_IDLE_POWEROFF_DELAY_MS);
 }
 
 int clip_event_init(void)

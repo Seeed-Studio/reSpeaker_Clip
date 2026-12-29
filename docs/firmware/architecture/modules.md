@@ -353,6 +353,16 @@ session ID; old `/SD:/REC/<session_id>/` directories are not read.
 
 **Bookmarks**: Binary format (`marks.bin`): 4-byte magic "BMRK", 2-byte count, then N x 4-byte offset entries (uint32 seconds from session start).
 
+A cold wake waits 100 ms for power to settle. A failed attempt releases the
+disk and cuts power for 100 ms before trying again with a 250 ms and then a
+500 ms settling interval. Boot adds one quick 20 ms attempt first. These
+intervals exclude driver timeouts. A mount succeeds after the recording
+directory and capacity checks pass. `AT+STORAGE?` keeps the elapsed time,
+attempt count and last error from that cycle across warm requests.
+
+A failed unmount leaves card power on. Mounting never formats the card.
+Provision blank cards with a supported FAT filesystem before recording.
+
 **SD Card Idle Power-Gating** (low power): when no recording / transfer / AT / USB /
 log activity occurs for 45s (`CONFIG_CLIP_SD_IDLE_DELAY_MS`), the SD stack is torn
 down to recover idle current — `fs_unmount` → disk release → SPI4 runtime-PM

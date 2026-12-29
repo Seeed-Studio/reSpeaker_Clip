@@ -34,6 +34,7 @@ static struct fs_mount_t mp = {
     .type = FS_FATFS,
     .fs_data = &fat_fs,
     .mnt_point = "/SD:",
+    .flags = FS_MOUNT_FLAG_NO_FORMAT,
 };
 static bool sd_mounted = false;
 static bool sd_powered = false;
@@ -53,33 +54,24 @@ static atomic_t sd_holds;
 #define SD_USE_LEASE_MS 3000
 static int64_t sd_lease_until_ms;
 
-/* Attempts of one resume (storage_resume); after the first, each starts from a
- * real power cycle. */
-#define SD_RESUME_ATTEMPTS 2
+/* Retry only after a full power cycle. A board with a slower rail gets
+ * a longer powered settling interval, not just longer time without power. */
+static const uint16_t sd_settle_ms[] = {100, 250, 500};
+/* Protected by sd_lifecycle_mutex. Warm accesses preserve the last wake. */
+static uint32_t last_mount_ms;
+static uint8_t last_mount_attempts;
+static int last_mount_error;
+static int mount_card(bool boot, bool refresh);
 
-/* Runtime SD recovery: a mid-op storm (transfer dying during a stop,
- * bus glitch) can wedge the card/stack into permanent EIO with ~20-30 s
- * timeouts per operation until reboot. Count consecutive EIO on the hot
- * paths; past the threshold drop the mounted flag so the next access
- * lazily power-cycles the card (storage_ensure_mounted -> full LDO2
- * off/on + re-init). Passive by design: no rail yanking while an
- * operation might still be in flight. */
-#define SD_EIO_RECOVER_THRESHOLD 8
-static atomic_t sd_consecutive_eio;
+/* A buffered frame says nothing about media health. Only a successful
+ * power-down clears a recording I/O fault. */
+static atomic_t sd_fault;
 
-static void storage_note_sd_result(int rc)
+bool storage_recovery_pending(void)
 {
-    if (rc == 0) {
-        atomic_set(&sd_consecutive_eio, 0);
-        return;
-    }
-    if (rc == -EIO && sd_mounted &&
-        atomic_inc(&sd_consecutive_eio) + 1 >= SD_EIO_RECOVER_THRESHOLD) {
-        LOG_ERR("SD EIO persists: unmount, power-cycle remount on next access");
-        atomic_set(&sd_consecutive_eio, 0);
-        sd_mounted = false;
-    }
+    return atomic_get(&sd_fault) != 0;
 }
+
 static bool sd_full = false;     /* latched on write failure; cleared when free space recovers */
 
 /* SD power-gating handles: LDO2 rail, SPI4 bus, and CS pin parking */
@@ -93,6 +85,17 @@ static K_MUTEX_DEFINE(sd_lifecycle_mutex);
 
 /* Activity callback: re-arms the idle power-off timer (set by clip_event) */
 static storage_activity_cb_t sd_activity_cb;
+
+static void storage_note_sd_result(int rc)
+{
+    if ((rc == -EIO || rc == -ENODEV || rc == -ETIMEDOUT || rc == -ENOMEDIUM) &&
+        atomic_cas(&sd_fault, 0, rc)) {
+        LOG_WRN("SD error %d, waiting for safe idle power-down", rc);
+        if (sd_activity_cb) {
+            sd_activity_cb();
+        }
+    }
+}
 
 /* Busy callback: returns true if SD must not be powered off (checked under lock) */
 static storage_busy_cb_t sd_busy_cb;
@@ -346,6 +349,9 @@ static int ensure_directory(const char *path)
         return entry.type == FS_DIR_ENTRY_DIR ? 0 : -ENOTDIR;
     }
 
+    if (rc != -ENOENT) {
+        return rc;
+    }
     rc = fs_mkdir(path);
     return (rc == 0 || rc == -EEXIST) ? 0 : rc;
 }
@@ -410,84 +416,15 @@ static int ensure_time_bucket_chunk_directory(const char *session_id,
 
 int storage_init(void)
 {
-    int rc;
-    struct fs_dirent entry;
-
-    /* Enable SD card power via NPM1300 LDO2 */
-    const struct device *ldo2 = DEVICE_DT_GET(DT_NODELABEL(npm1300_ldo2));
-    if (device_is_ready(ldo2)) {
-        regulator_enable(ldo2);
-        k_msleep(20);
-    }
-
-    LOG_DBG("SD init");
-
-    /* Card power-up race: the LDO2 ramp plus the card's internal init
-     * can exceed the settle delay on some cards / temperatures. A boot
-     * mount failure here is expensive — recording must then lazily
-     * remount, and the one-shot boot-time unsynced-audio check in
-     * main() is skipped entirely (the UI then misses existing
-     * recordings until the next reboot). Retry with a growing delay. */
-    for (int attempt = 1;; attempt++) {
-        /* Initialize SD card. -ENOTSUP = already initialized (the
-         * tolerance of an older disk layer; the current one answers 0
-         * and only counts the reference): without it, a first-attempt
-         * init success + mount failure would exit every later attempt
-         * at the init step and the fs_mount retry would never run —
-         * recreating the exact boot degradation this loop exists to
-         * fix. */
-        rc = disk_access_init("SD");
-        if (rc != 0 && rc != -ENOTSUP) {
-            LOG_WRN("SD init failed: %d (attempt %d)", rc, attempt);
-            if (attempt < 4) {
-                k_msleep(100 * attempt);
-                continue;
-            }
-            return rc;
-        }
-
-        /* Mount filesystem */
-        rc = fs_mount(&mp);
-        if (rc == 0) {
-            break;
-        }
-        LOG_WRN("SD mount failed: %d (attempt %d)", rc, attempt);
-        if (attempt < 4) {
-            k_msleep(100 * attempt);
-            continue;
-        }
-        sd_mounted = false;
-        return rc;
-    }
-
-    sd_mounted = true;
-    sd_powered = true;
-    LOG_DBG("SD card mounted at /SD:");
-
-    /* Restore the persisted untransferred flag (the indicator's fast
-     * path - replaces the boot-time card scan). First boot after this
-     * feature / flag lost: seed it once with a verification walk. */
+    /* A failed boot mount may recover at the first recording. Set up
+     * deferred persistence even if the card isn't ready at boot. */
     k_work_init_delayable(&unsynced_save_work_d, unsynced_save_work_handler);
     settings_load_subtree("storage");
-    if (!unsynced_loaded) {
-        (void)storage_has_unsynced_sessions(); /* scans + persists */
+    int rc = mount_card(true, false);
+    if (!rc && !unsynced_loaded) {
+        (void)storage_has_unsynced_sessions();
     }
-
-    /* Create base REC directory if not exists */
-    rc = fs_stat(STORAGE_BASE_PATH, &entry);
-    if (rc != 0 || entry.type != FS_DIR_ENTRY_DIR)
-    {
-        rc = fs_mkdir(STORAGE_BASE_PATH);
-        if (rc != 0 && rc != -EEXIST)
-        {
-            LOG_ERR("create REC directory: %d", rc);
-            return rc;
-        }
-    }
-
-    update_free_space();
-
-    return 0;
+    return rc;
 }
 
 /* On-demand cleanup (AT+GC): sweep metadata-only leftovers and prune
@@ -617,20 +554,24 @@ int storage_cleanup(void)
 
 /* Power the card up: LDO2 with its settle time, SPI4 out of its sleep pinctrl,
  * CS deselected. The caller holds sd_lifecycle_mutex. */
-static void sd_power_up(void)
+static int sd_power_up(uint16_t settle_ms)
 {
-    if (device_is_ready(sd_ldo2)) {
-        (void)regulator_enable(sd_ldo2);
-        k_msleep(100);
+    if (!device_is_ready(sd_ldo2) || !device_is_ready(sd_spi4) ||
+        !device_is_ready(sd_gpio0)) {
+        return -ENODEV;
     }
-    if (device_is_ready(sd_spi4)) {
-        (void)pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_RESUME);
+    int rc = regulator_enable(sd_ldo2);
+    if (rc) {
+        return rc;
     }
-    if (device_is_ready(sd_gpio0)) {
-        /* CS restored deselected (physical HIGH); GPIO_ACTIVE_LOW preserved */
-        (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
-                                 GPIO_OUTPUT_HIGH | GPIO_ACTIVE_LOW);
+    sd_powered = true;
+    k_msleep(settle_ms);
+    rc = pm_device_action_run(sd_spi4, PM_DEVICE_ACTION_RESUME);
+    if (rc && rc != -EALREADY && rc != -ENOTSUP && rc != -ENOSYS) {
+        return rc;
     }
+    return gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
+                              GPIO_OUTPUT_HIGH | GPIO_ACTIVE_LOW);
 }
 
 /* Power the card down all the way: unmount, release every reference the disk
@@ -638,16 +579,20 @@ static void sd_power_up(void)
  * it the release is a count: FatFs takes one disk reference per real mount and
  * gives it back at unmount, but f_mkfs() takes one that nothing balances (after
  * AT+FORMAT the count stood at 3 where 2 is normal), a boot mount retry and
- * the auto-format of a blank card leave it high too. The unmount and a plain
+ * a failed disk init can also leave references outstanding. The unmount and a plain
  * DEINIT then only decremented, LDO2 was cut on a card the driver still
  * believed initialised, and every later mount read an uninitialised card and
  * failed until a reboot. The caller holds sd_lifecycle_mutex. */
-static void sd_power_down(void)
+static int sd_power_down(void)
 {
     bool force = true;
 
     if (sd_mounted) {
-        (void)fs_unmount(&mp);
+        int rc = fs_unmount(&mp);
+        if (rc) {
+            LOG_ERR("SD unmount failed: %d, leaving power on", rc);
+            return rc;
+        }
         sd_mounted = false;
     }
     (void)disk_access_ioctl("SD", DISK_IOCTL_CTRL_DEINIT, &force);
@@ -666,11 +611,14 @@ static void sd_power_down(void)
         (void)gpio_pin_configure(sd_gpio0, STORAGE_SD_CS_PIN,
                                  GPIO_INPUT | GPIO_PULL_DOWN);
     }
-    if (device_is_ready(sd_ldo2)) {
-        (void)regulator_disable(sd_ldo2);
+    int rc = regulator_disable(sd_ldo2);
+    if (rc) {
+        LOG_ERR("SD power down failed: %d", rc);
+        return rc;
     }
-
     sd_powered = false;
+    atomic_set(&sd_fault, 0);
+    return 0;
 }
 
 int storage_idle_poweroff(void)
@@ -706,17 +654,15 @@ int storage_idle_poweroff(void)
         return -EBUSY;
     }
 
-    if (sd_mounted) {
+    if (sd_mounted && !storage_recovery_pending()) {
         /* Refresh the cached free/total right before unmount so status
          * queries while idle report post-write values (e.g. after a
          * recording), not the pre-write cache. */
         (void)update_free_space();
     }
-    sd_power_down();
-
-    LOG_DBG("SD idle power-off (LDO2 off, CS low)");
+    int rc = sd_power_down();
     k_mutex_unlock(&sd_lifecycle_mutex);
-    return 0;
+    return rc;
 }
 
 void storage_card_hold(void)
@@ -729,97 +675,137 @@ void storage_card_release(void)
     atomic_dec(&sd_holds);
 }
 
-int storage_remount(void)
+/* The caller owns the lifecycle lock. A successful mount includes a
+ * readable recording directory and a fresh capacity measurement. */
+static int mount_attempt(uint16_t settle_ms, int attempt)
 {
-    int rc;
+    int64_t start = k_uptime_get();
+    int rc = sd_power_up(settle_ms);
+    const char *stage = "power";
 
-    if (sd_mounted) {
-        return 0;
+    if (!rc) {
+        stage = "disk";
+        rc = disk_access_init("SD");
+        if (rc == -ENOTSUP) {
+            rc = 0; /* Older disk drivers report already initialized. */
+        }
+    }
+    int64_t disk_ready = k_uptime_get();
+    if (!rc) {
+        stage = "mount";
+        rc = fs_mount(&mp);
+    }
+    if (!rc) {
+        sd_mounted = true;
+        stage = "REC";
+        rc = ensure_directory(STORAGE_BASE_PATH);
+    }
+    int64_t fs_ready = k_uptime_get();
+    if (!rc) {
+        stage = "capacity";
+        rc = update_free_space();
+    }
+    if (rc) {
+        LOG_WRN("SD attempt %d failed at %s: %d after %u ms", attempt,
+                stage, rc, (uint32_t)(k_uptime_get() - start));
+    } else {
+        LOG_INF("SD attempt %d: power+disk %u ms, FAT+REC %u ms, capacity %u ms",
+                attempt, (uint32_t)(disk_ready - start), (uint32_t)(fs_ready - disk_ready),
+                (uint32_t)(k_uptime_get() - fs_ready));
+    }
+    return rc;
+}
+
+static int mount_card(bool boot, bool refresh)
+{
+    int rc = 0;
+    k_mutex_lock(&sd_lifecycle_mutex, K_FOREVER);
+    if (sd_mounted && sd_powered) {
+        rc = atomic_get(&sd_fault);
+        if (!rc && refresh) {
+            rc = update_free_space();
+            storage_note_sd_result(rc);
+        }
+        goto out;
+    }
+    uint32_t started = k_uptime_get_32();
+    last_mount_attempts = 0;
+    last_mount_error = 0;
+    if (sd_powered) {
+        rc = sd_power_down();
+        if (rc) {
+            goto finish_mount;
+        }
+        k_msleep(100);
     }
 
-    /* Re-initialize SD card (-ENOTSUP = already initialized, e.g. after MSC release) */
-    rc = disk_access_init("SD");
-    if (rc != 0 && rc != -ENOTSUP) {
-        LOG_ERR("SD reinit failed: %d", rc);
-        return rc;
+    /* Preserve the quick boot attempt followed by the normal wake policy. */
+    int attempts = ARRAY_SIZE(sd_settle_ms) + (boot ? 1 : 0);
+    for (int i = 0; i < attempts; i++) {
+        int index = boot ? i - 1 : i;
+        last_mount_attempts++;
+        rc = mount_attempt(index < 0 ? 20 : sd_settle_ms[index], i + 1);
+        if (!rc) {
+            break;
+        }
+        last_mount_error = rc;
+        if (sd_powered) {
+            int off_rc = sd_power_down();
+            if (off_rc) {
+                rc = off_rc;
+                break;
+            }
+        }
+        if (i + 1 < attempts) {
+            k_msleep(100);
+        }
     }
-
-    /* Remount FATFS */
-    rc = fs_mount(&mp);
-    if (rc != 0) {
-        LOG_ERR("SD remount failed: %d", rc);
-        return rc;
+finish_mount:
+    last_mount_ms = k_uptime_get_32() - started;
+    if (rc) {
+        last_mount_error = rc;
     }
-
-    sd_mounted = true;
-    LOG_DBG("SD remounted");
-
-    update_free_space();
-    return 0;
+out:
+    if (!rc) {
+        sd_lease_until_ms = k_uptime_get() + SD_USE_LEASE_MS;
+    }
+    k_mutex_unlock(&sd_lifecycle_mutex);
+    return rc;
 }
 
 int storage_resume(void)
 {
-    int rc;
+    return mount_card(false, false);
+}
 
-    k_mutex_lock(&sd_lifecycle_mutex, K_FOREVER);
-
-    if (sd_mounted && sd_powered) {
-        sd_lease_until_ms = k_uptime_get() + SD_USE_LEASE_MS;
-        k_mutex_unlock(&sd_lifecycle_mutex);
-        return 0;                       /* idempotent, stale-safe */
+static int storage_acquire(bool refresh)
+{
+    int rc = mount_card(false, refresh);
+    if (!rc && sd_activity_cb) {
+        sd_activity_cb();
     }
+    return rc;
+}
 
-    LOG_INF("SD resume start");
-    for (int attempt = 1; ; attempt++) {
-        /* A card that is still up but not mounted (an attempt that failed,
-         * the EIO recovery) is in an unknown state: every attempt starts from
-         * a real power cycle. */
-        if (sd_powered) {
-            sd_power_down();
-            k_msleep(20);
-        }
-
-        sd_power_up();
-
-        rc = disk_access_init("SD");
-        if (rc == 0) {
-            rc = fs_mount(&mp);
-        }
-        if (rc == 0) {
-            break;
-        }
-
-        /* Leave nothing half up. A failed resume used to keep the card
-         * powered with the disk layer still holding its reference, so no later
-         * attempt ever reached the card again. */
-        sd_power_down();
-        if (attempt >= SD_RESUME_ATTEMPTS) {
-            LOG_ERR("SD resume failed: %d", rc);
-            k_mutex_unlock(&sd_lifecycle_mutex);
-            return rc;
-        }
-        LOG_WRN("SD resume: %d, power-cycling and retrying", rc);
-        k_msleep(100 * attempt);
-    }
-
-    sd_mounted = true;
-    sd_powered = true;
-    sd_lease_until_ms = k_uptime_get() + SD_USE_LEASE_MS;
-    update_free_space();
-    k_mutex_unlock(&sd_lifecycle_mutex);
-    LOG_DBG("SD resumed (mounted)");
-    return 0;
+int storage_remount(void)
+{
+    return storage_ensure_mounted();
 }
 
 int storage_ensure_mounted(void)
 {
-    int rc = storage_resume();          /* idempotent + locked internally */
+    return storage_acquire(false);
+}
 
-    if (rc == 0 && sd_activity_cb) {
-        sd_activity_cb();               /* re-arm idle power-off timer */
+int storage_prepare_recording(void)
+{
+    /* Cold mount already queried capacity. Refresh exactly once on a
+     * warm start as well, before accepting a new recording. */
+    int rc = storage_acquire(true);
+    if (rc) {
+        return rc;
     }
-    return rc;
+    return storage_is_full() ? -ENOSPC : 0;
 }
 
 bool storage_is_sd_powered(void)
@@ -862,19 +848,17 @@ int storage_get_stats(struct storage_stats *stats)
     }
 
     memset(stats, 0, sizeof(*stats));
+    k_mutex_lock(&sd_lifecycle_mutex, K_FOREVER);
+    stats->mount_ms = last_mount_ms;
+    stats->mount_attempts = last_mount_attempts;
+    stats->mount_error = last_mount_error;
     stats->is_mounted = sd_mounted;
     stats->total_chunks = total_chunks;
     stats->total_bytes = total_bytes;
 
-    if (sd_mounted)
+    if (sd_mounted && !storage_recovery_pending())
     {
-        update_free_space();
-        /* Clear the full latch once free space recovers (usage drops below
-         * the threshold, e.g. after the user deletes sessions). */
-        if (sd_total_mb > 0 &&
-            (free_space_mb * 100U) > ((100U - CONFIG_CLIP_STORAGE_FULL_PERCENT) * sd_total_mb)) {
-            sd_full = false;
-        }
+        storage_note_sd_result(update_free_space());
     }
 
     /* Report last-known capacity/free even when the card is currently
@@ -885,6 +869,7 @@ int storage_get_stats(struct storage_stats *stats)
      * (GSTAT free_space, AT+STORAGE) report storage without waking the SD. */
     stats->free_space_mb = free_space_mb;
     stats->total_mb = sd_total_mb;
+    k_mutex_unlock(&sd_lifecycle_mutex);
 
     return 0;
 }
@@ -2698,6 +2683,10 @@ static int update_free_space(void)
     free_space_mb = (uint32_t)((uint64_t)stat.f_bfree * stat.f_frsize / (1024 * 1024));
     sd_total_mb = (uint32_t)((uint64_t)stat.f_blocks * stat.f_frsize / (1024 * 1024));
 
+    if (sd_total_mb && (uint64_t)free_space_mb * 100 >
+        (uint64_t)sd_total_mb * (100 - CONFIG_CLIP_STORAGE_FULL_PERCENT)) {
+        sd_full = false;
+    }
     return 0;
 }
 

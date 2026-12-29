@@ -386,14 +386,16 @@ static int cmd_storage_handler(struct at_cmd_ctx *ctx, char *response, size_t le
      * holds recordings that were not downloaded yet. */
     bool unsynced = storage_has_unsynced_sessions();
 
-    char data[176];
+    char data[256];
     int n = snprintf(data, sizeof(data),
                      "{\"mounted\":%s,\"total_mb\":%u,\"free_mb\":%u,"
                      "\"used_mb\":%u,\"used_pct\":%u,\"recorded_mb\":%u,"
-                     "\"unsynced\":%s}",
+                     "\"unsynced\":%s,\"mount_ms\":%u,"
+                     "\"mount_attempts\":%u,\"mount_error\":%d}",
                      stats.is_mounted ? "true" : "false",
                      total, free_mb, used, used_pct, recorded_mb,
-                     unsynced ? "true" : "false");
+                     unsynced ? "true" : "false", stats.mount_ms,
+                     (unsigned)stats.mount_attempts, stats.mount_error);
     if (n < 0 || n >= (int)sizeof(data)) {
         return AT_ERR_NOMEM;
     }

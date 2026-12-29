@@ -1,0 +1,33 @@
+"""Exercise the firmware's C storage routines with deterministic host I/O."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.unit
+def test_sd_mount_retry_policy(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/storage.c").read_text()
+    offsets = src.index("static const uint16_t sd_settle_ms")
+    start = src.index("static int mount_card(bool boot, bool refresh)\n{")
+    end = src.index("\n}", start) + 2
+    routines = []
+    for name in ("storage_recovery_pending", "storage_note_sd_result", "storage_idle_poweroff"):
+        match = re.search(
+            rf"^(?:static )?(?:bool|void|int) {name}\([^;{{}}]*\)\s*\n{{.*?^}}",
+            src, re.M | re.S,
+        )
+        assert match, name
+        routines.append(match.group())
+    (tmp_path / "mount.inc").write_text(
+        "\n".join(routines) + "\n" + src[offsets:src.index("static int mount_card", offsets)] + src[start:end])
+    binary = tmp_path / "mount"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("mount_retry.c")), "-o", str(binary)],
+                   check=True)
+    subprocess.run([binary], check=True, timeout=5)
