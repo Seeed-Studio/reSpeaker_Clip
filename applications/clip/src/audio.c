@@ -549,7 +549,7 @@ int audio_start_rtc(void)
  * normal stop and wait through the file and metadata close. */
 int audio_prepare_poweroff(void)
 {
-    int64_t deadline = k_uptime_get() + 15000;
+    int64_t deadline = k_uptime_get() + 30000; /* Allow slow SD close within the 60 s shutdown guard. */
 
     for (;;) {
         k_mutex_lock(&audio_state_mutex, K_FOREVER);

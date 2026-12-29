@@ -39,7 +39,7 @@ static void k_msleep(int ms)
     } else if (recording_active && stop_requested) {
         recording_active = false;
         finalizing = true;
-    } else if (now >= 7000) {
+    } else if (now >= 24000) {
         finalizing = false;
     }
 }
@@ -50,12 +50,12 @@ int main(void)
     audio_cancel_poweroff();
     assert(!poweroff_pending);
     start_pending = true;
-    assert(audio_prepare_poweroff() == 0 && now == 7000 && stop_requested);
+    assert(audio_prepare_poweroff() == 0 && now == 24000 && stop_requested);
     finalizing = true;
     now = 0;
-    assert(!audio_prepare_poweroff() && now == 7000);
+    assert(!audio_prepare_poweroff() && now == 24000);
     stuck = start_in_init = true;
-    assert(audio_prepare_poweroff() == -ETIMEDOUT && now == 22000);
+    assert(audio_prepare_poweroff() == -ETIMEDOUT && now == 54000);
     audio_cancel_poweroff();
     assert(!poweroff_pending);
 }
