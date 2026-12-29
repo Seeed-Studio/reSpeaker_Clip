@@ -305,6 +305,32 @@ class TestWhilePaused:
 
 @pytest.mark.slow
 class TestRtcStream:
+    @pytest.mark.slow
+    async def test_ble_stream_frame_continuity(self, device: ClipDevice, commands: ClipCommands):
+        """Check the actual 20 ms Opus notifications, including sequence wrap."""
+        async with rtc_stream(commands):
+            start = len(device.file_frames.items)
+            subscribed = time.monotonic()
+            while not any(raw[:1] == b"\x14" for _, raw in device.file_frames.items[start:]):
+                if time.monotonic() - subscribed > 5:
+                    pytest.fail("No BLE stream data within 5 seconds")
+                await asyncio.sleep(0.01)
+            startup = time.monotonic() - subscribed
+            await asyncio.sleep(30)
+            frames = [raw for _, raw in device.file_frames.items[start:] if raw[:1] == b"\x14"]
+
+        # Allow one second of scheduling jitter across the sample boundaries.
+        count = len(frames)
+        print(f"BLE startup {startup:.3f}s, {count} notifications")
+        assert 1450 <= count <= 1550
+        previous = None
+        for raw in frames:
+            assert len(raw) > 5 and int.from_bytes(raw[3:5], "little") == len(raw) - 5
+            seq = int.from_bytes(raw[1:3], "little")
+            if previous is not None:
+                assert seq == (previous + 1) % 65536, (previous, seq)
+            previous = seq
+
     async def test_what_the_commands_say(self, device: ClipDevice, commands: ClipCommands,
                                          recording_session):
         async with rtc_stream(commands) as session_id:

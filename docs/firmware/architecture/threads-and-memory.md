@@ -102,7 +102,7 @@ The largest residents, from the map file of the debug image:
 | Audio thread stack | 32 768 B | `CONFIG_CLIP_AUDIO_STACK_SIZE` |
 | nRF70 driver control heap | 20 000 B | `CONFIG_NRF_WIFI_CTRL_HEAP_SIZE` |
 | Network TX buffer pool | 16 384 B | `CONFIG_NET_PKT_BUF_TX_DATA_POOL_SIZE` |
-| RTC stream queue | 32 × 384 B = 12 288 B | `CONFIG_CLIP_RTC_QUEUE_FRAMES` × `CONFIG_CLIP_RTC_FRAME_MAX_BYTES` |
+| RTC stream queue | 16 × (384 + 2) B = 6 176 B | `CONFIG_CLIP_RTC_QUEUE_FRAMES` × `CONFIG_CLIP_RTC_FRAME_MAX_BYTES` |
 | AT server context | 11.8 KB | the reply buffer and the command queue (at_server.c) |
 | Thread stacks | about 110 KB in all | [Thread overview](#thread-overview) |
 | Transfer chunk buffer, FATFS write buffer and window | 4096 B each | static |

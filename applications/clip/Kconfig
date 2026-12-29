@@ -283,13 +283,13 @@ config CLIP_TRANSFER_CHUNK_SIZE
 
 config CLIP_RTC_QUEUE_FRAMES
 	int "RTC stream queue depth (20ms Opus frames)"
-	default 32
+	default 16
 	range 8 128
 	help
 	  Number of encoded frames the RTC queue can buffer. When full
 	  (consumer not started or BLE too slow) the oldest frame is
 	  dropped — RTC favors low latency over completeness.
-	  32 frames = 640 ms at 20 ms/frame.
+	  16 frames = 320 ms at 20 ms/frame.
 
 config CLIP_RTC_FRAME_MAX_BYTES
 	int "RTC queue slot size (bytes)"
