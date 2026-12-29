@@ -235,7 +235,7 @@ static int create_session_json(const char *path, const char *session_id,
                                uint8_t channels, uint32_t sample_rate,
                                const char *mode);
 static int update_session_json(const char *session_id, uint32_t duration_sec,
-                               uint32_t chunk_count, uint64_t session_bytes);
+                               uint32_t chunk_count, uint64_t session_bytes, bool recovering);
 static int flush_write_buffer(void);
 static bool delete_dir_contents(const char *dir_path);
 static void prune_empty_parents(const char *session_id);
@@ -1040,7 +1040,7 @@ int storage_close_session(const char *session_id, uint32_t duration_sec,
     }
 
     /* Update session.json with final values */
-    int rc = update_session_json(session_id, duration_sec, chunk_count, session_bytes);
+    int rc = update_session_json(session_id, duration_sec, chunk_count, session_bytes, false);
 
     storage_note_sd_result(rc);
     /* Clear current session if matching */
@@ -1153,7 +1153,7 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
     }
     if (chunk_index > 1) {
         rc = update_session_json(session_id, STORAGE_KEEP_DURATION,
-                                 chunk_index - 1, total_bytes - session_bytes_base);
+                                 chunk_index - 1, total_bytes - session_bytes_base, false);
         if (rc != 0) {
             return rc;
         }
@@ -1717,10 +1717,25 @@ int storage_list_sessions_paginated(struct storage_session_info *sessions,
  * one that does was cut by a reset, a power loss or an empty start. */
 static bool session_is_live(const char *session_id)
 {
+    /* STOP clears the audio flag before the last metadata write. */
+    if (current_session_id[0] && !strcmp(current_session_id, session_id)) {
+        return true;
+    }
     const char *live = audio_get_session_id();
 
     return (audio_is_recording() || audio_start_pending()) && live != NULL &&
            strcmp(live, session_id) == 0;
+}
+
+/* The writer emits a space after the colon. Accept compact legacy JSON too. */
+static bool metadata_recording(const char *json)
+{
+    const char *p = strstr(json, "\"recording\":");
+    if (!p) {
+        return false;
+    }
+    p += sizeof("\"recording\":") - 1;
+    return strncmp(p + strspn(p, " \r\n\t"), "true", 4) == 0;
 }
 
 /* Close the book on a recording the device never stopped: write what is
@@ -1735,7 +1750,7 @@ static void settle_interrupted_session(const char *session_id,
 {
     uint32_t duration = info->total_bytes / (CONFIG_CLIP_ENHANCED_BITRATE / 8);
     int rc = update_session_json(session_id, duration, info->file_count,
-                                 info->total_bytes);
+                                 info->total_bytes, true);
 
     if (rc != 0) {
         LOG_DBG("settle %s: %d", session_id, rc);
@@ -1797,13 +1812,18 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
             p = strstr(json_buf, "\"synced\":");
             if (p)
             {
-                info->synced_files = atoi(p + 9);
+                char *end;
+                unsigned long value = strtoul(p + 9, &end, 10);
+                info->synced_files = value;
+                end += strspn(end, " \t\r\n");
+                info->sync_confirmed = value > 0 && value == info->file_count &&
+                    (*end == ',' || *end == '}') && !metadata_recording(json_buf) &&
+                    strchr(end, '}') != NULL;
             }
             else
             {
                 /* For backward compatibility, if no synced field, check recording flag */
-                p = strstr(json_buf, "\"recording\":");
-                if (p && strncmp(p + 12, "true", 4) == 0)
+                if (metadata_recording(json_buf))
                 {
                     info->synced_files = 0; /* Still recording, nothing synced yet */
                 }
@@ -1855,8 +1875,7 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
              * being recorded that is the truth. For any other one it is a
              * leftover: the device was reset or ran out of power while it
              * recorded, and nothing ever closed the file. */
-            p = strstr(json_buf, "\"recording\":");
-            unsettled = p && strncmp(p + 12, "true", 4) == 0;
+            unsettled = metadata_recording(json_buf);
             /* Note: synced_files is not overridden when the recording is
              * done. The synced field in session.json is the authoritative
              * value. */
@@ -1897,7 +1916,7 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
         uint32_t file_count = 0;
         uint64_t actual_bytes = 0;
 
-        while (fs_readdir(&dirp, &entry) == 0 && entry.name[0] != '\0')
+        while ((rc = fs_readdir(&dirp, &entry)) == 0 && entry.name[0] != '\0')
         {
             if (entry.type == FS_DIR_ENTRY_DIR && entry.name[0] != '.')
             {
@@ -1908,30 +1927,39 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
 
                 if (storage_path_format(subdir, sizeof(subdir), "%s/%s",
                                         dir_path, entry.name) != 0) {
-                    continue;
+                    rc = -ENAMETOOLONG;
+                    break;
                 }
                 fs_dir_t_init(&sub_dirp);
-                if (fs_opendir(&sub_dirp, subdir) == 0) {
-                    while (fs_readdir(&sub_dirp, &sub_entry) == 0 &&
-                           sub_entry.name[0] != '\0') {
-                        size_t slen = strlen(sub_entry.name);
-                        if (slen == 9 && strcmp(sub_entry.name + 4, ".opus") == 0) {
-                            /* A file with no bytes holds no recording. It
-                             * counts only for the session being recorded,
-                             * whose first file is empty until its first
-                             * flush. */
-                            if (sub_entry.size == 0 && !live) {
-                                continue;
-                            }
-                            file_count++;
-                            actual_bytes += (uint64_t)sub_entry.size;
+                rc = fs_opendir(&sub_dirp, subdir);
+                if (rc) {
+                    break;
+                }
+                while ((rc = fs_readdir(&sub_dirp, &sub_entry)) == 0 &&
+                       sub_entry.name[0] != '\0') {
+                    size_t slen = strlen(sub_entry.name);
+                    if (slen == 9 && strcmp(sub_entry.name + 4, ".opus") == 0) {
+                        /* A file with no bytes holds no recording. It
+                         * counts only for the session being recorded,
+                         * whose first file is empty until its first
+                         * flush. */
+                        if (sub_entry.size == 0 && !live) {
+                            continue;
                         }
+                        file_count++;
+                        actual_bytes += (uint64_t)sub_entry.size;
                     }
-                    fs_closedir(&sub_dirp);
+                }
+                fs_closedir(&sub_dirp);
+                if (rc) {
+                    break;
                 }
             }
         }
         fs_closedir(&dirp);
+        if (rc) {
+            return rc;
+        }
 
         if (file_count > 0) {
             info->file_count = file_count;
@@ -1943,6 +1971,8 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
     }
 
     if (unsettled) {
+        info->synced_files = 0;
+        info->sync_confirmed = false;
         settle_interrupted_session(session_id, info);
     }
     if (info->synced_files > info->file_count) {
@@ -1952,12 +1982,16 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
     return 0;
 }
 
-static bool session_is_metadata_only(const char *session_id)
+/* A failed directory read, an unknown file or an unaccounted segment
+ * disqualifies the entire tree from automatic reclamation. */
+static bool session_reclaimable(const char *session_id, uint32_t synced)
 {
     char dir_path[STORAGE_PATH_MAX];
     struct fs_dir_t dirp;
     struct fs_dirent entry;
     bool safe = true;
+    uint32_t found = 0;
+    int rc;
 
     if (build_bucket_session_dir(session_id, dir_path, sizeof(dir_path)) != 0) {
         return false;
@@ -1967,8 +2001,8 @@ static bool session_is_metadata_only(const char *session_id)
         return false;
     }
 
-    while (fs_readdir(&dirp, &entry) == 0 && entry.name[0] != '\0') {
-        if (entry.name[0] == '.') {
+    while ((rc = fs_readdir(&dirp, &entry)) == 0 && entry.name[0] != '\0') {
+        if (!strcmp(entry.name, ".") || !strcmp(entry.name, "..")) {
             continue;
         }
         if (entry.type == FS_DIR_ENTRY_DIR) {
@@ -1976,7 +2010,8 @@ static bool session_is_metadata_only(const char *session_id)
             struct fs_dir_t group_dir;
             struct fs_dirent group_entry;
 
-            if (storage_path_format(group_path, sizeof(group_path), "%s/%s",
+            if (strspn(entry.name, "0123456789") != strlen(entry.name) ||
+                storage_path_format(group_path, sizeof(group_path), "%s/%s",
                                     dir_path, entry.name) != 0) {
                 safe = false;
                 break;
@@ -1986,23 +2021,31 @@ static bool session_is_metadata_only(const char *session_id)
                 safe = false;
                 break;
             }
-            while (fs_readdir(&group_dir, &group_entry) == 0 &&
+            while ((rc = fs_readdir(&group_dir, &group_entry)) == 0 &&
                    group_entry.name[0] != '\0') {
-                if (group_entry.name[0] == '.') {
+                if (!strcmp(group_entry.name, ".") || !strcmp(group_entry.name, "..")) {
                     continue;
                 }
-                if (group_entry.type == FS_DIR_ENTRY_FILE &&
-                    group_entry.size == 0) {
-                    /* 0-byte chunk from an aborted/power-cut start — no
-                     * audio in it. The transfer path already deletes
-                     * these on encounter; treat as empty here too. */
+                const char *name = group_entry.name;
+                if (group_entry.type != FS_DIR_ENTRY_FILE || strlen(name) != 9 ||
+                    strcmp(name + 4, ".opus") || strspn(name, "0123456789") != 4) {
+                    safe = false;
+                    break;
+                }
+                if (group_entry.size == 0) {
+                    /* An aborted start can leave an empty file. */
                     continue;
                 }
-                safe = false;
-                break;
+                unsigned int index = atoi(name);
+                if (!index || index > synced || (index - 1) / CONFIG_CLIP_STORAGE_FILES_PER_GROUP !=
+                    strtoul(entry.name, NULL, 10)) {
+                    safe = false;
+                    break;
+                }
+                found++;
             }
             fs_closedir(&group_dir);
-            if (!safe) {
+            if (rc || !safe) {
                 break;
             }
             continue;
@@ -2020,7 +2063,12 @@ static bool session_is_metadata_only(const char *session_id)
     }
 
     fs_closedir(&dirp);
-    return safe;
+    return safe && rc == 0 && found == synced;
+}
+
+static bool session_is_metadata_only(const char *session_id)
+{
+    return session_reclaimable(session_id, 0);
 }
 
 bool storage_has_unsynced_sessions(void)
@@ -2103,8 +2151,7 @@ static bool session_json_unsynced(const char *session_dir)
     if (p) {
         synced = (uint32_t)atoi(p + 9);
     }
-    p = strstr(buf, "\"recording\":");
-    if (p && strncmp(p + 12, "true", 4) == 0) {
+    if (metadata_recording(buf)) {
         /* Never closed by a STOP: the recording that is running (answered
          * before this walk began, unless it is still in its start window),
          * or one that a reset or an empty battery cut. The cut one holds
@@ -2265,30 +2312,16 @@ int storage_sweep_empty_sessions(void)
 		if (atomic_get(&session_creating)) {
 			break;
 		}
-		if (session_is_metadata_only(session_scan_ids[i])) {
-			/* Disk is the authority — do NOT also require session.json
-			 * to claim files:0. A power-cut start can leave a stale
-			 * json saying files:1 next to an empty/0-byte tree
-			 * (phantom), and a husk leaves files:0 next to a 0-byte
-			 * chunk; both are garbage only the disk walk can vouch
-			 * for. Live sessions are excluded by the current-id and
-			 * creating guards inside storage_delete_session(). */
-			reclaim = true;
-			removed++;
-		} else if (storage_get_session_info(session_scan_ids[i], &info) == 0 &&
-			   info.file_count > 0 &&
-			   info.synced_files >= info.file_count) {
-			/* Fully synced — every file already lives on the host.
-			 * The app deletes on merge; leftovers (failed delete,
-			 * synced from another host) are reclaimable on demand. */
-			reclaim = true;
-			synced_reclaimed++;
-		}
-		if (reclaim &&
-		    storage_delete_session(session_scan_ids[i]) != 0) {
-			/* Delete refused/failed — undo the optimistic count. */
-			if (removed > 0 && !session_is_metadata_only(session_scan_ids[i])) {
-				synced_reclaimed--;
+		bool empty = session_is_metadata_only(session_scan_ids[i]);
+		reclaim = empty ||
+			(storage_get_session_info(session_scan_ids[i], &info) == 0 &&
+			info.sync_confirmed && info.synced_files == info.file_count &&
+			session_reclaimable(session_scan_ids[i], info.file_count));
+		if (reclaim && storage_delete_session(session_scan_ids[i]) == 0) {
+			if (empty) {
+				removed++;
+			} else {
+				synced_reclaimed++;
 			}
 		}
 		/* Pace the walk: this runs on the system workqueue — without a
@@ -2820,7 +2853,7 @@ static int create_session_json(const char *json_path, const char *session_id,
 }
 
 static int update_session_json(const char *session_id, uint32_t duration_sec,
-                               uint32_t chunk_count, uint64_t session_bytes)
+                               uint32_t chunk_count, uint64_t session_bytes, bool recovering)
 {
     char json_path[STORAGE_PATH_MAX];
     struct fs_file_t file;
@@ -2887,9 +2920,10 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
                     strncpy(mode_str, temp, sizeof(mode_str) - 1);
                 }
             }
-            /* Preserve synced count - don't assume all files are synced */
+            /* A rescan after power loss can change the file set. Require
+             * a fresh transfer before recovered audio becomes reclaimable. */
             p = strstr(json_buf, "\"synced\":");
-            if (p)
+            if (p && !recovering)
             {
                 unsigned int val = atoi(p + 9);
                 snprintf(synced_str, sizeof(synced_str), "%u", val);

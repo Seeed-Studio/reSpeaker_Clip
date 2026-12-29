@@ -53,6 +53,7 @@ struct storage_session_info {
     uint32_t duration_sec;     /* Duration in seconds */
     uint8_t channels;          /* 1=mono, 2=stereo */
     uint8_t sample_rate_khz;   /* Sample rate in kHz (e.g., 16 for 16000Hz) */
+    bool sync_confirmed;       /* Explicit complete sync, required for automatic cleanup */
     char mode[16];             /* "normal" or "enhanced" */
 };
 

@@ -264,8 +264,8 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         goto fail;
     }
 
-    /* Husk session (no non-empty .opus): refuse the transfer, delete the
-     * husk right here, and let the AT layer answer ok:false — entering
+    /* A scan can fail on a transient card error. Refuse the transfer
+     * without deleting anything and let the AT layer answer ok:false. Entering
      * TRANSMITTING for a session with nothing to send left the host
      * waiting on a transfer that only ever completed with zero files.
      * NEVER the ACTIVE recording session: the open file's directory
@@ -278,8 +278,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         if (!storage_session_has_audio(session_id) &&
             (recording_session == NULL ||
              strcmp(recording_session, session_id) != 0)) {
-            LOG_WRN("session %s has no audio - removing husk", session_id);
-            storage_delete_session(session_id);
+            LOG_WRN("session %s has no readable audio", session_id);
             err = -ENOENT;
             goto fail;
         }
@@ -1194,14 +1193,13 @@ open_file:
         return ret;
     }
 
-    /* 0-byte file: DELETE it on encounter and advance. The old
+    /* Skip zero-byte files without changing the card. The old
      * -ENOENT told the caller "session complete" -> the app received
      * TRANSFER_DONE with zero files and re-issued DOWNLOAD forever.
      * -EAGAIN is the existing "skipped, try next immediately" path. */
     if (entry.size == 0) {
-        LOG_DBG("Empty file deleted: %s", current_transfer.current_file);
+        LOG_DBG("Empty file skipped: %s", current_transfer.current_file);
         fs_close(&transfer_file);
-        fs_unlink(filepath);
         current_transfer.current_file[0] = '\0';
         current_transfer.file_index++;
         return -EAGAIN;
