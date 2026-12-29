@@ -413,6 +413,11 @@ that had just asked for the card. API: `storage_idle_poweroff()` /
   <figcaption>The card is powered only while something needs it; every mount is a clean power cycle.</figcaption>
 </figure>
 
+Every 500 audio frames (10 seconds), the recorder flushes the buffered
+packets and syncs the FAT directory entry. This preserves a complete frame
+boundary for recovery after a reset. Data after the last successful sync
+may be lost. Card firmware and power loss during writes can affect durability.
+
 **Storage-Full Protection**: usage is tracked via `fs_statvfs`.
 `storage_is_full()` returns true when SD usage reaches
 `CONFIG_CLIP_STORAGE_FULL_PERCENT` (default 95%). On full, recording is refused

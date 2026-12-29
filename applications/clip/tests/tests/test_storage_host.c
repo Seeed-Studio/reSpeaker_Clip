@@ -19,14 +19,18 @@
 #define FS_DIR_ENTRY_FILE 2
 struct fs_dir_t { int group, pos; };
 struct fs_dirent { int type, size; char name[32]; };
-struct storage_file { bool is_open; int internal_file; };
+#define CONFIG_CLIP_STORAGE_CHUNK_SIZE 32
+#define RECORDING_SYNC_FRAMES 500
+struct storage_file { bool is_open; int internal_file; uint32_t bytes_written, frames_written; };
+static uint64_t total_bytes;
+static int syncs;
 static int *current_file_ptr, pending_write_error, file_closed_sem;
 static int writes, closes, sync_rc, close_rc, write_rc;
 static unsigned buffer_pos;
 static char write_buffer[32];
 static bool segment_failed, sd_full, sd_mounted = true;
 static int fs_write(int *f, char *b, unsigned n) { writes++; return write_rc; }
-static int fs_sync(int *f) { return sync_rc; }
+static int fs_sync(int *f) { syncs++; return sync_rc; }
 static int fs_close(int *f) { closes++; return close_rc; }
 static void k_sem_give(int *s) { ++*s; }
 static int build_bucket_session_dir(const char *s, char *p, size_t n)
@@ -118,8 +122,26 @@ static void check_opus_framing(void)
     assert(scan.invalid && !opus_frames_complete(&scan));
 }
 
+static void check_checkpoint(int failure)
+{
+    struct storage_file f = { .is_open = true, .frames_written = 498 };
+    const uint8_t payload[] = {1, 2, 3, 4};
+    current_file_ptr = &f.internal_file;
+    buffer_pos = pending_write_error = syncs = writes = close_rc = 0;
+    sync_rc = failure;
+    write_rc = 12;
+    assert(!storage_write_frame(&f, payload, sizeof(payload)));
+    assert(!syncs && !writes);
+    assert(storage_write_frame(&f, payload, sizeof(payload)) == failure);
+    assert(syncs == 1 && writes == 1 && !buffer_pos);
+    assert(f.frames_written == (failure ? 499 : 500));
+    assert(storage_close_file(&f) == failure && writes == 1);
+}
+
 int main(void)
 {
+    check_checkpoint(0);
+    check_checkpoint(-EIO);
     check_opus_framing();
     assert(transfer_read_valid(0, 5000, 4096));
     assert(transfer_read_valid(4096, 5000, 900));

@@ -116,12 +116,9 @@ static struct fs_file_t *current_file_ptr = NULL;
  * recording:true (the STOP path passes a real duration and closes it). */
 #define STORAGE_KEEP_DURATION ((uint32_t)-1)
 
-/* Durability note: data reaches the media on every 4 KiB flush; the FAT
- * directory entry (file size) is synced at every segment close (the
- * pre-0.1.5 behavior). A mid-segment fs_sync from THIS thread was tried
- * and reverted: it stalled the audio pipeline >40 ms (encoder window
- * 28 ms, DMIC starvation timeouts every cycle) — power-cut exposure of
- * one segment's metadata is the accepted trade. */
+/* Publish the FAT length at complete packet boundaries. The SD writer
+ * owns the handle throughout, including during this synchronous flush. */
+#define RECORDING_SYNC_FRAMES (10000U / AUDIO_FRAME_MS)
 
 /* Statistics */
 static uint32_t total_chunks = 0;
@@ -1215,9 +1212,9 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
         return pending_write_error;
     }
 
-    if (len > 65535)
+    if (!data || !len || len > 65535)
     {
-        LOG_ERR("Frame too large: %u", len);
+        LOG_ERR("Invalid frame length: %u", len);
         return -EINVAL;
     }
 
@@ -1260,6 +1257,17 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
             {
                 return rc;
             }
+        }
+    }
+
+    if ((file->frames_written + 1) % RECORDING_SYNC_FRAMES == 0) {
+        rc = flush_write_buffer();
+        if (!rc) {
+            rc = fs_sync(current_file_ptr);
+        }
+        if (rc) {
+            pending_write_error = rc;
+            return rc;
         }
     }
 
