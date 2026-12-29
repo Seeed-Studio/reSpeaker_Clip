@@ -25,31 +25,31 @@ hero:
 ---
 
 <div class="card-grid">
-  <a href="/product/overview">
+  <a href="./product/overview">
     <h3>Product</h3>
     <p>What the reSpeaker Clip is, what is in the box, how to wear and charge it, and the hardware behind it.</p>
   </a>
-  <a href="/app/">
+  <a href="./app/">
     <h3>SenseCraft Voice App</h3>
     <p>Pair the Clip, sync recordings, transcribe and summarize with the AI providers of your choice.</p>
   </a>
-  <a href="/guide/buttons-and-display">
+  <a href="./guide/buttons-and-display">
     <h3>User Guide</h3>
     <p>The button and the display, recording, Wi-Fi, USB and firmware updates.</p>
   </a>
-  <a href="/developers/">
+  <a href="./developers/">
     <h3>Developers</h3>
     <p>Python SDK and tools, the mobile SDKs, RTC live streaming, tutorials — and the way into the firmware.</p>
   </a>
-  <a href="/protocol/">
+  <a href="./protocol/">
     <h3>Protocol</h3>
     <p>JSON AT commands over Bluetooth, Wi-Fi and USB — the contract for your own client.</p>
   </a>
-  <a href="/firmware/build">
+  <a href="./firmware/build">
     <h3>Firmware</h3>
     <p>Build and flash the Zephyr firmware, its architecture, power, updates and release process.</p>
   </a>
-  <a href="/release_notes/">
+  <a href="./release_notes/">
     <h3>Releases</h3>
     <p>What changed in each version, with the firmware images of every release.</p>
   </a>

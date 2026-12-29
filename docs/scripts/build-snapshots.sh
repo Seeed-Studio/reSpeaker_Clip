@@ -56,6 +56,10 @@ for tag in $tags; do
     rm -rf "$work"
     continue
   fi
+  # The v1.0.0 home cards used domain-root URLs. Keep them inside the snapshot.
+  if [ "$tag" = v1.0.0 ]; then
+    sed -i 's|<a href="/|<a href="./|g' "$copy/index.md"
+  fi
   # A page that links into the source refers to the release, not to main.
   grep -rlZ --include='*.md' "$repo/blob/main/" "$copy" \
     | xargs -0 -r sed -i "s#$repo/\(blob\|tree\)/main/#$repo/\1/$tag/#g"
