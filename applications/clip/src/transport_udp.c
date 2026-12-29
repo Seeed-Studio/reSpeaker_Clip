@@ -19,6 +19,7 @@
 #include <string.h>
 #include <errno.h>
 #include "transport.h"
+#include "transfer.h"
 #include "transport_udp.h"
 #include "wifi_udp.h"
 #include "wifi.h"
@@ -285,6 +286,9 @@ static int udp_send_file_data_impl(const uint8_t *data, uint16_t len)
 
     uint16_t offset = 0;
     while (offset < len) {
+        if (!transfer_link_ready()) {
+            return -ENOTCONN;
+        }
         uint16_t data_len = len - offset;
         if (data_len > UDP_MAX_DATA_PER_FRAME) {
             data_len = UDP_MAX_DATA_PER_FRAME;
@@ -326,7 +330,7 @@ static int udp_send_file_data_impl(const uint8_t *data, uint16_t len)
  */
 static int udp_send_file_data_at(uint16_t seq, const uint8_t *data, uint16_t len)
 {
-    if (!udp_ready) {
+    if (!transfer_link_ready()) {
         return -ENOTCONN;
     }
     if (len > UDP_MAX_DATA_PER_FRAME) {
@@ -444,6 +448,10 @@ static int udp_send_file_end_impl(const char *filename)
 
     /* Retry loop: send FILE_END and wait for FILE_ACK */
     for (int retry = 0; retry < FILE_END_RETRIES; retry++) {
+        /* A reconnect can restore udp_ready while this worker sleeps. */
+        if (!transfer_link_ready()) {
+            return -ENOTCONN;
+        }
         arm_file_ack();
         int ret = raw_sendto(frame, frame_len);
         if (ret < 0) {
@@ -456,8 +464,8 @@ static int udp_send_file_end_impl(const char *filename)
         }
 
         int ack_ret = wait_for_file_ack(FILE_ACK_TIMEOUT);
-        if (ack_ret == -ENOTCONN) {
-            return ack_ret;
+        if (ack_ret == -ENOTCONN || !transfer_link_ready()) {
+            return -ENOTCONN;
         }
         if (ack_ret == 0) {
             return 0;  /* CRC OK */

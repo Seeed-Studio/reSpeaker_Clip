@@ -22,6 +22,8 @@
 #define update_activity() ((void)0)
 static int file_ack_sem, file_ack_result;
 static bool file_ack_pending, udp_ready = true;
+static bool original_link;
+static bool transfer_link_ready(void) { return udp_ready && original_link; }
 static uint32_t current_file_crc;
 static uint8_t nack_bitmap[NACK_BITMAP_MAX_BYTES];
 static uint16_t nack_bitmap_len, nack_total_seqs;
@@ -29,7 +31,7 @@ static int build_file_end_frame(uint8_t *buf, uint32_t crc) { return 5; }
 static int raw_sendto(const void *buf, size_t len);
 #include "ack.inc"
 
-enum scenario { FAST, RETRY, LOST, NACK, DISCONNECT, SEND_ERROR };
+enum scenario { FAST, RETRY, LOST, NACK, DISCONNECT, RECONNECT_ACK, RECONNECT_RETRY, SEND_ERROR };
 static enum scenario mode;
 static int calls;
 static int raw_sendto(const void *buf, size_t len)
@@ -46,6 +48,12 @@ static int raw_sendto(const void *buf, size_t len)
     } else if (mode == DISCONNECT) {
         udp_ready = false;
         k_sem_give(&file_ack_sem);
+    } else if (mode == RECONNECT_ACK || mode == RECONNECT_RETRY) {
+        original_link = false;
+        if (mode == RECONNECT_RETRY) {
+            return -EIO;
+        }
+        transport_udp_notify_file_ack(0, NULL, 0, 0);
     } else if (mode == SEND_ERROR) {
         return -EIO;
     }
@@ -53,6 +61,7 @@ static int raw_sendto(const void *buf, size_t len)
 }
 static void check(enum scenario test, int expected, int attempts)
 {
+    original_link = true;
     mode = test;
     calls = 0;
     udp_ready = true;
@@ -69,5 +78,7 @@ int main(void)
     check(RETRY, 0, 2);
     check(LOST, -ETIMEDOUT, 3);
     check(DISCONNECT, -ENOTCONN, 1);
+    check(RECONNECT_ACK, -ENOTCONN, 1);
+    check(RECONNECT_RETRY, -ENOTCONN, 1);
     check(SEND_ERROR, -ETIMEDOUT, 3);
 }
