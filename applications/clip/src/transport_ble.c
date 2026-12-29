@@ -312,6 +312,9 @@ void transport_ble_update_connection(void *conn, bool ready)
 {
     bool was_ready = ble_ctx.tp.ready;
 
+    if (!conn || (was_ready && !ready)) {
+        atomic_inc(&ble_ctx.tp.generation);
+    }
     ble_ctx.tp.conn = conn;
     ble_ctx.tp.ready = ready;
 

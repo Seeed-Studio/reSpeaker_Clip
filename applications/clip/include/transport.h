@@ -126,6 +126,7 @@ struct transport_ops {
  */
 struct transport {
     uint8_t type;                      /* Transport type */
+    atomic_t generation;                /* Invalidate pending sends on link loss */
     bool ready;                         /* Ready flag */
     void *conn;                         /* Connection pointer */
     const struct transport_ops *ops;    /* Transport operations */

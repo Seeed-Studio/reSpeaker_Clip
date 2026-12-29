@@ -344,16 +344,13 @@ static void wifi_idle_handler(struct k_work *work)
 	clip_post_event(CLIP_EVENT_WIFI_OFF);
 }
 
-/* Work for transfer cancel on STA disconnect (deferred to avoid stack issues) */
-static void wifi_transfer_cancel_work_handler(struct k_work *work);
-static K_WORK_DEFINE(wifi_transfer_cancel_work, wifi_transfer_cancel_work_handler);
+/* File transfers observe the UDP generation directly. Defer only RTC teardown. */
+static void wifi_rtc_disconnect_work_handler(struct k_work *work);
+static K_WORK_DEFINE(wifi_rtc_disconnect_work, wifi_rtc_disconnect_work_handler);
 
-static void wifi_transfer_cancel_work_handler(struct k_work *work)
+static void wifi_rtc_disconnect_work_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	if (transfer_is_active()) {
-		transfer_cancel();
-	}
 	rtc_stream_wifi_disconnected();
 }
 
@@ -497,7 +494,7 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 		sta_connected = false;
 		wifi_activity_touch();
 		transport_udp_update_active(false); /* Notify transport of disconnect */
-		k_work_submit(&wifi_transfer_cancel_work);
+		k_work_submit(&wifi_rtc_disconnect_work);
 		break;
 	}
 	case NET_EVENT_WIFI_SCAN_RESULT:
@@ -591,7 +588,7 @@ static void wifi_sta_event_handler(struct net_mgmt_event_callback *cb,
 		ap_running = false;
 		ap_run_mark = 8;
 		transport_udp_update_active(false);
-		k_work_submit(&wifi_transfer_cancel_work);
+		k_work_submit(&wifi_rtc_disconnect_work);
 		cancel_wifi_timeout();
 		ble_notify_event("wifi", "off");
 		display_notify_wifi(false);

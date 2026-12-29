@@ -72,7 +72,37 @@ static void transfer_thread_main(void *, void *, void *);
 static int transfer_next_file(void);
 static int transfer_send_chunk(void);
 static void transfer_cleanup(void);
-static void send_file_ready_event(const char *session_id, const char *filename, uint64_t size);
+static int send_file_ready_event(const char *session_id, const char *filename, uint64_t size);
+
+/* A reconnect reuses the transport object. Only the worker owning the
+ * original generation may finish this transfer. A delayed cancellation
+ * from a disconnect callback could instead cancel a new or unrelated job. */
+static atomic_val_t current_generation;
+
+static bool link_ready(struct transport *tp, atomic_val_t generation)
+{
+    return tp && tp->ready && tp->ops && tp->ops->is_connected &&
+           tp->ops->is_connected() && atomic_get(&tp->generation) == generation;
+}
+
+static bool transfer_link_ready(void)
+{
+    return link_ready(current_transport, current_generation);
+}
+
+static int begin_transfer(struct transport *tp, atomic_val_t generation)
+{
+    /* The idle semaphore is held and all fallible setup is complete. */
+    if (!link_ready(tp, generation)) {
+        return -ENOTCONN;
+    }
+    current_transport = tp;
+    current_generation = generation;
+    current_transfer.state = TRANSFER_STATE_TRANSMITTING;
+    display_set_transferring(true);
+    k_sem_give(&transfer_trigger_sem);
+    return 0;
+}
 
 /* Called by transfer_start()/transfer_resume_from() BEFORE acquiring the
  * idle sem. Returns 0 when the caller should just answer OK (re-issue of
@@ -89,7 +119,7 @@ static void send_file_ready_event(const char *session_id, const char *filename, 
  * stale-BLE-leg race the app's self-heal targets) still gets -EBUSY. */
 static int transfer_busy_check(const char *session_id, struct transport *tp)
 {
-    if (!transfer_is_active()) {
+    if (!transfer_is_active() || !transfer_link_ready()) {
         return -EALREADY;
     }
     bool same_leg =
@@ -228,9 +258,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         }
     }
 
-    /* Save the transport for this transfer session */
-    current_transport = tp;
-    LOG_INF("xfer tp=%d", tp->type);
+    atomic_val_t generation = atomic_get(&tp->generation);
 
     clip_cpu_boost_acquire();
 
@@ -308,10 +336,6 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
     memset(last_transferred_file, 0, sizeof(last_transferred_file));
     consecutive_file_errors = 0;
     chunk_count = 0;
-    current_transfer.state = TRANSFER_STATE_TRANSMITTING;
-
-    /* Show transfer icon on display immediately */
-    display_set_transferring(true);
     current_transfer.direction = TRANSFER_DIR_UPLOAD;
 
     strncpy(current_transfer.session_id, session_id, sizeof(current_transfer.session_id) - 1);
@@ -365,11 +389,10 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
                 current_transfer.continuous ? "continuous" : "normal");
     }
 
-    /* Start transfer thread */
-    transfer_thread_running = true;
-    k_sem_give(&transfer_trigger_sem);
-
-    return 0;
+    err = begin_transfer(tp, generation);
+    if (!err) {
+        return 0;
+    }
 
 fail:
     clip_cpu_boost_release();
@@ -395,9 +418,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
         }
     }
 
-    /* Save the transport for this transfer session */
-    current_transport = tp;
-    LOG_INF("xfer tp=%d", tp->type);
+    atomic_val_t generation = atomic_get(&tp->generation);
 
     clip_cpu_boost_acquire();
 
@@ -455,7 +476,6 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
     memset(&current_transfer, 0, sizeof(current_transfer));
     consecutive_file_errors = 0;
     chunk_count = 0;
-    current_transfer.state = TRANSFER_STATE_TRANSMITTING;
     current_transfer.direction = TRANSFER_DIR_UPLOAD;
     strncpy(current_transfer.session_id, session_id, sizeof(current_transfer.session_id) - 1);
 
@@ -491,11 +511,10 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
         current_transfer.file_index = 0;
     }
 
-    /* Start transfer thread */
-    transfer_thread_running = true;
-    k_sem_give(&transfer_trigger_sem);
-
-    return 0;
+    err = begin_transfer(tp, generation);
+    if (!err) {
+        return 0;
+    }
 
 fail:
     clip_cpu_boost_release();
@@ -785,8 +804,10 @@ process_next_file:
         }
 
         /* Check transport connection */
-        if (!transport_is_connected()) {
+        if (!transfer_link_ready()) {
             LOG_INF("tp disconnected, stopping xfer");
+            send_transfer_complete_once(current_transfer.session_id,
+                                         (int)current_transfer.synced_files);
             transfer_cleanup();
             transfer_thread_wait_idle();
             LOG_INF("xfer: re-woke, state=%d tp=%d",
@@ -846,7 +867,7 @@ process_next_file:
                !atomic_get(&transfer_cancel_requested)) {
 
             /* Check if transport is connected before sending */
-            if (!transport_is_connected()) {
+            if (!transfer_link_ready()) {
                 LOG_WRN("Transport disconnected during send");
                 if (transfer_file_open) {
                     fs_close(&transfer_file);
@@ -899,6 +920,9 @@ process_next_file:
                             /* Backoff: let WiFi channel settle before retransmit */
                             k_msleep(CONFIG_CLIP_UDP_NACK_BACKOFF_MS * file_retry);
 
+                            if (!transfer_link_ready()) {
+                                break;
+                            }
                             /* Selective-repeat: retransmit only the frames the
                              * client reported missing in the NACK bitmap. Falls
                              * back to whole-file retransmit if the transport
@@ -924,9 +948,11 @@ process_next_file:
                                 current_transfer.bytes_transferred = 0;
 
                                 /* Resend FILE_START (will reset transport file state) */
-                                send_file_ready_event(current_transfer.session_id,
-                                                       last_transferred_file,
-                                                       current_transfer.total_bytes);
+                                if (send_file_ready_event(current_transfer.session_id,
+                                                          last_transferred_file,
+                                                          current_transfer.total_bytes) < 0) {
+                                    break;
+                                }
 
                                 /* Resend all chunks */
                                 bool chunk_error = false;
@@ -1112,7 +1138,7 @@ static int transfer_next_file(void)
                 }
 
                 /* Check if still connected */
-                if (!transport_is_connected()) {
+                if (!transfer_link_ready()) {
                     LOG_INF("tp disconnected");
                     return -ENOTCONN;
                 }
@@ -1144,7 +1170,7 @@ wait_for_write:
         /* Wait for file to finish writing using semaphore */
         while (storage_file_is_writing(current_transfer.session_id,
                                         current_transfer.current_file)) {
-            if (!transport_is_connected()) {
+            if (!transfer_link_ready()) {
                 LOG_INF("transport gone during write");
                 current_transfer.current_file[0] = '\0';
                 return -ENOTCONN;
@@ -1251,8 +1277,15 @@ open_file:
     file_transfer_start_ms = k_uptime_get();
 
     LOG_INF("sending: %s (%u KB)", current_transfer.current_file, (uint32_t)entry.size/1024);
-    send_file_ready_event(current_transfer.session_id, current_transfer.current_file, entry.size);
-
+    ret = send_file_ready_event(current_transfer.session_id, current_transfer.current_file,
+                                entry.size);
+    if (ret < 0) {
+        fs_close(&transfer_file);
+        transfer_file_open = false;
+        current_transfer.file_index--;
+        current_transfer.current_file[0] = '\0';
+        return -EIO;
+    }
     return 0;
 }
 
@@ -1312,6 +1345,9 @@ static int transfer_send_chunk(void)
 
     /* Send via the transport that initiated this transfer */
     t0 = k_uptime_get();
+    if (!transfer_link_ready()) {
+        return -ENOTCONN;
+    }
     ret = current_transport->ops->send_file_data(chunk_buffer, bytes_read);
     t_send = k_uptime_get() - t0;
 
@@ -1328,25 +1364,12 @@ static int transfer_send_chunk(void)
     return 0;
 }
 
-static void send_file_ready_event(const char *session_id, const char *filename, uint64_t size)
+static int send_file_ready_event(const char *session_id, const char *filename, uint64_t size)
 {
-    if (!session_id || session_id[0] == '\0') {
-        LOG_DBG("file_ready: empty sid");
-        return;
+    if (!transfer_link_ready() || !current_transport->ops->send_file_start) {
+        return -ENOTCONN;
     }
-
-    if (!filename || filename[0] == '\0') {
-        return;
-    }
-
-    if (!current_transport || !current_transport->ops) {
-        LOG_DBG("No transport for file_ready event");
-        return;
-    }
-
-    if (current_transport->ops->send_file_start) {
-        current_transport->ops->send_file_start(session_id, filename, (uint32_t)size);
-    }
+    return current_transport->ops->send_file_start(session_id, filename, (uint32_t)size);
 }
 
 static int send_file_complete_event(const char *filename)
@@ -1356,8 +1379,7 @@ static int send_file_complete_event(const char *filename)
         return -EINVAL;
     }
 
-    if (!current_transport || !current_transport->ops) {
-        LOG_DBG("No transport for file_complete event");
+    if (!transfer_link_ready()) {
         return -ENOTCONN;
     }
 
@@ -1392,7 +1414,7 @@ static void send_transfer_complete_once(const char *session_id, int file_count)
 		}
 	}
 
-	if (current_transport && current_transport->ops && current_transport->ops->send_transfer_done) {
+	if (transfer_link_ready() && current_transport->ops->send_transfer_done) {
 		current_transport->ops->send_transfer_done(session_id, file_count);
 	}
 

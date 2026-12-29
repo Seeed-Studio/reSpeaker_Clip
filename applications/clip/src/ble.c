@@ -110,9 +110,6 @@ static struct k_work_delayable security_timeout_work;
 /* Work for requesting security */
 static struct k_work_delayable security_request_work;
 
-/* Work for transfer cancel on disconnect */
-static struct k_work transfer_cancel_work;
-
 /* Security request handler - called from work queue */
 static void security_request_handler(struct k_work *work)
 {
@@ -193,15 +190,6 @@ static void mtu_work_handler(struct k_work *work)
 {
     if (ble_ctx.conn) {
         ble_mtu_exchange_try(ble_ctx.conn);
-    }
-}
-
-/* Transfer cancel work handler - cancel transfer if active */
-static void transfer_cancel_work_handler(struct k_work *work)
-{
-    ARG_UNUSED(work);
-    if (transfer_is_active()) {
-        transfer_cancel();
     }
 }
 
@@ -460,6 +448,9 @@ static void resp_ccc_cfg_changed(const struct bt_gatt_attr *attr, uint16_t value
 
 static void file_data_ccc_cfg_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
+    if (ble_ctx.file_data_notify_enabled && !(value & BT_GATT_CCC_NOTIFY)) {
+        atomic_inc(&transport_ble_get()->generation);
+    }
     ble_ctx.file_data_notify_enabled = (value & BT_GATT_CCC_NOTIFY);
     LOG_DBG("File data notify: %d", ble_ctx.file_data_notify_enabled);
 }
@@ -643,14 +634,6 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
         clip_event_ota_cancel();
 
         ble_notify_event("ble", "disconnected");
-
-        /* Clean up any ongoing transfer via work queue to avoid stack overflow
-         * in BLE RX thread context (transfer_cancel -> storage_set_synced_files
-         * requires significant stack space)
-         */
-        if (transfer_is_active()) {
-            k_work_submit(&transfer_cancel_work);
-        }
 
         /* Tear down any RTC session — BLE is the RTC lifeline */
         rtc_stream_ble_disconnected();
@@ -849,7 +832,6 @@ int ble_init(void)
     k_work_init_delayable(&security_timeout_work, security_timeout_handler);
     k_work_init_delayable(&security_request_work, security_request_handler);
     k_work_init_delayable(&mtu_work, mtu_work_handler);
-    k_work_init(&transfer_cancel_work, transfer_cancel_work_handler);
     k_work_init_delayable(&adv_timeout_work, adv_timeout_handler);
     k_work_init_delayable(&inactivity_work, inactivity_timeout_handler);
 

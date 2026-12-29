@@ -493,6 +493,7 @@ static bool udp_is_connected(void)
             LOG_WRN("Connection timeout (%u ms)", (unsigned int)elapsed);
             udp_ready = false;
             udp_transport.ready = false;
+            atomic_inc(&udp_transport.generation);
         }
     }
     return udp_ready;
@@ -652,6 +653,7 @@ void transport_udp_update_active(bool active)
     udp_transport.ready = active;
 
     if (!active) {
+        atomic_inc(&udp_transport.generation);
         transport_udp_reset_file_state();
         /* Wake transfer thread if blocked waiting for FILE_ACK */
         k_sem_give(&file_ack_sem);
