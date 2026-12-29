@@ -92,8 +92,35 @@ static void check_close(int written, int sync_error, int close_error, int expect
     assert(file_closed_sem == !expected);
 }
 
+static void check_opus_framing(void)
+{
+    /* A 3-byte payload followed by a 258-byte payload, split at every
+     * possible byte boundary, including between the length bytes. */
+    uint8_t raw[265] = {3, 0, 1, 2, 3, 2, 1};
+    for (size_t split = 0; split <= sizeof(raw); split++) {
+        struct opus_frame_scan scan = {0};
+        scan_opus_chunk(&scan, raw, split);
+        assert(opus_frames_complete(&scan) == (split == 5 || split == sizeof(raw)));
+        scan_opus_chunk(&scan, raw + split, sizeof(raw) - split);
+        assert(opus_frames_complete(&scan));
+    }
+    struct opus_frame_scan scan = {0};
+    for (size_t i = 0; i < sizeof(raw); i++)
+        scan_opus_chunk(&scan, raw + i, 1);
+    assert(opus_frames_complete(&scan));
+    uint8_t zero[2] = {0};
+    scan_opus_chunk(&scan, zero, 2);
+    scan_opus_chunk(&scan, raw, 5);
+    assert(!opus_frames_complete(&scan));
+    scan = (struct opus_frame_scan){0};
+    uint8_t oversized[2] = {255, 255};
+    scan_opus_chunk(&scan, oversized, 2);
+    assert(scan.invalid && !opus_frames_complete(&scan));
+}
+
 int main(void)
 {
+    check_opus_framing();
     assert(transfer_read_valid(0, 5000, 4096));
     assert(transfer_read_valid(4096, 5000, 900));
     assert(!transfer_read_valid(4996, 5000, 0));

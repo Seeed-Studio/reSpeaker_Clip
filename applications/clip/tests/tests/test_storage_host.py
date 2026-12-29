@@ -14,8 +14,12 @@ def test_storage_faults_and_paging(tmp_path):
         pytest.skip("host C compiler required")
     src = (Path(__file__).parents[2] / "src/storage.c").read_text()
     src += (Path(__file__).parents[2] / "src/transfer.c").read_text()
-    routines = []
-    for name in ("flush_write_buffer", "storage_close_file", "metadata_recording",
+    start = src.index("struct opus_frame_scan {")
+    header = (Path(__file__).parents[2] / "include/audio.h").read_text()
+    limit = re.search(r"^#define AUDIO_MAX_PACKET_SIZE\s+\d+", header, re.M)
+    routines = [limit.group(), src[start:src.index("};", start) + 2]]
+    for name in ("scan_opus_chunk", "opus_frames_complete",
+                 "flush_write_buffer", "storage_close_file", "metadata_recording",
                  "add_session_id", "storage_list_id_page", "session_reclaimable",
                  "note_completed_file", "update_sync_count", "transfer_read_valid"):
         match = re.search(

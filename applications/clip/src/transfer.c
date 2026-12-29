@@ -572,6 +572,47 @@ uint32_t transfer_get_total_files(void)
     return current_transfer.total_files;
 }
 
+/* The transfer thread scans the existing length-prefixed stream without
+ * changing the bytes sent. A selective retry reuses the original scan. */
+struct opus_frame_scan {
+    uint16_t remaining;
+    uint8_t low;
+    bool half_header;
+    bool invalid;
+    bool seen;
+};
+
+static struct opus_frame_scan frame_scan;
+
+static void scan_opus_chunk(struct opus_frame_scan *scan, const uint8_t *data, size_t len)
+{
+    while (len && !scan->invalid) {
+        if (scan->remaining) {
+            size_t skip = MIN(len, scan->remaining);
+            scan->remaining -= skip;
+            data += skip;
+            len -= skip;
+            continue;
+        }
+        if (!scan->half_header) {
+            scan->low = *data++;
+            scan->half_header = true;
+            len--;
+            continue;
+        }
+        scan->remaining = scan->low | ((uint16_t)*data++ << 8);
+        len--;
+        scan->half_header = false;
+        scan->invalid = !scan->remaining || scan->remaining > AUDIO_MAX_PACKET_SIZE;
+        scan->seen = true;
+    }
+}
+
+static bool opus_frames_complete(const struct opus_frame_scan *scan)
+{
+    return scan->seen && !scan->invalid && !scan->half_header && !scan->remaining;
+}
+
 /* File numbers may jump after a resume, a missing file or an empty
  * segment. Only a contiguous run can extend the persisted prefix. */
 static void note_completed_file(uint32_t *first, uint32_t *last, uint32_t number)
@@ -985,9 +1026,13 @@ process_next_file:
                     }
 
                     /* Keep the v1 DONE position independent of deletion eligibility. */
-                    note_completed_file(&current_transfer.completed_first,
-                                        &current_transfer.completed_last,
-                                        (uint32_t)atoi(last_transferred_file));
+                    if (opus_frames_complete(&frame_scan)) {
+                        note_completed_file(&current_transfer.completed_first,
+                                            &current_transfer.completed_last,
+                                            (uint32_t)atoi(last_transferred_file));
+                    } else {
+                        LOG_WRN("Incomplete framing in %s, keeping unsynced", last_transferred_file);
+                    }
                     current_transfer.synced_files = current_transfer.file_index;
 
                     /* Close file */
@@ -1296,6 +1341,12 @@ static int transfer_send_chunk(void)
         LOG_DBG("End of file: %u bytes", (unsigned int)current_transfer.bytes_transferred);
         return -EOF;
     }
+
+    /* Offset zero covers both a new file and a full rewind. */
+    if (!current_transfer.bytes_transferred) {
+        frame_scan = (struct opus_frame_scan){0};
+    }
+    scan_opus_chunk(&frame_scan, chunk_buffer, (size_t)bytes_read);
 
     /* Send via the transport that initiated this transfer */
     t0 = k_uptime_get();

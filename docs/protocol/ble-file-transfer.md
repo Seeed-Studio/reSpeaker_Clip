@@ -117,6 +117,12 @@ only file 3 of a new session leaves `synced` at 0. A replay of file 1
 preserves an existing prefix of 2. Recovery of an interrupted recording
 resets the prefix because rescanning can change the file set.
 
+When a segment ends inside a length field or payload, the device still
+sends the original bytes, including the incomplete tail. It keeps the
+saved sync position before that segment so cleanup can preserve the
+recording. Keep the original download and use the complete frames for
+playback. The framing check cannot detect corruption inside a packet.
+
 BLE tracks successful sends of the file end frame. It cannot confirm that
 the client saved the file. Resume from the first missing local file when
 local data and device progress disagree.
