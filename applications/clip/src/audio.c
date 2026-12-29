@@ -143,6 +143,7 @@ static struct storage_file current_storage_file = {0};
 /* Count only files actually opened in this recording. */
 static uint32_t files_created;
 static atomic_t finalizing;
+static bool poweroff_pending; /* protected by audio_state_mutex */
 
 /* False for RTC sessions: the pipeline runs but nothing is written to the
  * SD card (no session dir, no segment files, no session.json on stop). */
@@ -423,7 +424,7 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     /* Lock to protect session_id and state variables */
     k_mutex_lock(&audio_state_mutex, K_FOREVER);
 
-    if (recording_active || atomic_get(&finalizing)) {
+    if (poweroff_pending || recording_active || atomic_get(&finalizing)) {
         k_mutex_unlock(&audio_state_mutex);
         LOG_WRN("Recording active or still closing");
         return -EBUSY;
@@ -538,6 +539,39 @@ int audio_start_rtc(void)
 {
     /* RTC: encoded frames go to the stream queue, never to the SD card */
     return audio_start_common(AUDIO_MODE_MERGE, false);
+}
+
+/* Shutdown can race START or a STOP already waiting on stop_done_sem.
+ * Do not steal that caller's semaphore. Once capture starts, request its
+ * normal stop and wait through the file and metadata close. */
+int audio_prepare_poweroff(void)
+{
+    int64_t deadline = k_uptime_get() + 15000;
+
+    for (;;) {
+        k_mutex_lock(&audio_state_mutex, K_FOREVER);
+        poweroff_pending = true;
+        bool busy = start_pending || start_in_init || recording_active ||
+                    atomic_get(&finalizing);
+        if (recording_active) {
+            stop_requested = true;
+        }
+        k_mutex_unlock(&audio_state_mutex);
+        if (!busy) {
+            return 0;
+        }
+        if (k_uptime_get() >= deadline) {
+            return -ETIMEDOUT;
+        }
+        k_msleep(20);
+    }
+}
+
+void audio_cancel_poweroff(void)
+{
+    k_mutex_lock(&audio_state_mutex, K_FOREVER);
+    poweroff_pending = false;
+    k_mutex_unlock(&audio_state_mutex);
 }
 
 int audio_stop_recording(void)

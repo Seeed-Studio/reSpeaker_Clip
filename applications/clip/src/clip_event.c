@@ -791,7 +791,7 @@ static void shutdown_thread_fn(void)
         atomic_set(&shutdown_active, 1);
 
         /* Failsafe armed FIRST: everything below is best-effort. If ship
-         * mode has not killed us within 8 s, force a clean reboot. */
+         * mode has not killed us within 60 s, the failsafe retries ship mode. */
         k_timer_start(&shutdown_failsafe,
                         K_SECONDS(SHUTDOWN_FAILSAFE_TIMEOUT_S), K_NO_WAIT);
 
@@ -802,15 +802,8 @@ static void shutdown_thread_fn(void)
         haptic_play_pattern(HAPTIC_DOUBLE);
         int64_t power_cut_earliest = k_uptime_get() + 800;
 
-        /* Stop recording first — file integrity is the one thing worth
-         * waiting for. */
-        if (audio_is_recording()) {
-            LOG_INF("Stopping recording before power off");
-            int stop_rc = audio_stop_recording();
-            if (stop_rc != 0) {
-                LOG_WRN("audio_stop %d (slow SD) grace", stop_rc);
-                k_sleep(K_MSEC(500));
-            }
+        if (audio_prepare_poweroff()) {
+            LOG_ERR("Recording finalization timed out before power-off");
         }
 
         /* Signal the transfer to stop (flag only). */
@@ -887,6 +880,7 @@ static void shutdown_thread_fn(void)
         if ((enum clip_state)atomic_get(&g_state) == CLIP_STATE_WIFI_SYNC) {
             clip_post_event(CLIP_EVENT_WIFI_OFF);
         }
+        audio_cancel_poweroff();
         atomic_clear(&shutdown_active);
         button_shutdown_unlock();
         display_post_event(UI_EVENT_STATUS_SHOW);

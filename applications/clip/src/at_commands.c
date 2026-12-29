@@ -65,10 +65,8 @@ static bool log_fs_debug;  /* backend filter level is DBG (AT+LOG=debug) */
 
 static void reboot_work_handler(struct k_work *work)
 {
-    /* Stop recording if active before rebooting */
-    if (audio_is_recording()) {
-        audio_stop_recording();
-        k_sleep(K_MSEC(100));
+    if (audio_prepare_poweroff()) {
+        LOG_ERR("Recording finalization timed out before reboot");
     }
     if (reboot_clear_bonds) {
         ble_clear_bonds();

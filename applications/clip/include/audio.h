@@ -108,6 +108,11 @@ int audio_start_rtc(void);
  */
 int audio_stop_recording(void);
 
+/** Block new starts and wait up to 15 seconds for the recorder to finish. */
+int audio_prepare_poweroff(void);
+/** Re-enable recording after a failed power-off. */
+void audio_cancel_poweroff(void);
+
 /**
  * @brief Pause audio recording
  *
