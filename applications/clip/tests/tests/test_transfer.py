@@ -13,6 +13,7 @@ import asyncio
 import json
 import time
 import zlib
+from unittest.mock import AsyncMock
 from pathlib import Path
 
 import pytest
@@ -451,13 +452,13 @@ class TestAlreadySynced:
         monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.1)
         session_id = "20261210120000"
         commands = DeletableSyncedCommands(session_id)
-        device = OkDevice({"0001.opus": b"\x02\x03audio"})
+        device = OkDevice({"0001.opus": b"\x03\x00abc"})
 
         result = await SessionSync(device, commands).sync(
             session_id, tmp_path, delete_after=True)
 
         assert result["status"] == "synced" and result["complete"] is True
-        assert (tmp_path / "0001.opus").read_bytes() == b"\x02\x03audio"
+        assert (tmp_path / "0001.opus").read_bytes() == b"\x03\x00abc"
         assert commands.deleted == [session_id]
 
 
@@ -531,10 +532,53 @@ class TestIncompleteSync:
         monkeypatch.setattr("clip.transfer.LOST_DONE_QUIET_S", 0.1)
         session_id = "20261210120000"
         commands = RecordingCommands(session_id, files=1)
-        device = OkDevice({"0001.opus": b"\x02\x03audio"})
+        device = OkDevice({"0001.opus": b"\x03\x00abc"})
 
         result = await SessionSync(device, commands).sync(
             session_id, tmp_path, delete_after=True)
 
         assert result["status"] == "synced" and result["complete"] is True
         assert commands.deleted == [session_id]
+
+    @pytest.mark.parametrize("name,raw", [
+        ("0002.opus", b"\x03\x00abc"),  # missing number one
+        ("0001.opus", b""),             # empty placeholder
+        ("0001.opus", b"\x02\x00ab"),   # valid framing, wrong size
+        ("0001.opus", b"\x04\x00abc"),  # correct size, truncated payload
+        ("0001.opus", b"\x02\x00ab\x01"),  # split length
+    ])
+    async def test_invalid_download_never_deletes(self, tmp_path, name, raw):
+        sid = "20261210120000"
+        commands = RecordingCommands(sid, files=1)
+        result = await SessionSync(EndedDevice({name: raw}), commands).sync(
+            sid, tmp_path, delete_after=True)
+        assert result["status"] == "incomplete"
+        assert not result["complete"] and not commands.deleted
+
+    async def test_already_synced_bad_tail_keeps_device_copy(self, tmp_path):
+        sid = "20261210120000"
+        commands = DeletableSyncedCommands(sid)
+        (tmp_path / "0001.opus").write_bytes(b"\x04\x00abc")
+        result = await SessionSync(FakeDevice({}), commands).sync(sid, tmp_path, delete_after=True)
+        assert result["status"] == "incomplete" and not commands.deleted
+
+    async def test_resume_fills_gap_even_if_device_progress_is_ahead(self, tmp_path):
+        sid = "20261210120000"
+        commands = RecordingCommands(sid, files=3)
+        info = SessionInfo(id=sid, files=3, size=15, synced_files=2)
+        (tmp_path / "0001.opus").write_bytes(b"\x03\x00abc")
+        (tmp_path / "0003.opus").write_bytes(b"\x03\x00xyz")
+        device = EndedDevice({"0002.opus": b"\x03\x00def", "0003.opus": b"\x03\x00xyz"})
+        device.send_command = AsyncMock(return_value={"ok": True})
+        result = await SessionSync(device, commands).sync(sid, tmp_path, session_info=info)
+        device.send_command.assert_awaited_once_with(f"AT+DOWNLOAD={sid}:0002.opus")
+        assert result["complete"]
+
+    async def test_new_segment_during_download_blocks_delete(self, tmp_path):
+        sid = "20261210120000"
+        commands = RecordingCommands(sid, files=2)
+        initial = SessionInfo(id=sid, files=1, size=5)
+        device = EndedDevice({"0001.opus": b"\x03\x00abc"})
+        result = await SessionSync(device, commands).sync(
+            sid, tmp_path, session_info=initial, delete_after=True)
+        assert result["status"] == "incomplete" and not commands.deleted

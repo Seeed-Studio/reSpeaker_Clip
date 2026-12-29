@@ -375,6 +375,56 @@ class SessionSync(FileTransfer):
     def __init__(self, device: ClipDevice, commands: Optional[ClipCommands] = None):
         super().__init__(device, commands)
 
+    @staticmethod
+    def _local_prefix(chunks: List[Path]) -> int:
+        """Only nonempty numbered regular files can support a resume."""
+        for index, chunk in enumerate(chunks, 1):
+            if (chunk.name != f"{index:04d}.opus" or chunk.is_symlink()
+                    or not chunk.is_file() or not chunk.stat().st_size):
+                return index - 1
+        return len(chunks)
+
+    @classmethod
+    def _matches_session(cls, chunks: List[Path], info: Any) -> bool:
+        return bool(info and 0 < info.files == len(chunks)
+                    and cls._local_prefix(chunks) == info.files
+                    and (not info.size or sum(p.stat().st_size for p in chunks) == info.size))
+
+    @staticmethod
+    def _whole_frames(chunk: Path) -> bool:
+        with chunk.open("rb") as stream:
+            while header := stream.read(2):
+                length = int.from_bytes(header, "little")
+                if len(header) != 2 or not 0 < length <= 4000 or len(stream.read(length)) != length:
+                    return False
+            return stream.tell() > 0
+
+    @classmethod
+    def _all_frames_complete(cls, chunks: List[Path]) -> bool:
+        return all(not p.is_symlink() and p.is_file() and cls._whole_frames(p)
+                   for p in chunks)
+
+    async def _delete_verified(self, session_id: str, output_dir: Path, result: dict) -> None:
+        """Recheck both copies before deleting, including the already-synced path."""
+        try:
+            chunks = self._chunk_files(output_dir)
+            # Long recordings must not block the BLE event loop during verification.
+            valid = await asyncio.get_running_loop().run_in_executor(
+                None, self._all_frames_complete, chunks)
+            current = await self.commands.get_session_info(session_id)
+            if (not valid or current.id != session_id or current.size <= 0
+                    or not self._matches_session(chunks, current)):
+                result.update(status="incomplete", complete=False)
+                return
+        except Exception as exc:
+            result.update(status="incomplete", complete=False)
+            logging.getLogger(__name__).warning("%s: verification failed: %s", session_id, exc)
+            return
+        try:
+            await self.commands.delete_session(session_id)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("%s: deletion unconfirmed: %s", session_id, exc)
+
     async def sync(
         self,
         session_id: str,
@@ -438,7 +488,7 @@ class SessionSync(FileTransfer):
         # downloaded again below instead of being deleted as already synced.
         if (not force and not continuous and total_files > 0
                 and synced_files >= total_files
-                and len(existing_files) >= total_files):
+                and start_file is None and self._matches_session(existing_files, session_info)):
             merged_path = output_dir / f"{session_id}.opus"
             result = {
                 "session_id": session_id,
@@ -455,33 +505,17 @@ class SessionSync(FileTransfer):
                 await self._merge_all_opus_files(output_dir, merged_path)
                 if merged_path.exists():
                     result["merged_file"] = str(merged_path)
-            # Delete from device if requested (even for already-synced sessions)
-            if delete_after and not continuous:
-                try:
-                    await self.commands.delete_session(session_id)
-                except Exception:
-                    pass
+            if delete_after:
+                await self._delete_verified(session_id, output_dir, result)
             return result
 
-        # Determine start file based on synced_files from device
-        # If force=True or start_file override provided, ignore synced_files
-        if start_file is None and not force and synced_files > 0 and synced_files < total_files:
-            # Start from the file after the last synced file
-            next_num = synced_files + 1
-            start_file = f"{next_num:04d}.opus"
-        elif start_file is None and existing_files:
-            # Fallback: check local files if device doesn't have synced info
-            for f in reversed(existing_files):
-                match = re.match(r'^(\d{4})$', f.stem)
-                if match:
-                    last_num = int(match.group(1))
-                    next_num = last_num + 1
-                    # Validate against total_files to prevent requesting non-existent files
-                    if total_files > 0 and next_num > total_files:
-                        # All files already synced, skip this session
-                        break
-                    start_file = f"{next_num:04d}.opus"
-                    break
+        # A different client may have advanced the device counter. Never
+        # skip a gap on this disk, even when a later chunk is present.
+        if start_file is None and not force and not continuous:
+            prefix = self._local_prefix(existing_files)
+            if 0 < prefix < total_files:
+                next_num = min(prefix, synced_files) + 1 if synced_files else prefix + 1
+                start_file = f"{next_num:04d}.opus"
 
         # Log sync info (use logging to avoid interfering with progress bar)
         logger = logging.getLogger(__name__)
@@ -506,25 +540,14 @@ class SessionSync(FileTransfer):
         )
         result["status"] = "synced"
 
-        # The whole session must be on this disk before the device copy may
-        # go: the device ends a cancelled or a failed transfer with the same
-        # TRANSFER_DONE, so files that did arrive are not a sync. The chunks
-        # in the directory are counted, not only this run's files: a resume
-        # starts in the middle of the session.
-        on_disk = len(self._chunk_files(output_dir))
-        result["complete"] = total_files > 0 and on_disk >= total_files
-        if not continuous and total_files > 0 and on_disk < total_files:
+        chunks = self._chunk_files(output_dir)
+        result["complete"] = self._matches_session(chunks, session_info)
+        if not continuous and total_files > 0 and not result["complete"]:
             result["status"] = "incomplete"
-            logger.warning("%s: %d of %d file(s) on the disk, kept on the device",
-                           session_id, on_disk, total_files)
+            logger.warning("%s: local chunks do not match the session, kept on device", session_id)
 
-        # Delete from device if requested, and only for a whole session
-        # Note: In continuous mode, recording is still active so we should not delete
         if delete_after and not continuous and result["complete"]:
-            try:
-                await self.commands.delete_session(session_id)
-            except Exception:
-                pass
+            await self._delete_verified(session_id, output_dir, result)
 
         return result
 
