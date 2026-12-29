@@ -16,6 +16,7 @@
 #include "clip.h"
 #include "ble.h"
 #include "audio.h"
+#include "opus_frame_scan.h"
 #include "display.h"
 
 LOG_MODULE_REGISTER(transfer, LOG_LEVEL_WRN); /* chatty transfer-progress logs */
@@ -572,46 +573,7 @@ uint32_t transfer_get_total_files(void)
     return current_transfer.total_files;
 }
 
-/* The transfer thread scans the existing length-prefixed stream without
- * changing the bytes sent. A selective retry reuses the original scan. */
-struct opus_frame_scan {
-    uint16_t remaining;
-    uint8_t low;
-    bool half_header;
-    bool invalid;
-    bool seen;
-};
-
 static struct opus_frame_scan frame_scan;
-
-static void scan_opus_chunk(struct opus_frame_scan *scan, const uint8_t *data, size_t len)
-{
-    while (len && !scan->invalid) {
-        if (scan->remaining) {
-            size_t skip = MIN(len, scan->remaining);
-            scan->remaining -= skip;
-            data += skip;
-            len -= skip;
-            continue;
-        }
-        if (!scan->half_header) {
-            scan->low = *data++;
-            scan->half_header = true;
-            len--;
-            continue;
-        }
-        scan->remaining = scan->low | ((uint16_t)*data++ << 8);
-        len--;
-        scan->half_header = false;
-        scan->invalid = !scan->remaining || scan->remaining > AUDIO_MAX_PACKET_SIZE;
-        scan->seen = true;
-    }
-}
-
-static bool opus_frames_complete(const struct opus_frame_scan *scan)
-{
-    return scan->seen && !scan->invalid && !scan->half_header && !scan->remaining;
-}
 
 /* File numbers may jump after a resume, a missing file or an empty
  * segment. Only a contiguous run can extend the persisted prefix. */

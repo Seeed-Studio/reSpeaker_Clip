@@ -14,12 +14,11 @@ def test_storage_faults_and_paging(tmp_path):
         pytest.skip("host C compiler required")
     src = (Path(__file__).parents[2] / "src/storage.c").read_text()
     src += (Path(__file__).parents[2] / "src/transfer.c").read_text()
-    start = src.index("struct opus_frame_scan {")
     header = (Path(__file__).parents[2] / "include/audio.h").read_text()
     limit = re.search(r"^#define AUDIO_MAX_PACKET_SIZE\s+\d+", header, re.M)
-    routines = [limit.group(), src[start:src.index("};", start) + 2]]
-    for name in ("scan_opus_chunk", "opus_frames_complete",
-                 "storage_is_full", "recording_space_status", "flush_write_buffer",
+    scan = (Path(__file__).parents[2] / "include/opus_frame_scan.h").read_text()
+    routines = [limit.group(), scan[scan.index("struct opus_frame_scan {"):]]
+    for name in ("storage_is_full", "recording_space_status", "flush_write_buffer",
                  "storage_write_frame", "storage_close_file", "metadata_recording",
                  "add_session_id", "storage_list_id_page", "session_reclaimable",
                  "note_completed_file", "update_sync_count", "transfer_read_valid"):
@@ -157,5 +156,26 @@ def test_recording_metadata_errors(tmp_path):
     binary = tmp_path / "metadata"
     subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
                     str(Path(__file__).with_name("metadata_errors.c")), "-o", str(binary)],
+                   check=True)
+    subprocess.run([binary], check=True, timeout=5)
+
+
+@pytest.mark.unit
+def test_interrupted_recording_duration(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    app = Path(__file__).parents[2]
+    src = (app / "src/storage.c").read_text()
+    scan = (app / "include/opus_frame_scan.h").read_text()
+    audio = (app / "include/audio.h").read_text()
+    constants = re.findall(r"^#define AUDIO_(?:MAX_PACKET_SIZE|FRAME_MS)\s+\d+", audio, re.M)
+    (tmp_path / "duration.inc").write_text(
+        "\n".join(constants) + "\n" + scan[scan.index("struct opus_frame_scan {"):] +
+        src[src.index("#define RECOVERY_SCAN_BYTES"):src.index("int storage_get_session_info(")]
+    )
+    binary = tmp_path / "duration"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("duration_host.c")), "-o", str(binary)],
                    check=True)
     subprocess.run([binary], check=True, timeout=5)

@@ -29,6 +29,7 @@ static int space_error;
 static int update_free_space(void) { return space_error; }
 struct storage_file { bool is_open; int internal_file; uint32_t bytes_written, frames_written; };
 static uint64_t total_bytes;
+static uint32_t closed_frames;
 static int syncs;
 static int *current_file_ptr, pending_write_error, file_closed_sem;
 static int writes, closes, sync_rc, close_rc, write_rc;
@@ -99,7 +100,8 @@ static int scan_session_ids(char ids[][16], int cap, int *total, const char *bef
 
 static void check_close(int written, int sync_error, int close_error, int expected)
 {
-    struct storage_file file = { .is_open = true };
+    struct storage_file file = { .is_open = true, .frames_written = 73 };
+    closed_frames = 500;
     current_file_ptr = &file.internal_file;
     buffer_pos = 12;
     writes = closes = file_closed_sem = pending_write_error = 0;
@@ -113,6 +115,7 @@ static void check_close(int written, int sync_error, int close_error, int expect
     assert(!file.is_open && !current_file_ptr && writes == 1 && closes == 1);
     assert(segment_failed == !!expected);
     assert(file_closed_sem == !expected);
+    assert(closed_frames == (expected ? 500 : 573));
 }
 
 static void check_opus_framing(void)
@@ -125,7 +128,7 @@ static void check_opus_framing(void)
         scan_opus_chunk(&scan, raw, split);
         assert(opus_frames_complete(&scan) == (split == 5 || split == sizeof(raw)));
         scan_opus_chunk(&scan, raw + split, sizeof(raw) - split);
-        assert(opus_frames_complete(&scan));
+        assert(opus_frames_complete(&scan) && scan.frames == 2);
     }
     struct opus_frame_scan scan = {0};
     for (size_t i = 0; i < sizeof(raw); i++)

@@ -22,6 +22,7 @@
 #include "storage.h"
 #include "transfer.h"
 #include "audio.h"
+#include "opus_frame_scan.h"
 
 LOG_MODULE_REGISTER(storage, LOG_LEVEL_INF); /* flash budget: DBG kept for audio/wifi only (SN page budget) */
 
@@ -111,10 +112,8 @@ static int pending_write_error;
 static bool segment_failed;
 static struct fs_file_t *current_file_ptr = NULL;
 
-/* Sentinel for update_session_json(): mid-recording rollover update —
- * keep the on-disk duration (the session is still growing) and keep
- * recording:true (the STOP path passes a real duration and closes it). */
-#define STORAGE_KEEP_DURATION ((uint32_t)-1)
+enum session_write { SESSION_ROLLOVER, SESSION_STOPPED, SESSION_RECOVERED };
+static uint32_t closed_frames;
 
 /* Publish the FAT length at complete packet boundaries. The SD writer
  * owns the handle throughout, including during this synchronous flush. */
@@ -232,7 +231,7 @@ static int create_session_json(const char *path, const char *session_id,
                                uint8_t channels, uint32_t sample_rate,
                                const char *mode);
 static int update_session_json(const char *session_id, uint32_t duration_sec,
-                               uint32_t chunk_count, uint64_t session_bytes, bool recovering);
+                               uint32_t chunk_count, uint64_t session_bytes, enum session_write state);
 static int flush_write_buffer(void);
 static bool delete_dir_contents(const char *dir_path);
 static void prune_empty_parents(const char *session_id);
@@ -974,6 +973,7 @@ int storage_create_session(const char *session_id, uint8_t channels,
     current_session_id[sizeof(current_session_id) - 1] = '\0';
     atomic_set(&session_creating, 0);
     session_bytes_base = total_bytes;
+    closed_frames = 0;
     segment_failed = false;
 
     /* New audio exists -> the untransferred flag goes up immediately
@@ -1039,7 +1039,7 @@ int storage_close_session(const char *session_id, uint32_t duration_sec,
     }
 
     /* Update session.json with final values */
-    int rc = update_session_json(session_id, duration_sec, chunk_count, session_bytes, false);
+    int rc = update_session_json(session_id, duration_sec, chunk_count, session_bytes, SESSION_STOPPED);
 
     storage_note_sd_result(rc);
     /* Clear current session if matching */
@@ -1169,8 +1169,9 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
         if (rc) {
             return rc;
         }
-        rc = update_session_json(session_id, STORAGE_KEEP_DURATION,
-                                 chunk_index - 1, total_bytes - session_bytes_base, false);
+        rc = update_session_json(session_id, (uint64_t)closed_frames * AUDIO_FRAME_MS / 1000U,
+                                 chunk_index - 1, total_bytes - session_bytes_base,
+                                 SESSION_ROLLOVER);
         if (rc != 0) {
             storage_note_sd_result(rc);
             return rc;
@@ -1337,6 +1338,7 @@ int storage_close_file(struct storage_file *file)
     if (rc) {
         return rc;
     }
+    closed_frames += file->frames_written;
     k_sem_give(&file_closed_sem);
 
     LOG_DBG("File closed: %s (%u bytes, %u frames)",
@@ -1772,23 +1774,116 @@ static bool metadata_recording(const char *json)
     return strncmp(p + strspn(p, " \r\n\t"), "true", 4) == 0;
 }
 
-/* Close the book on a recording the device never stopped: write what is
- * really on the card into its session.json. Until then the file said
- * recording:true and every reader took that at face value -- the session
- * counted as "not synced" for good (the symbol on the display, an
- * unattended sync window at every boot) and reported synced:0 after it had
- * been synced. The duration is an estimate from the bytes and the nominal
- * bitrate; the frames that would tell the real one are not read here. */
-static void settle_interrupted_session(const char *session_id,
-                                       const struct storage_session_info *info)
-{
-    uint32_t duration = info->total_bytes / (CONFIG_CLIP_ENHANCED_BITRATE / 8);
-    int rc = update_session_json(session_id, duration, info->file_count,
-                                 info->total_bytes, true);
+/* A LIST after a reset must not stream an entire multi-hour recording.
+ * New recordings checkpoint completed segments. Older sessions with no
+ * checkpoint are scanned only within the same byte and time budget. */
+#define RECOVERY_SCAN_BYTES (2U * 1024U * 1024U)
+#define RECOVERY_SCAN_MS 3000U
+#define RECOVERY_USE_ESTIMATE 1
 
-    if (rc != 0) {
-        LOG_DBG("settle %s: %d", session_id, rc);
+static int count_segment_frames(const char *session_id, uint32_t index,
+                                uint8_t *buf, size_t capacity, uint32_t started,
+                                uint64_t *remaining, uint32_t *frames)
+{
+    char path[STORAGE_PATH_MAX];
+    struct fs_file_t file;
+    struct opus_frame_scan scan = {0};
+    int rc = storage_build_chunk_path(session_id, index, path, sizeof(path));
+    if (rc) {
+        return rc;
     }
+    fs_file_t_init(&file);
+    rc = fs_open(&file, path, FS_O_READ);
+    if (rc) {
+        return rc;
+    }
+    for (;;) {
+        if (k_uptime_get_32() - started >= RECOVERY_SCAN_MS) {
+            rc = RECOVERY_USE_ESTIMATE;
+            break;
+        }
+        ssize_t n = fs_read(&file, buf, capacity);
+        if (n < 0) {
+            rc = (int)n;
+            break;
+        }
+        if (!n) {
+            break;
+        }
+        if ((uint64_t)n > *remaining) {
+            rc = -EIO;
+            break;
+        }
+        *remaining -= n;
+        scan_opus_chunk(&scan, buf, n);
+        if (scan.invalid) {
+            rc = RECOVERY_USE_ESTIMATE;
+            break;
+        }
+    }
+    int close_rc = fs_close(&file);
+    if (rc || close_rc) {
+        return close_rc ? close_rc : rc;
+    }
+    /* A torn final length or payload contributes no time. */
+    *frames += scan.frames;
+    return 0;
+}
+
+static int recover_duration(struct storage_session_info *info, uint32_t closed,
+                            uint64_t closed_bytes, uint8_t *scratch, size_t capacity)
+{
+    uint64_t remaining = info->total_bytes;
+    uint32_t first = 1, base = 0, frames = 0;
+    uint32_t started = k_uptime_get_32();
+
+    if (closed && info->duration_sec && closed_bytes &&
+        closed <= info->file_count && info->file_count - closed <= 1 &&
+        closed_bytes <= remaining &&
+        (closed == info->file_count) == (closed_bytes == remaining)) {
+        first = closed + 1;
+        base = info->duration_sec;
+        remaining -= closed_bytes;
+    }
+    /* Even on a slow or legacy card only estimate the uncounted part.
+     * Do not throw away several hours of known audio for one bad tail. */
+    uint32_t estimate = base + remaining / (CONFIG_CLIP_ENHANCED_BITRATE / 8);
+    if (remaining > RECOVERY_SCAN_BYTES) {
+        info->duration_sec = estimate;
+        return 0;
+    }
+    for (uint32_t index = first; index <= info->file_count; index++) {
+        int rc = count_segment_frames(info->session_id, index, scratch, capacity,
+                                      started, &remaining, &frames);
+        if (rc == RECOVERY_USE_ESTIMATE || rc == -ENOENT) {
+            info->duration_sec = estimate;
+            return 0;
+        }
+        if (rc) {
+            return rc;
+        }
+    }
+    if (remaining) {
+        return -EIO;
+    }
+    info->duration_sec = base + (uint64_t)frames * AUDIO_FRAME_MS / 1000U;
+    return 0;
+}
+
+static void settle_interrupted_session(struct storage_session_info *info,
+                                      uint32_t closed, uint64_t closed_bytes,
+                                      uint8_t *scratch, size_t capacity)
+{
+    int rc = recover_duration(info, closed, closed_bytes, scratch, capacity);
+    if (rc) {
+        /* Never finalize a partial read. Leave recording:true for retry. */
+        storage_note_sd_result(rc);
+        return;
+    }
+    rc = update_session_json(info->session_id, info->duration_sec, info->file_count,
+                             info->total_bytes, SESSION_RECOVERED);
+    /* Preserve access to the audio even if the card is read-only. */
+    storage_note_sd_result(rc);
 }
 
 int storage_get_session_info(const char *session_id, struct storage_session_info *info)
@@ -1932,6 +2027,9 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
         return 0;
     }
 
+    uint32_t closed = info->file_count;
+    uint64_t closed_bytes = info->total_bytes;
+
     /* Fall back: scan directory for actual file count and total size. */
     {
         char dir_path[STORAGE_PATH_MAX];
@@ -2007,7 +2105,11 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
     if (unsettled) {
         info->synced_files = 0;
         info->sync_confirmed = false;
-        settle_interrupted_session(session_id, info);
+        /* Reuse the JSON buffer once parsing is done. */
+        storage_card_hold();
+        settle_interrupted_session(info, closed, closed_bytes,
+                                   (uint8_t *)json_buf, sizeof(json_buf));
+        storage_card_release();
     }
     if (info->synced_files > info->file_count) {
         info->synced_files = info->file_count;
@@ -2886,7 +2988,7 @@ static int create_session_json(const char *json_path, const char *session_id,
 }
 
 static int update_session_json(const char *session_id, uint32_t duration_sec,
-                               uint32_t chunk_count, uint64_t session_bytes, bool recovering)
+                               uint32_t chunk_count, uint64_t session_bytes, enum session_write state)
 {
     char json_path[STORAGE_PATH_MAX];
     struct fs_file_t file;
@@ -2956,7 +3058,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
             /* A rescan after power loss can change the file set. Require
              * a fresh transfer before recovered audio becomes reclaimable. */
             p = strstr(json_buf, "\"synced\":");
-            if (p && !recovering)
+            if (p && state != SESSION_RECOVERED)
             {
                 unsigned int val = atoi(p + 9);
                 snprintf(synced_str, sizeof(synced_str), "%u", val);
@@ -2964,19 +3066,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
         }
     }
 
-    /* Duration: a real value formats here; the rollover sentinel
-     * preserves what is already on disk (see STORAGE_KEEP_DURATION). */
-    char duration_str[16];
-    if (duration_sec == STORAGE_KEEP_DURATION) {
-        const char *p = rc == 0 && bytes_read > 0 ? strstr(json_buf, "\"duration\":") : NULL;
-        unsigned int duration = p ? (unsigned int)strtoul(p + 11, NULL, 10) : 0;
-        snprintf(duration_str, sizeof(duration_str), "%u", duration);
-    } else {
-        snprintf(duration_str, sizeof(duration_str), "%u", duration_sec);
-    }
-    /* Rollover updates keep recording:true (only STOP closes it) */
-    const char *recording_str =
-        (duration_sec == STORAGE_KEEP_DURATION) ? "true" : "false";
+    const char *recording_str = state == SESSION_ROLLOVER ? "true" : "false";
 
     /* Write updated JSON with all fields */
     fs_file_t_init(&file);
@@ -2991,7 +3081,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
     len = snprintf(json_buf, sizeof(json_buf),
                    "{\n"
                    "  \"id\": \"%s\",\n"
-                   "  \"duration\": %s,\n"
+                   "  \"duration\": %u,\n"
                    "  \"files\": %u,\n"
                    "  \"size\": %u,\n"
                    "  \"synced\": %s,\n"
@@ -3000,7 +3090,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
                    "  \"mode\": \"%s\",\n"
                    "  \"recording\": %s\n"
                    "}\n",
-                   session_id, duration_str, chunk_count,
+                   session_id, duration_sec, chunk_count,
                    (unsigned int)session_bytes,
                    synced_str, channels_str, sample_rate_str, mode_str,
                    recording_str);
