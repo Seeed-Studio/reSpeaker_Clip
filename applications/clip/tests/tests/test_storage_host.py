@@ -138,3 +138,24 @@ def test_fat32_work_buffer(tmp_path):
                     str(Path(__file__).with_name("format_ramdisk.c")), str(tmp_path / "ff.c"),
                     "-o", str(binary)], check=True)
     subprocess.run([binary], check=True, timeout=10)
+
+
+@pytest.mark.unit
+def test_recording_metadata_errors(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/storage.c").read_text()
+    routines = []
+    for name in ("storage_note_sd_result", "write_metadata_and_close",
+                 "create_marks_file", "create_session_json"):
+        match = re.search(rf"^static (?:int|void) {name}\([^;{{}}]*\)\s*\n{{.*?^}}",
+                          src, re.M | re.S)
+        assert match, name
+        routines.append(match.group())
+    (tmp_path / "metadata.inc").write_text("\n".join(routines))
+    binary = tmp_path / "metadata"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("metadata_errors.c")), "-o", str(binary)],
+                   check=True)
+    subprocess.run([binary], check=True, timeout=5)

@@ -935,6 +935,7 @@ int storage_create_session(const char *session_id, uint8_t channels,
         return -EEXIST;
     }
     if (rc != -ENOENT) {
+        storage_note_sd_result(rc);
         return rc;
     }
 
@@ -990,6 +991,7 @@ fail:
     }
     (void)storage_delete_session(session_id);
     prune_empty_parents(session_id);
+    storage_note_sd_result(rc);
     return rc;
 }
 
@@ -1170,6 +1172,7 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
         rc = update_session_json(session_id, STORAGE_KEEP_DURATION,
                                  chunk_index - 1, total_bytes - session_bytes_base, false);
         if (rc != 0) {
+            storage_note_sd_result(rc);
             return rc;
         }
     }
@@ -1184,11 +1187,13 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
 
     rc = ensure_time_bucket_chunk_directory(session_id, chunk_index);
     if (rc != 0) {
+        storage_note_sd_result(rc);
         return rc;
     }
     rc = storage_build_chunk_path(session_id, chunk_index, filepath,
                                   sizeof(filepath));
     if (rc != 0) {
+        storage_note_sd_result(rc);
         return rc;
     }
     strncpy(file->filename, filename, sizeof(file->filename) - 1);
@@ -2815,34 +2820,29 @@ static int update_free_space(void)
     return 0;
 }
 
+/* FatFs can defer media errors until close. Preserve the write error
+ * when both operations fail, but still request recovery on a bad close. */
+static int write_metadata_and_close(struct fs_file_t *file, const void *data, size_t len)
+{
+    ssize_t written = fs_write(file, data, len);
+    int rc = written < 0 ? (int)written : ((size_t)written == len ? 0 : -ENOSPC);
+    int close_rc = fs_close(file);
+    storage_note_sd_result(rc);
+    storage_note_sd_result(close_rc);
+    return rc ? rc : close_rc;
+}
+
 static int create_marks_file(const char *marks_path)
 {
     struct fs_file_t file;
-    int rc;
-    ssize_t written;
+    const uint8_t header[6] = {'B', 'M', 'R', 'K', 0, 0};
 
     fs_file_t_init(&file);
-    rc = fs_open(&file, marks_path, FS_O_CREATE | FS_O_WRITE);
-    if (rc != 0)
-    {
-        LOG_ERR("create marks.bin: %d", rc);
+    int rc = fs_open(&file, marks_path, FS_O_CREATE | FS_O_WRITE);
+    if (rc) {
         return rc;
     }
-
-    /* Write empty bookmark header */
-    uint8_t header[6] = {'B', 'M', 'R', 'K', 0, 0};
-    written = fs_write(&file, header, 6);
-    if (written != 6)
-    {
-        LOG_ERR("write marks.bin header: %zd", written);
-        fs_close(&file);
-        return -EIO;
-    }
-
-    fs_close(&file);
-    LOG_DBG("Created marks.bin");
-
-    return 0;
+    return write_metadata_and_close(&file, header, sizeof(header));
 }
 
 static int create_session_json(const char *json_path, const char *session_id,
@@ -2853,7 +2853,6 @@ static int create_session_json(const char *json_path, const char *session_id,
     char json_buf[512];
     int len;
     int rc;
-    ssize_t written;
 
     fs_file_t_init(&file);
     rc = fs_open(&file, json_path, FS_O_CREATE | FS_O_WRITE);
@@ -2883,15 +2882,7 @@ static int create_session_json(const char *json_path, const char *session_id,
         return -ENOMEM;
     }
 
-    written = fs_write(&file, json_buf, len);
-    if (written != len)
-    {
-        LOG_ERR("session.json write %zd!=%d", written, len);
-        fs_close(&file);
-        return -EIO;
-    }
-
-    return fs_close(&file);
+    return write_metadata_and_close(&file, json_buf, len);
 }
 
 static int update_session_json(const char *session_id, uint32_t duration_sec,
@@ -2905,7 +2896,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
     char mode_str[16] = "normal";
     int len;
     int rc;
-    ssize_t bytes_read, written;
+    ssize_t bytes_read;
 
     rc = build_session_metadata_path(session_id, json_path, sizeof(json_path));
     if (rc != 0) {
@@ -2925,11 +2916,11 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
     if (rc == 0)
     {
         bytes_read = fs_read(&file, json_buf, sizeof(json_buf) - 1);
-        fs_close(&file);
+        int close_rc = fs_close(&file);
 
-        if (bytes_read < 0) {
+        if (bytes_read < 0 || close_rc) {
             k_mutex_unlock(&session_json_mutex);
-            return (int)bytes_read;
+            return bytes_read < 0 ? (int)bytes_read : close_rc;
         }
         if (bytes_read > 0)
         {
@@ -3022,16 +3013,7 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
         return -ENOMEM;
     }
 
-    written = fs_write(&file, json_buf, len);
-    if (written != len)
-    {
-        LOG_ERR("session.json write %zd!=%d", written, len);
-        fs_close(&file);
-        k_mutex_unlock(&session_json_mutex);
-        return -EIO;
-    }
-
-    rc = fs_close(&file);
+    rc = write_metadata_and_close(&file, json_buf, len);
     k_mutex_unlock(&session_json_mutex);
     return rc;
 }
