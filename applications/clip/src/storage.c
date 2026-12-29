@@ -117,7 +117,9 @@ static uint32_t closed_frames;
 
 /* Publish the FAT length at complete packet boundaries. The SD writer
  * owns the handle throughout, including during this synchronous flush. */
-#define RECORDING_SYNC_FRAMES (10000U / AUDIO_FRAME_MS)
+#define RECORDING_SYNC_FRAMES (3000U / AUDIO_FRAME_MS)
+/* Keep statvfs near its previous 10 s cadence, on a synced frame. */
+#define RECORDING_SPACE_FRAMES (3U * RECORDING_SYNC_FRAMES)
 
 /* Statistics */
 static uint32_t total_chunks = 0;
@@ -1300,7 +1302,7 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
     total_bytes += len + 2;
     /* The frame is durable. Stop normally at the reserve, without
      * marking this segment damaged or replaying its last packet. */
-    return file->frames_written % RECORDING_SYNC_FRAMES == 0 ?
+    return file->frames_written % RECORDING_SPACE_FRAMES == 0 ?
            recording_space_status() : 0;
 }
 

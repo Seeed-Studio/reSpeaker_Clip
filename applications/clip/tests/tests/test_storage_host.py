@@ -17,7 +17,11 @@ def test_storage_faults_and_paging(tmp_path):
     header = (Path(__file__).parents[2] / "include/audio.h").read_text()
     limit = re.search(r"^#define AUDIO_MAX_PACKET_SIZE\s+\d+", header, re.M)
     scan = (Path(__file__).parents[2] / "include/opus_frame_scan.h").read_text()
-    routines = [limit.group(), scan[scan.index("struct opus_frame_scan {"):]]
+    cadence = [re.search(rf"^#define {name}\s+.+$", source, re.M).group()
+               for name, source in (("AUDIO_FRAME_MS", header),
+                                    ("RECORDING_SYNC_FRAMES", src),
+                                    ("RECORDING_SPACE_FRAMES", src))]
+    routines = [*cadence, limit.group(), scan[scan.index("struct opus_frame_scan {"):]]
     for name in ("storage_is_full", "recording_space_status", "flush_write_buffer",
                  "storage_write_frame", "storage_close_file", "metadata_recording",
                  "storage_get_session_info", "add_session_id", "storage_list_id_page", "session_reclaimable",
