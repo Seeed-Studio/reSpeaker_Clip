@@ -1914,10 +1914,31 @@ int storage_get_session_info(const char *session_id, struct storage_session_info
     if (rc == 0)
     {
         bytes_read = fs_read(&file, json_buf, sizeof(json_buf) - 1);
-        fs_close(&file);
+        bool torn = bytes_read >= 0 && !memchr(json_buf, '}', bytes_read);
+        if (torn) {
+            /* A short read or a larger legacy document is not evidence of
+             * a torn write. Only repair a confirmed end of file. */
+            char extra;
+            ssize_t more = fs_read(&file, &extra, 1);
+            if (more < 0) {
+                bytes_read = more;
+            } else if (more > 0) {
+                torn = false;
+                if (bytes_read < (ssize_t)sizeof(json_buf) - 1) {
+                    bytes_read = -EIO;
+                }
+            }
+        }
+        int close_rc = fs_close(&file);
+        if (bytes_read < 0 || close_rc) {
+            return bytes_read < 0 ? (int)bytes_read : close_rc;
+        }
 
-        if (bytes_read > 0)
-        {
+        if (torn) {
+            /* Even a plausible files/synced prefix can predate the last
+             * segment. Recount from disk without trusting its checkpoint. */
+            unsettled = true;
+        } else if (bytes_read > 0) {
             json_buf[bytes_read] = '\0';
 
             /* Simple JSON parsing */
@@ -2274,10 +2295,13 @@ static bool session_json_unsynced(const char *session_dir)
      * reboot with unsynced audio). */
     n = fs_read(&file, buf, sizeof(scan_json_buf) - 1);
     fs_close(&file);
-    if (n <= 0) {
+    if (n < 0) {
         return false;
     }
     buf[n] = 0;
+    if (n < (ssize_t)sizeof(scan_json_buf) - 1 && !strchr(buf, '}')) {
+        return true;  /* Incomplete metadata needs a session scan. */
+    }
 
     char *p = strstr(buf, "\"files\":");
     if (p) {
@@ -3027,6 +3051,16 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
         if (bytes_read > 0)
         {
             json_buf[bytes_read] = '\0';
+
+            if (state == SESSION_RECOVERED && !strchr(json_buf, '}')) {
+                /* The last token might be half a number or string. */
+                char *comma = strrchr(json_buf, ',');
+                if (comma) {
+                    *comma = '\0';
+                } else {
+                    json_buf[0] = '\0';
+                }
+            }
 
             /* Parse and preserve channels, sample_rate, mode, synced */
             char *p;

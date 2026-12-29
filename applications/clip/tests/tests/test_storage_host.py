@@ -20,7 +20,7 @@ def test_storage_faults_and_paging(tmp_path):
     routines = [limit.group(), scan[scan.index("struct opus_frame_scan {"):]]
     for name in ("storage_is_full", "recording_space_status", "flush_write_buffer",
                  "storage_write_frame", "storage_close_file", "metadata_recording",
-                 "add_session_id", "storage_list_id_page", "session_reclaimable",
+                 "storage_get_session_info", "add_session_id", "storage_list_id_page", "session_reclaimable",
                  "note_completed_file", "update_sync_count", "transfer_read_valid"):
         match = re.search(
             rf"^(?:static )?(?:bool|void|int) {name}\([^;{{}}]*\)\s*\n{{.*?^}}",

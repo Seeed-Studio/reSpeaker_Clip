@@ -38,7 +38,7 @@ static char write_buffer[32];
 static bool segment_failed, sd_full, sd_mounted = true;
 static int fs_write(int *f, char *b, unsigned n) { writes++; return write_rc; }
 static int fs_sync(int *f) { syncs++; return sync_rc; }
-static int fs_close(int *f) { closes++; return close_rc; }
+static int fs_close(void *f) { closes++; return close_rc; }
 static void k_sem_give(int *s) { ++*s; }
 static int build_bucket_session_dir(const char *s, char *p, size_t n)
 {
@@ -79,6 +79,39 @@ static void *k_malloc(size_t bytes)
     return malloc(bytes);
 }
 static void k_free(void *p) { allocated--; free(p); }
+struct storage_session_info {
+    char session_id[16], mode[16];
+    uint32_t duration_sec, file_count, synced_files;
+    uint64_t total_bytes;
+    uint8_t channels, sample_rate_khz;
+    bool sync_confirmed;
+};
+struct fs_file_t { size_t pos; };
+static size_t length, read_limit = 512;
+static const char *json;
+static int repairs;
+#define fs_file_t_init(f) ((f)->pos = 0)
+#define fs_open(f,p,m) 0
+#define validate_session_id(id) 0
+#define build_session_metadata_path build_bucket_session_dir
+#define session_is_live(id) recording
+#define storage_card_hold() ((void)0)
+#define storage_card_release() ((void)0)
+static ssize_t fs_read(struct fs_file_t *file, char *buf, size_t len)
+{
+    size_t n = MIN(MIN(length - file->pos, len), read_limit);
+    memcpy(buf, json + file->pos, n);
+    file->pos += n;
+    return n;
+}
+static void settle_interrupted_session(struct storage_session_info *info,
+                                       uint32_t closed, uint64_t bytes,
+                                       uint8_t *scratch, size_t capacity)
+{
+    assert(!closed && !bytes && !info->sync_confirmed && !info->synced_files);
+    assert(info->file_count == 1 && info->total_bytes == 42);
+    repairs++;
+}
 #include "storage.inc"
 
 static int rows;
@@ -161,8 +194,38 @@ static void check_checkpoint(int failure)
     assert(storage_close_file(&f) == failure && writes == 1);
 }
 
+static void check_torn_session(void)
+{
+    struct storage_session_info info;
+    chunk = "0001.opus";
+    json = "{\"files\":2,\"size\":100,\"synced\":2,\"recording\":false}";
+    for (length = 0; length < strlen(json); length++) {
+        repairs = 0;
+        assert(!storage_get_session_info("s", &info));
+        assert(repairs == 1);
+    }
+    repairs = 0;
+    assert(!storage_get_session_info("s", &info));
+    assert(info.sync_confirmed && info.synced_files == 2 && !repairs);
+    read_limit = 12;
+    assert(storage_get_session_info("s", &info) == -EIO && !repairs);
+    read_limit = 512;
+    length--;
+    recording = true;
+    assert(!storage_get_session_info("s", &info) && !repairs);
+    recording = false;
+    close_rc = -EIO;
+    assert(storage_get_session_info("s", &info) == -EIO && !repairs);
+    close_rc = 0;
+    json = "{\"files\":2}";
+    length = strlen(json);
+    assert(!storage_get_session_info("s", &info));
+    assert(info.synced_files == 2 && !info.sync_confirmed && !repairs);
+}
+
 int main(void)
 {
+    check_torn_session();
     check_checkpoint(0);
     check_checkpoint(-EIO);
     free_space_mb = 50;
