@@ -797,7 +797,16 @@ AT+DOWNLOAD=<session_id>
 **Request (Single File / Resume):**
 ```
 AT+DOWNLOAD=<session_id>:<filename>
+AT+DOWNLOAD=<session_id>:<filename>:<offset>:<prefix_crc32>
 ```
+
+For a finished recording, the optional decimal byte offset must be positive and
+smaller than the file size. Send the IEEE CRC32 of the first `offset` bytes as
+eight hexadecimal digits. The device reads and checks those bytes on the SD
+card before sending the suffix over BLE or Wi-Fi. A matching response includes
+`state`, `session`, `file` and the accepted numeric `offset`. An invalid offset,
+missing file or CRC mismatch fails the request. The file-only form retains its
+existing behavior. See [byte resume](ble-file-transfer.md#byte-resume).
 
 **Examples:**
 ```

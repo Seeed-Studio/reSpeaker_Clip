@@ -221,13 +221,13 @@ static void *ble_transport_get_conn(void)
 }
 
 static int ble_transport_send_file_start(const char *session_id,
-                                          const char *filename, uint32_t size)
+                                          const char *filename, uint32_t size, uint32_t prefix_crc)
 {
     ARG_UNUSED(session_id);
 
     /* Reset per-file state */
     next_seq = 0;
-    current_file_crc = 0;
+    current_file_crc = prefix_crc;
 
     uint8_t frame[128];
     int frame_len = build_file_start_frame(frame, filename, size);

@@ -2301,12 +2301,33 @@ static int cmd_marks_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 }
 
 /* DOWNLOAD Command Handler - Start file transfer */
+/* Decimal byte offset and eight hex digits of IEEE CRC32. */
+static bool parse_resume_prefix(const char *text, uint32_t *offset, uint32_t *crc)
+{
+    size_t digits = strspn(text, "0123456789");
+    if (!digits || digits > 10 || text[digits] != ':') {
+        return false;
+    }
+    const char *hex = text + digits + 1;
+    if (strlen(hex) != 8 || strspn(hex, "0123456789abcdefABCDEF") != 8) {
+        return false;
+    }
+    uint64_t n = strtoull(text, NULL, 10);
+    if (!n || n > UINT32_MAX) {
+        return false;
+    }
+    *offset = (uint32_t)n;
+    *crc = (uint32_t)strtoul(hex, NULL, 16);
+    return true;
+}
+
 static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     /*
      * AT+DOWNLOAD command formats:
      * 1. AT+DOWNLOAD=<session_id> - Transfer entire session
-     * 2. AT+DOWNLOAD=<session_id>:<filename> - Transfer single file
+     * 2. AT+DOWNLOAD=<session_id>:<filename> - Start with this file
+     * 3. AT+DOWNLOAD=<session_id>:<filename>:<offset>:<prefix_crc32>
      *
      * Response: {"ok":true,"data":{"state":"transmitting","session":"...","file":"...","total":X}}
      */
@@ -2329,12 +2350,19 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
     char *colon = strchr(args_copy, ':');
     char *session_id = args_copy;
     char *filename = NULL;
+    uint32_t offset = 0, crc = 0;
 
     if (colon) {
         *colon = '\0';
         filename = colon + 1;
-        if (strchr(filename, ':') != NULL ||
-            !is_valid_download_filename(filename)) {
+        char *prefix = strchr(filename, ':');
+        if (prefix) {
+            *prefix++ = '\0';
+            if (!parse_resume_prefix(prefix, &offset, &crc)) {
+                return create_json_response(false, "Invalid resume prefix", NULL, response, len);
+            }
+        }
+        if (!is_valid_download_filename(filename)) {
             return create_json_response(false, "Invalid download filename", NULL,
                                         response, len);
         }
@@ -2422,13 +2450,15 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
     int err;
     if (filename) {
         /* Resume from specific file — transfer all remaining files */
-        err = transfer_resume_from(session_id, filename, tp);
+        err = transfer_resume_from(session_id, filename, tp, offset, crc);
     } else {
         /* Transfer entire session */
         err = transfer_start(session_id, NULL, tp);
     }
     if (err) {
         const char *msg = "Failed to start transfer";
+        if (err == -ERANGE) msg = "Invalid resume offset";
+        if (err == -EBADMSG) msg = "Resume prefix CRC mismatch";
         if (err == -ENOENT) msg = "Session or file not found";
         if (err == -EBUSY) msg = "Transfer already in progress";
         if (err == -ENOTCONN) msg = "No transport available";
@@ -2440,7 +2470,11 @@ static int cmd_download_handler(struct at_cmd_ctx *ctx, char *response, size_t l
     transfer_get_progress(&info);
 
     char data[256];
-    if (filename) {
+    if (offset) {
+        snprintf(data, sizeof(data),
+                 "{\"state\":\"transmitting\",\"session\":\"%s\",\"file\":\"%s\",\"offset\":%u}",
+                 session_id, filename, offset);
+    } else if (filename) {
         snprintf(data, sizeof(data),
                  "{\"state\":\"transmitting\",\"session\":\"%s\",\"file\":\"%s\",\"total\":%u,\"bytes\":%u}",
                  info.session_id, info.current_file, (unsigned int)info.total_files,

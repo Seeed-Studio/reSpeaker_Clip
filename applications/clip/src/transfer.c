@@ -6,6 +6,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/fs/fs.h>
+#include <zephyr/sys/crc.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,6 +67,19 @@ static int chunk_count = 0;
 static atomic_t transfer_pause_requested = ATOMIC_INIT(0);
 static atomic_t transfer_cancel_requested = ATOMIC_INIT(0);
 static atomic_t transfer_complete_sent = ATOMIC_INIT(0);
+
+/* The prefix snapshot also covers offsets inside a length header or
+ * payload. Restore it when a UDP retry restarts the same suffix. */
+static struct opus_frame_scan frame_scan;
+static struct {
+    uint32_t index, offset, crc;
+    struct opus_frame_scan scan;
+} resume_prefix;
+
+static uint32_t file_offset(void)
+{
+    return current_transfer.file_index == resume_prefix.index ? resume_prefix.offset : 0;
+}
 
 /* Forward declarations */
 static void transfer_thread_main(void *, void *, void *);
@@ -149,6 +163,9 @@ static int transfer_busy_check(const char *session_id, struct transport *tp)
 {
     if (!transfer_is_active() || !transfer_link_ready()) {
         return -EALREADY;
+    }
+    if (resume_prefix.offset) {
+        return -EBUSY;
     }
     bool same_leg =
         current_transfer.state == TRANSFER_STATE_TRANSMITTING &&
@@ -235,6 +252,7 @@ static bool session_is_being_recorded(const char *session_id)
 
 int transfer_init(void)
 {
+    memset(&resume_prefix, 0, sizeof(resume_prefix));
     memset(&current_transfer, 0, sizeof(current_transfer));
     memset(last_transferred_file, 0, sizeof(last_transferred_file));
 
@@ -368,6 +386,7 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
     }
 
     /* Initialize transfer state */
+    memset(&resume_prefix, 0, sizeof(resume_prefix));
     memset(&current_transfer, 0, sizeof(current_transfer));
     memset(last_transferred_file, 0, sizeof(last_transferred_file));
     consecutive_file_errors = 0;
@@ -436,7 +455,56 @@ fail:
     return err;
 }
 
-int transfer_resume_from(const char *session_id, const char *start_file, struct transport *tp)
+/* Caller owns transfer_idle_sem, including the fixed-size chunk buffer.
+ * Check the local prefix before allowing a tail to advance sync state. */
+static int verify_resume_prefix(const char *session, uint32_t index, uint32_t offset,
+                                uint32_t expected, struct transport *tp, atomic_val_t gen)
+{
+    char path[STORAGE_PATH_MAX];
+    struct fs_dirent entry;
+    struct fs_file_t file;
+    int rc = build_transfer_path(path, sizeof(path), session, index);
+    if (rc || (rc = fs_stat(path, &entry)) != 0) {
+        return rc;
+    }
+    if (offset >= entry.size) {
+        return -ERANGE;
+    }
+    fs_file_t_init(&file);
+    rc = fs_open(&file, path, FS_O_READ);
+    if (rc) {
+        return rc;
+    }
+    uint32_t crc = 0;
+    for (uint32_t left = offset; left;) {
+        if (atomic_get(&transfer_stopping) || !link_ready(tp, gen)) {
+            rc = -ENOTCONN;
+            break;
+        }
+        ssize_t n = fs_read(&file, chunk_buffer, MIN(left, sizeof(chunk_buffer)));
+        if (n <= 0) {
+            rc = n ? (int)n : -EIO;
+            break;
+        }
+        crc = crc32_ieee_update(crc, chunk_buffer, n);
+        scan_opus_chunk(&resume_prefix.scan, chunk_buffer, n);
+        left -= n;
+    }
+    int close_rc = fs_close(&file);
+    if (rc || close_rc) {
+        return rc ? rc : close_rc;
+    }
+    if (crc != expected) {
+        return -EBADMSG;
+    }
+    resume_prefix.index = index;
+    resume_prefix.offset = offset;
+    resume_prefix.crc = crc;
+    return 0;
+}
+
+int transfer_resume_from(const char *session_id, const char *start_file, struct transport *tp,
+                         uint32_t offset, uint32_t prefix_crc)
 {
     int err;
 
@@ -464,6 +532,9 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
     /* Busy/idempotent gate: 0 = re-issue of the running transfer
      * (answer OK), -EBUSY = other active transfer, -EALREADY = free. */
     int busy = transfer_busy_check(session_id, tp);
+    if (!busy && offset) {
+        busy = -EBUSY;
+    }
     if (busy != -EALREADY) {
         clip_cpu_boost_release();
         return busy;
@@ -517,6 +588,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
     }
 
     /* Initialize transfer state */
+    memset(&resume_prefix, 0, sizeof(resume_prefix));
     memset(&current_transfer, 0, sizeof(current_transfer));
     consecutive_file_errors = 0;
     chunk_count = 0;
@@ -541,6 +613,16 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
 
     /* Extract number from filename (e.g., "0023.opus" -> 23) */
     int start_num = atoi(start_file);
+    if (offset) {
+        if (current_transfer.continuous || start_num > (int)current_transfer.total_files) {
+            err = -ERANGE;
+            goto fail;
+        }
+        err = verify_resume_prefix(session_id, start_num, offset, prefix_crc, tp, generation);
+        if (err) {
+            goto fail;
+        }
+    }
     if (start_num > 0 && start_num <= (int)current_transfer.total_files) {
         current_transfer.file_index = start_num - 1;
         LOG_DBG("Starting from file %s (index=%u)", start_file, current_transfer.file_index);
@@ -635,8 +717,6 @@ uint32_t transfer_get_total_files(void)
 
     return current_transfer.total_files;
 }
-
-static struct opus_frame_scan frame_scan;
 
 /* File numbers may jump after a resume, a missing file or an empty
  * segment. Only a contiguous run can extend the persisted prefix. */
@@ -976,7 +1056,7 @@ process_next_file:
                                 current_transport->ops->repair_missing) {
                                 int sr = current_transport->ops->repair_missing(
                                     &transfer_file,
-                                    current_transfer.total_bytes, repair_pace);
+                                    current_transfer.total_bytes, repair_pace, file_offset());
                                 if (sr < 0) {
                                     break;  /* fatal send error */
                                 }
@@ -985,11 +1065,12 @@ process_next_file:
 
                             if (!did_selective) {
                                 /* Whole-file retransmit (legacy / no bitmap). */
-                                if (fs_seek(&transfer_file, 0, FS_SEEK_SET) != 0) {
+                                if (fs_seek(&transfer_file, file_offset(), FS_SEEK_SET) != 0) {
                                     LOG_ERR("Cannot rewind file for retransmit");
                                     break;
                                 }
-                                current_transfer.bytes_transferred = 0;
+                                current_transfer.bytes_transferred = file_offset();
+                                frame_scan = resume_prefix.scan;
 
                                 /* Resend FILE_START (will reset transport file state) */
                                 if (send_file_ready_event(current_transfer.session_id,
@@ -1317,7 +1398,16 @@ open_file:
     current_transfer.file_index++;
     transfer_file_open = true;
     current_transfer.total_bytes = entry.size;
-    current_transfer.bytes_transferred = 0;  /* Reset for accurate rate calculation */
+    current_transfer.bytes_transferred = file_offset();
+    if (file_offset()) {
+        if (file_offset() >= entry.size || fs_seek(&transfer_file, file_offset(), FS_SEEK_SET)) {
+            fs_close(&transfer_file);
+            transfer_file_open = false;
+            current_transfer.file_index--;
+            return -EIO;
+        }
+        frame_scan = resume_prefix.scan;
+    }
     file_transfer_start_ms = k_uptime_get();
 
     LOG_INF("sending: %s (%u KB)", current_transfer.current_file, (uint32_t)entry.size/1024);
@@ -1413,7 +1503,8 @@ static int send_file_ready_event(const char *session_id, const char *filename, u
     if (!transfer_link_ready() || !current_transport->ops->send_file_start) {
         return -ENOTCONN;
     }
-    return current_transport->ops->send_file_start(session_id, filename, (uint32_t)size);
+    return current_transport->ops->send_file_start(session_id, filename, (uint32_t)size,
+                                                    file_offset() ? resume_prefix.crc : 0);
 }
 
 static int send_file_complete_event(const char *filename)

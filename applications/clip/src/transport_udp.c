@@ -67,8 +67,8 @@ static uint32_t current_file_crc;
 static int udp_send(const uint8_t *data, uint16_t len);
 static int udp_send_file_data_impl(const uint8_t *data, uint16_t len);
 static int udp_send_file_data_at(uint16_t seq, const uint8_t *data, uint16_t len);
-static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us);
-static int udp_send_file_start_impl(const char *session_id, const char *filename, uint32_t size);
+static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us, uint32_t base);
+static int udp_send_file_start_impl(const char *session_id, const char *filename, uint32_t size, uint32_t prefix_crc);
 static int udp_send_file_end_impl(const char *filename);
 static int udp_send_transfer_done_impl(const char *session_id, uint32_t file_count);
 static bool udp_is_connected(void);
@@ -348,7 +348,7 @@ static int udp_send_file_data_at(uint16_t seq, const uint8_t *data, uint16_t len
  * with @p pace_us between frames. Does not touch current_file_crc (already
  * final). Returns the number of frames retransmitted, or a negative error.
  */
-static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us)
+static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us, uint32_t base)
 {
     if (!udp_ready) {
         return -ENOTCONN;
@@ -368,9 +368,10 @@ static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32
         }
 
         uint32_t off = (uint32_t)seq * UDP_MAX_DATA_PER_FRAME;
-        if (off >= file_size) {
+        if (base >= file_size || off >= file_size - base) {
             break;  /* seq beyond file */
         }
+        off += base;
         uint16_t flen = UDP_MAX_DATA_PER_FRAME;
         if (off + flen > file_size) {
             flen = (uint16_t)(file_size - off);  /* last (short) frame */
@@ -399,7 +400,7 @@ static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32
     return resent;
 }
 
-static int udp_send_file_start_impl(const char *session_id, const char *filename, uint32_t size)
+static int udp_send_file_start_impl(const char *session_id, const char *filename, uint32_t size, uint32_t prefix_crc)
 {
     ARG_UNUSED(session_id);
 
@@ -409,6 +410,7 @@ static int udp_send_file_start_impl(const char *session_id, const char *filename
 
     /* Reset file state */
     transport_udp_reset_file_state();
+    current_file_crc = prefix_crc;
 
     /* Build and send frame (fire-and-forget) */
     uint8_t frame[128];
@@ -561,7 +563,7 @@ int transport_udp_send_file_data(const uint8_t *data, uint16_t len)
 
 int transport_udp_send_file_start(const char *filename, uint32_t file_size)
 {
-    return udp_send_file_start_impl(NULL, filename, file_size);
+    return udp_send_file_start_impl(NULL, filename, file_size, 0);
 }
 
 int transport_udp_send_file_end(void)

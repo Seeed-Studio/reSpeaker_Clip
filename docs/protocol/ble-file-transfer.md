@@ -261,6 +261,23 @@ AT+DOWNLOAD=20260326120000:0016.opus
 → {"ok":true}
 ```
 
+#### Byte resume
+
+With firmware supporting byte resume, a receiver can reconnect over BLE or
+UDP and request the remaining bytes of a closed recording. Keep only a
+contiguous prefix. If its length is `n`, compute `zlib.crc32(prefix)` and send
+`AT+DOWNLOAD=<session_id>:<start_file>:<n>:<crc32>` with the CRC as eight hex
+digits. Check that the response echoes `offset` equal to `n`. If the request
+fails, keep the local prefix or explicitly restart the file.
+
+- `FILE_START` still declares the full size. DATA sequence zero starts at
+  byte `n`. The prefix may end inside an Opus frame.
+- `FILE_END` carries the CRC32 of the entire file including the prefix.
+  Verify the complete size and CRC before publishing the result.
+- Later files in the same session start at byte zero. No new state file is
+  required on the card. A partial download never advances the synced count
+  for that file.
+
 ### 4.7 Continuous Sync (Real-time)
 
 When the device is actively recording, the client can start a transfer that continues until recording stops. This enables real-time file download during recording.

@@ -383,3 +383,12 @@ Both server (Zephyr) and client (Python) must use the **same algorithm**:
 | Lost FILE_END | Client timeout waiting for FILE_END | Server retries FILE_END |
 | Lost FILE_ACK | Server timeout waiting for FILE_ACK | Server retries FILE_END |
 | Connection lost | Heartbeat timeout (30s) | Server resets transport state |
+
+
+### Resuming inside a file
+
+Use the [byte resume command](ble-file-transfer.md#byte-resume) with a
+contiguous local prefix. Selective repair uses sequence numbers relative to
+the suffix. Sequence `s` starts at `offset + s * 1024` and the bitmap covers
+`ceil((file_size - offset) / 1024)` packets. A full retry of that suffix
+starts at the same offset. The final CRC covers the whole file.

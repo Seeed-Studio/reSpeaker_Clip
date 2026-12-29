@@ -12,6 +12,7 @@ struct transport { int type, generation; bool ready; struct ops *ops; };
 static struct transport *current_transport;
 static struct { int state; char session_id[16]; } current_transfer;
 static bool transfer_is_active(void) { return current_transfer.state == 1; }
+static struct { unsigned offset; } resume_prefix;
 static int wakes;
 typedef int atomic_t;
 #define atomic_set(p,v) (*(p) = (v))

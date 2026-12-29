@@ -186,7 +186,7 @@ int transport_send_file_start(const char *session_id, const char *filename, uint
         return -ENOTSUP;
     }
 
-    return tp->ops->send_file_start(session_id, filename, size);
+    return tp->ops->send_file_start(session_id, filename, size, 0);
 }
 
 /* Send file end event through active transport */

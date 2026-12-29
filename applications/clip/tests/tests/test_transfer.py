@@ -150,6 +150,23 @@ class TestDownload:
         finally:
             await commands.delete_session(sid)
 
+    async def test_resume_inside_file(self, device: ClipDevice, recording_session):
+        sid = recording_session.id
+        name = "0001.opus"
+        full = await download(device, f"AT+DOWNLOAD={sid}")
+        raw = is_one_clean_file(full, sid, name, recording_session.size)
+        cmd = f"AT+DOWNLOAD={sid}:{name}:"
+        offset = len(raw) // 2 + 1
+        crc = zlib.crc32(raw[:offset])
+        for bad in ("-1:00000000", "4294967296:00000000", "5:xyz",
+                    f"{len(raw)}:00000000", f"{offset}:{crc ^ 1:08x}"):
+            refused(await device.send_command(cmd + bad))
+        frames = await download(device, cmd + f"{offset}:{crc:08x}")
+        assert frames[0] == full[0]
+        assert frames[-2:] == full[-2:]
+        assert [f["seq"] for f in frames[1:-2]] == list(range(len(frames) - 3))
+        assert body_of(frames) == raw[offset:]
+
     async def test_resume_from_a_file(self, device: ClipDevice, recording_session):
         """``AT+DOWNLOAD=<session>:<file>`` sends that file and the rest."""
         session_id, size = recording_session.id, recording_session.size

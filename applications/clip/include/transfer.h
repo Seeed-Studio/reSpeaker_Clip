@@ -84,9 +84,12 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
  * @param session_id Session ID to transfer
  * @param start_file Filename to start from (this file and after will be transferred)
  * @param tp Transport for sending data (NULL to use active transport)
+ * @param offset Verified prefix length in bytes, or zero for file-level resume
+ * @param prefix_crc IEEE CRC32 of the prefix when offset is nonzero
  * @return 0 on success, negative error code on failure
  */
-int transfer_resume_from(const char *session_id, const char *start_file, struct transport *tp);
+int transfer_resume_from(const char *session_id, const char *start_file, struct transport *tp,
+                         uint32_t offset, uint32_t prefix_crc);
 
 /**
  * @brief Cancel ongoing transfer

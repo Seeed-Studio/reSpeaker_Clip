@@ -75,9 +75,10 @@ struct transport_ops {
      * @param file      Open file being transferred
      * @param file_size File size in bytes (for seq→offset + last-frame length)
      * @param pace_us   Inter-frame delay during repair (0 = full speed)
+     * @param base      First file byte covered by sequence zero
      * @return Frames retransmitted on success (≥0), negative error code on failure
      */
-    int (*repair_missing)(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us);
+    int (*repair_missing)(struct fs_file_t *file, uint32_t file_size, uint32_t pace_us, uint32_t base);
 
     /**
      * @brief Send file start event (called before file data)
@@ -85,9 +86,11 @@ struct transport_ops {
      * @param session_id Session ID
      * @param filename Filename
      * @param size File size in bytes
+     * @param prefix_crc CRC32 seed for the already verified prefix, zero for a full file
      * @return 0 on success, negative error code on failure
      */
-    int (*send_file_start)(const char *session_id, const char *filename, uint32_t size);
+    int (*send_file_start)(const char *session_id, const char *filename, uint32_t size,
+                           uint32_t prefix_crc);
 
     /**
      * @brief Send file complete event (called after file data)
