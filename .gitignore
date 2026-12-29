@@ -66,3 +66,7 @@ outputs/
 docs/node_modules/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+
+# Local audio test reports and measurements
+/applications/clip/tests/audio_test/report/
+/applications/clip/tests/audio_test/results/
