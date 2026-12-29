@@ -46,7 +46,9 @@ static uint16_t udp_stream_seq;
 
 /* FILE_ACK signaling: recv thread notifies via notify_file_ack() */
 static struct k_sem file_ack_sem;
-static volatile int8_t file_ack_result;  /* -1=none, 0=OK, 1=NACK */
+static K_MUTEX_DEFINE(file_ack_lock);
+static bool file_ack_pending;
+static int8_t file_ack_result;  /* -1=none, 0=OK, 1=NACK */
 
 /* Selective-repeat: missing-seq bitmap from the last NACK.
  * nack_bitmap_len == 0 means "no bitmap" → caller retransmits whole file. */
@@ -153,25 +155,33 @@ static int raw_sendto(const void *buf, size_t len)
 /* FILE_ACK waiting                                                            */
 /* ========================================================================== */
 
-/**
- * Wait for FILE_ACK from client after sending FILE_END.
- * Does NOT read from the socket — waits for notify_file_ack() to signal.
- */
-static int wait_for_file_ack(int timeout_ms)
+/* Arm before sendto: a fast client can reply before sendto returns.
+ * Only the first reply in this window owns the repair bitmap. */
+static void arm_file_ack(void)
 {
-    /* Reset state before waiting */
+    k_mutex_lock(&file_ack_lock, K_FOREVER);
+    k_sem_reset(&file_ack_sem);
     file_ack_result = -1;
     nack_bitmap_len = 0;
-    k_sem_reset(&file_ack_sem);
+    file_ack_pending = true;
+    k_mutex_unlock(&file_ack_lock);
+}
 
-    if (k_sem_take(&file_ack_sem, K_MSEC(timeout_ms)) != 0) {
+static int wait_for_file_ack(int timeout_ms)
+{
+    int rc = k_sem_take(&file_ack_sem, K_MSEC(timeout_ms));
+
+    k_mutex_lock(&file_ack_lock, K_FOREVER);
+    file_ack_pending = false;
+    int result = file_ack_result;
+    k_mutex_unlock(&file_ack_lock);
+    if (!udp_ready || (!rc && result < 0)) {
+        return -ENOTCONN;
+    }
+    if (rc) {
         return -ETIMEDOUT;
     }
-
-    if (file_ack_result == 0) {
-        return 0;  /* CRC OK */
-    }
-    return -EAGAIN;  /* NACK */
+    return result == 0 ? 0 : -EAGAIN;
 }
 
 /* ========================================================================== */
@@ -366,7 +376,7 @@ static int udp_repair_missing(struct fs_file_t *file, uint32_t file_size, uint32
             return -EIO;
         }
         ssize_t n = fs_read(file, fbuf, flen);
-        if (n <= 0) {
+        if (n != flen) {
             return -EIO;
         }
 
@@ -434,8 +444,10 @@ static int udp_send_file_end_impl(const char *filename)
 
     /* Retry loop: send FILE_END and wait for FILE_ACK */
     for (int retry = 0; retry < FILE_END_RETRIES; retry++) {
+        arm_file_ack();
         int ret = raw_sendto(frame, frame_len);
         if (ret < 0) {
+            (void)wait_for_file_ack(0);
             if (!udp_ready) {
                 return -ENOTCONN;
             }
@@ -444,6 +456,9 @@ static int udp_send_file_end_impl(const char *filename)
         }
 
         int ack_ret = wait_for_file_ack(FILE_ACK_TIMEOUT);
+        if (ack_ret == -ENOTCONN) {
+            return ack_ret;
+        }
         if (ack_ret == 0) {
             return 0;  /* CRC OK */
         }
@@ -516,8 +531,11 @@ int transport_udp_init(void)
 void transport_udp_reset_file_state(void)
 {
     next_seq = 0;
+    k_mutex_lock(&file_ack_lock, K_FOREVER);
+    file_ack_pending = false;
     file_ack_result = -1;
     k_sem_reset(&file_ack_sem);
+    k_mutex_unlock(&file_ack_lock);
 
     current_file_crc = 0;
 }
@@ -636,7 +654,6 @@ void transport_udp_update_active(bool active)
     if (!active) {
         transport_udp_reset_file_state();
         /* Wake transfer thread if blocked waiting for FILE_ACK */
-        file_ack_result = -1;
         k_sem_give(&file_ack_sem);
     }
     update_activity();
@@ -679,6 +696,12 @@ void transport_udp_notify_file_ack(uint8_t result, const uint8_t *bitmap,
 				   uint16_t bitmap_len, uint16_t total_seqs)
 {
     update_activity();
+    k_mutex_lock(&file_ack_lock, K_FOREVER);
+    if (!file_ack_pending) {
+        k_mutex_unlock(&file_ack_lock);
+        return;
+    }
+    file_ack_pending = false;
     file_ack_result = (result == 0x00) ? 0 : 1;
     /* On NACK, keep the missing-seq bitmap for selective retransmit (if the
      * client provided one). No bitmap → caller falls back to whole-file send. */
@@ -691,6 +714,7 @@ void transport_udp_notify_file_ack(uint8_t result, const uint8_t *bitmap,
         nack_bitmap_len = 0;
     }
     k_sem_give(&file_ack_sem);
+    k_mutex_unlock(&file_ack_lock);
 }
 
 struct transport *transport_udp_get(void)
