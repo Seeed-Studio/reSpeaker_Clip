@@ -254,6 +254,26 @@ transport_register(transport_udp_get());
 
 **Audio Thread** (priority 0, stack 32768): The audio thread waits on the `audio_start_q` message queue when idle. When recording, it reads DMIC blocks, processes PCM, encodes Opus, writes to storage, and manages segment files.
 
+**Starting a recording**
+
+When the dispatcher accepts a recording request, the audio thread starts
+the microphone and encoder while the dispatcher mounts the card. Once the
+microphone is ready, the dispatcher creates the session and first file.
+The audio thread stores the earliest Opus packets in order and drains them
+into the normal write buffer before START succeeds. The session ID reflects
+when the device resolves the on-card path. A slow card can delay the reply.
+
+After codec setup the temporary buffer tries 32, 16, 8 and 4 KiB in order.
+At 8 KiB or more the encoder reserves room for 350 packets (seven seconds)
+during startup. It can use spare bytes for initial VBR bursts, then limits
+each packet to the remaining budget. At 16 KiB this can reduce the payload
+to 40 bytes per frame (16 kbit/s), at 8 KiB to 20 bytes (8 kbit/s).
+The limit ends when the file is ready. With 4 KiB only 186 packets have
+reserved space. When the buffer fills or allocation fails, capture relies on the finite DMIC
+queue. Long stalls can still cause gaps. Haptic settling and the four initial
+20 ms frames discarded for microphone startup remain outside the recording.
+RTC streaming uses its own queue and skips this preparation.
+
 **Pipeline:**
 ```
 PDM DMIC (16kHz, 2ch, 20ms frames)

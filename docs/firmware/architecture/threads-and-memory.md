@@ -119,18 +119,13 @@ The largest residents, from the map file of the debug image:
 | Joined to a router | 21.6 KB |
 | A download, over BLE or over UDP | nothing (its buffers are static) |
 
-A recording takes its heap when it starts (the encoder, then in enhanced
-mode the preprocessor) and holds it until it stops. A recording that is
-stored on the card used to take one cluster more for a moment — 16.9 KB on
-the bench card — because FatFs clears every new directory through a
-temporary heap buffer whenever its long-name working buffer is on the heap
-(`FF_USE_LFN == 3`). That buffer lives on the stack now (`CONFIG_FS_FATFS_LFN_MODE_STACK`
-with `CONFIG_FS_FATFS_MAX_LFN=64`, 130 B per call — keeping `CONFIG_FS_FATFS_REENTRANT`
-enabled, which Zephyr's Kconfig forbids under the static BSS mode), a new
-directory is written sector by sector instead, and the
-start peaks where it stays: 16.5 KB in normal mode, where it used to reach
-33.4 KB, and 51.7 KB in enhanced, where it used to reach 68.5 KB with 2.4 KB
-left. An RTC start creates no directory and never had that peak.
+The recording numbers above describe the steady codec allocation. While
+the SD card wakes, the audio thread also borrows up to 32 KiB for encoded
+packets. It retries with 16, 8 and 4 KiB on allocation failure and releases
+this buffer after draining it into the file. RTC skips this allocation.
+FatFs uses a stack buffer for long names (`CONFIG_FS_FATFS_LFN_MODE_STACK`,
+130 bytes at `CONFIG_FS_FATFS_MAX_LFN=64`) to avoid a cluster-sized heap
+allocation when creating the recording directory.
 
 That is the budget behind "recording and Wi-Fi exclude each other". Measured
 on the bench with the block lifted and the Wi-Fi up first:

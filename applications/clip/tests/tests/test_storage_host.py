@@ -8,6 +8,22 @@ import pytest
 
 
 @pytest.mark.unit
+def test_recording_prefix_order_and_errors(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/audio.c").read_text()
+    start = src.index("static int capture_prefix(void)\n{")
+    end = src.index("\n}", start) + 2
+    (tmp_path / "prefix.inc").write_text(src[start:end])
+    binary = tmp_path / "prefix"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("recording_prefix.c")), "-o", str(binary)],
+                   check=True)
+    subprocess.run([binary], check=True, timeout=5)
+
+
+@pytest.mark.unit
 def test_sd_mount_retry_policy(tmp_path):
     cc = shutil.which("cc")
     if not cc:

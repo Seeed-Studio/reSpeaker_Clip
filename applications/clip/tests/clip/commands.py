@@ -326,7 +326,7 @@ class ClipCommands:
         }
         firmware_mode = mode_mapping.get(mode, mode)
 
-        response = await self._send_and_check(f"AT+START={firmware_mode}")
+        response = await self._send_and_check(f"AT+START={firmware_mode}", timeout=10.0)
         # Session ID might be at top level or under 'data'
         session_id = response.get('session', response.get('data', {}).get('session', ''))
         return session_id

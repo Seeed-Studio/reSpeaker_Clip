@@ -378,3 +378,47 @@ class TestIdlePowerOff:
                     pass
             if was != "off":
                 await device.send_command(f"AT+LOG={was}", timeout=20)
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize("mode", ["normal", "enhanced"])
+    async def test_recording_prefix_after_idle(self, device: ClipDevice,
+                                               commands: ClipCommands, mode: str):
+        """START itself must wake the SD. Measure from the request, not its reply."""
+        from .at_reply import opus_frames
+        from .test_transfer import body_of, download
+
+        await commands.ensure_idle()
+        was = data(await device.send_command("AT+LOG?"))["log"]
+        session_id = None
+        try:
+            if was != "off":
+                ok(await device.send_command("AT+LOG=off"))
+            await total(device)
+            await asyncio.sleep(IDLE_POWEROFF_S)
+            assert data(await device.send_command("AT+STORAGE?"))["mounted"] is False
+            t0 = time.monotonic()
+            session_id = data(await device.send_command(f"AT+START={mode}", timeout=20))["session"]
+            acknowledged = time.monotonic()
+            await asyncio.sleep(2)
+            stopping = time.monotonic()
+            stop = data(await device.send_command("AT+STOP", timeout=20))
+            assert await commands.wait_for_recording_to_stop(10)
+            raw = body_of(await download(device, f"AT+DOWNLOAD={session_id}"))
+            frames = len(opus_frames(raw))
+            elapsed = stopping - t0
+            print(f"{mode} START reply {acknowledged-t0:.3f}s, elapsed {elapsed:.3f}s, "
+                  f"{frames} frames, audio {frames*0.02:.3f}s")
+            wake = data(await device.send_command("AT+STORAGE?"))
+            print("SD wake", wake)
+            assert wake["mounted"] and 1 <= wake["mount_attempts"] <= 3
+            assert wake["mount_ms"] >= 100
+            assert (wake["mount_error"] == 0) == (wake["mount_attempts"] == 1)
+            assert frames == stop["frames"]
+            # Includes BLE command latency, mic power-up and four discarded frames.
+            assert abs(elapsed - frames * 0.02) < 0.50
+        finally:
+            if session_id:
+                await commands.ensure_idle()
+                await commands.delete_session(session_id)
+            if was != "off":
+                await device.send_command(f"AT+LOG={was}", timeout=20)

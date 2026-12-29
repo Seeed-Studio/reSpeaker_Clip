@@ -958,31 +958,16 @@ static enum clip_event_result execute_transition(enum clip_event event,
             return CLIP_EVENT_OK;
         }
 
-        /* SD may be idle-powered-off — bring it up before recording writes */
-        err = storage_ensure_mounted();
-        if (err) {
-            LOG_ERR("storage_ensure_mounted failed: %d", err);
-            display_post_error("Cannot Record", "SD Card Error");
-            return CLIP_EVENT_ERROR;
-        }
-
-        /* Refuse recording if storage is (near) full */
-        struct storage_stats st;
-        storage_get_stats(&st);   /* refresh free/total */
-        if (storage_is_full()) {
-            LOG_DBG("Storage full, refusing recording");
-            display_post_error("Cannot Record", "Storage Full");
-            ble_notify_event("storage", "full");
-            return CLIP_EVENT_ERROR;
-        }
-
+        /* The audio thread captures while this dispatcher prepares SD. */
         err = audio_start_recording(AUDIO_MODE_MERGE);
         if (err) {
             if (err == -EBUSY) {
                 return CLIP_EVENT_BUSY;
             }
             LOG_ERR("audio_start_recording failed: %d", err);
-            display_post_error("Cannot Record", "Try Again");
+            bool full = err == -ENOSPC;
+            display_post_error("Cannot Record", full ? "Storage Full" : "Start Failed");
+            ble_notify_event("storage", full ? "full" : "error");
             return CLIP_EVENT_ERROR;
         }
         g_current_session_rtc = false;

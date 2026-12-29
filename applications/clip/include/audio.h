@@ -81,7 +81,8 @@ int audio_init(void);
 void audio_cleanup(void);
 
 /**
- * @brief Start audio recording
+ * @brief Start audio recording from the serialized event dispatcher.
+ * Returns after the SD file is open and the buffered prefix has been accepted.
  *
  * @param mode Audio mode (mono/stereo/merge)
  * @return 0 on success, negative error code on failure

@@ -302,6 +302,16 @@ class TestCommandsTimeOutHonestly:
         assert mock_device.send_command.await_count == 1
         assert mock_device.send_command.await_args.args == ("AT+FORMAT", 60.0)
 
+    async def test_recording_start_allows_slow_card_wake(self):
+        from unittest.mock import AsyncMock
+
+        device = AsyncMock()
+        device.send_command.return_value = {"ok": True, "data": {"session": "20261229010000"}}
+        commands = ClipCommands(device)
+        commands.get_state = AsyncMock(return_value=AsyncMock(state="IDLE"))
+        await commands.start_recording("normal")
+        device.send_command.assert_awaited_once_with("AT+START=normal", 10.0)
+
     async def test_slow_commands_get_a_timeout_that_covers_them(self):
         from unittest.mock import AsyncMock
 

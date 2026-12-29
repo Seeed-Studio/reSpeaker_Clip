@@ -446,7 +446,11 @@ static int audio_start_common(enum audio_mode mode, bool persists)
         opus_channels = 1;
     }
 
-    generate_session_id(current_session_id, sizeof(current_session_id));
+    if (persists) {
+        current_session_id[0] = '\0';
+    } else {
+        generate_session_id(current_session_id, sizeof(current_session_id));
+    }
 
     /* Reset counters */
     recording_frame_count = 0;
@@ -484,9 +488,57 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     return 0;
 }
 
+/* The dispatcher serializes START and STOP. It owns card preparation until
+ * file_ready, while the audio thread owns DMIC, Opus and the prefix buffer.
+ * No file handle crosses this boundary before the semaphore hand-off. */
+static K_SEM_DEFINE(mic_ready, 0, 1);
+static K_SEM_DEFINE(file_ready, 0, 1);
+static K_SEM_DEFINE(start_complete, 0, 1);
+static int mic_result, file_result, start_result;
+
+static int prepare_first_file(enum audio_mode mode)
+{
+    int rc = storage_prepare_recording();
+
+    k_sem_take(&mic_ready, K_FOREVER);
+    if (rc || mic_result) {
+        return rc ? rc : mic_result;
+    }
+
+    /* Resolve collisions only after the card is mounted. */
+    k_mutex_lock(&audio_state_mutex, K_FOREVER);
+    generate_session_id(current_session_id, sizeof(current_session_id));
+    k_mutex_unlock(&audio_state_mutex);
+    bool stereo = mode == AUDIO_MODE_STEREO;
+    rc = storage_create_session(current_session_id, stereo ? 2 : 1,
+                                AUDIO_SAMPLE_RATE, stereo ? "stereo" : "mono");
+    if (rc) {
+        return rc;
+    }
+    rc = storage_create_file(&current_storage_file, current_session_id, 1);
+    if (rc) {
+        storage_abort_session(current_session_id);
+    }
+    return rc;
+}
+
 int audio_start_recording(enum audio_mode mode)
 {
-    return audio_start_common(mode, true);
+    int64_t started = k_uptime_get();
+    mic_result = -EINPROGRESS;
+    int rc = audio_start_common(mode, true);
+
+    if (rc) {
+        return rc;
+    }
+    storage_card_hold();
+    file_result = prepare_first_file(mode);
+    k_sem_give(&file_ready);
+    k_sem_take(&start_complete, K_FOREVER);
+    storage_card_release();
+    LOG_INF("Recording start %u ms, %u prefix frames, result %d",
+            (uint32_t)(k_uptime_get() - started), recording_frame_count, start_result);
+    return start_result;
 }
 
 int audio_start_rtc(void)
@@ -658,8 +710,7 @@ const char *audio_get_session_id(void)
 {
     k_mutex_lock(&audio_state_mutex, K_FOREVER);
 
-    /* Return session_id if it's set, even if recording not fully started yet
-     * This allows AT+START to return session_id immediately */
+    /* RTC publishes its ID before capture. SD resolves it after mount. */
     if (current_session_id[0] == '\0') {
         k_mutex_unlock(&audio_state_mutex);
         return NULL;
@@ -731,6 +782,94 @@ static void release_codec_state(void)
     speex_enabled = false;
     dsp_params.initialized = false;
 #endif
+}
+
+/* Keep the oldest frames, in the same length-prefixed format as the file.
+ * Reserve space for seven seconds including card wake, directory creation
+ * and a slow first open. Only constrain Opus while waiting for the file. */
+static int capture_prefix(void)
+{
+    const size_t target_frames = 7000 / AUDIO_FRAME_MS;
+    size_t frames = 0;
+    size_t capacity = 32768;
+    uint8_t *prefix = NULL;
+    size_t used = 0;
+    int rc = 0;
+
+    while (capacity >= 4096 && !(prefix = k_malloc(capacity))) {
+        capacity /= 2;
+    }
+    /* Each slot includes its length header. Leave burst room for VBR at
+     * the start. With 16 KiB the reserved payload is 40 B per 20 ms frame.
+     * With less than 8 KiB favor usable speech over seven seconds of space. */
+    size_t slot = capacity >= 32768 ? 82 : (capacity >= 16384 ? 42 : 22);
+    size_t reserve_frames = capacity / slot;
+    if (reserve_frames > target_frames) {
+        reserve_frames = target_frames;
+    }
+    mic_result = 0;
+    k_sem_give(&mic_ready);
+    while (k_sem_take(&file_ready, K_NO_WAIT) != 0) {
+        void *block;
+        uint32_t size;
+
+        if (!prefix || capacity - used < 22) {
+            LOG_WRN("Recording prefix full after %u bytes", (unsigned)used);
+            k_sem_take(&file_ready, K_FOREVER);
+            break;
+        }
+        size_t remaining = frames < reserve_frames ? reserve_frames - frames - 1 : 0;
+        size_t max_packet = capacity - used - remaining * slot - 2;
+        if (max_packet > 1275) {
+            max_packet = 1275;
+        }
+        rc = dmic_read(dmic_dev, 0, &block, &size, 200);
+        if (rc < 0) {
+            k_sem_take(&file_ready, K_FOREVER);
+            break;
+        }
+        int len = -EIO;
+        if (size == AUDIO_BLOCK_SIZE) {
+            int16_t *pcm = process_pcm_frame(block, AUDIO_OPUS_FRAME_SIZE);
+            len = opus_encode(opus_encoder, pcm, AUDIO_OPUS_FRAME_SIZE,
+                              prefix + used + 2, max_packet);
+        }
+        k_mem_slab_free(&audio_mem_slab, block);
+        if (len <= 0) {
+            rc = -EIO;
+            k_sem_take(&file_ready, K_FOREVER);
+            break;
+        }
+        sys_put_le16(len, prefix + used);
+        used += len + 2;
+        frames++;
+    }
+    if (file_result) {
+        rc = file_result;
+    }
+    for (size_t pos = 0; !rc && pos < used;) {
+        uint16_t len = sys_get_le16(prefix + pos);
+        rc = storage_write_frame(&current_storage_file, prefix + pos + 2, len);
+        if (!rc) {
+            stats.frames_encoded++;
+            stats.total_bytes += len;
+            recording_frame_count++;
+        }
+        pos += len + 2;
+    }
+    stats.recording_time_ms = (uint64_t)stats.frames_encoded * AUDIO_FRAME_MS;
+    if (prefix) {
+        k_free(prefix);
+    }
+    if (rc && !file_result) {
+        int close_rc = storage_close_file(&current_storage_file);
+        if (!close_rc && !recording_frame_count) {
+            storage_abort_session(current_session_id);
+        } else {
+            storage_close_session(current_session_id, stats.recording_time_ms / 1000, 1);
+        }
+    }
+    return rc;
 }
 
 static int audio_start_recording_internal(enum audio_mode mode)
@@ -816,39 +955,17 @@ static int audio_start_recording_internal(enum audio_mode mode)
     /* Discard initial frames to eliminate mic power-up pop */
     dmic_flush_initial();
 
-    /* Create storage session + first file — done AFTER mic/opus/dmic init
-     * so a failure in those steps doesn't leak an orphan session. */
-    if (session_persists && !stop_requested) {
-        uint8_t channels = (mode == AUDIO_MODE_STEREO) ? 2 : 1;
-        const char *mode_str = (mode == AUDIO_MODE_STEREO) ? "stereo" : "mono";
-        ret = storage_create_session(current_session_id, channels,
-                                     AUDIO_SAMPLE_RATE, mode_str);
-        if (ret != 0 && ret != -EEXIST) {
-            LOG_WRN("create storage session: %d", ret);
-        }
-
-        ret = storage_create_file(&current_storage_file, current_session_id,
-                                  current_file_index);
-        if (ret != 0) {
-            /* Hard-fail the start: continuing meant recording_active with
-             * no open file (every frame silently dropped) and a stop that
-             * wrote files:1 into session.json with ZERO files on disk —
-             * a json-only phantom the scan trusts forever. Tear the
-             * just-created session down and surface Rec Fail. */
-            LOG_ERR("first file create %d, abort", ret);
-            storage_abort_session(current_session_id);
-            current_session_id[0] = '\0';
+    if (session_persists) {
+        ret = capture_prefix();
+        if (ret) {
+            dmic_trigger(dmic_dev, DMIC_TRIGGER_STOP);
             mic_power_off();
             clip_cpu_boost_release();
-            release_codec_state();     /* 15 KB (50 in enhanced) must not stay */
+            release_codec_state();
             return ret;
         }
-        files_created++;
-        LOG_DBG("Recording to: %s", current_storage_file.filename);
+        files_created = 1;
     } else {
-        /* RTC: no on-card session/file. Also a STOP that arrived during
-         * the init above: nothing goes to the card, and the stop's own
-         * cleanup below releases what the init acquired. */
         memset(&current_storage_file, 0, sizeof(current_storage_file));
     }
 
@@ -969,6 +1086,13 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
          * one stale has already cleared it.) */
         if (req.gen != start_gen || stop_requested) {
             stop_requested = false;
+            if (req.persists) {
+                mic_result = -ECANCELED;
+                k_sem_give(&mic_ready);
+                k_sem_take(&file_ready, K_FOREVER);
+                start_result = -ECANCELED;
+                k_sem_give(&start_complete);
+            }
             continue;
         }
 
@@ -984,6 +1108,24 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
         start_in_init = true;
         ret = audio_start_recording_internal(req.mode);
         start_in_init = false;
+        if (req.persists) {
+            if (mic_result == -EINPROGRESS) {
+                /* Codec or microphone failed before the hand-off. */
+                mic_result = ret;
+                k_sem_give(&mic_ready);
+                k_sem_take(&file_ready, K_FOREVER);
+            }
+            if (ret) {
+                current_session_id[0] = '\0';
+                start_pending = false;
+                k_sem_give(&stop_done_sem);
+            }
+            start_result = ret;
+            k_sem_give(&start_complete);
+            if (ret) {
+                continue;
+            }
+        }
         if (ret < 0) {
             start_pending = false;
             LOG_ERR("start recording: %d", ret);
