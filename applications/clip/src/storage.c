@@ -106,6 +106,9 @@ static storage_busy_cb_t sd_busy_cb;
 /* Write buffer for efficient SD card operations */
 static uint8_t write_buffer[CONFIG_CLIP_STORAGE_CHUNK_SIZE];
 static uint32_t buffer_pos = 0;
+/* A short write already advanced the file cursor. Never replay its prefix. */
+static int pending_write_error;
+static bool segment_failed;
 static struct fs_file_t *current_file_ptr = NULL;
 
 /* Sentinel for update_session_json(): mid-recording rollover update —
@@ -184,7 +187,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(unsynced, UNSYNCED_KEY, NULL,
                                unsynced_settings_set, NULL, NULL);
 
 /* Persistence is DEFERRED to the system workqueue: storage_create_session
- * calls this on the AUDIO thread inside the recording-start SD burst, and a
+ * calls this inside the recording-start SD burst, and a
  * synchronous LittleFS write (~100-300 ms) there stalled the pipeline past
  * the DMIC starvation threshold at every start. RAM flag is immediate
  * (indicator semantics unchanged); coalesced write follows. Drift window:
@@ -973,6 +976,7 @@ int storage_create_session(const char *session_id, uint8_t channels,
     current_session_id[sizeof(current_session_id) - 1] = '\0';
     atomic_set(&session_creating, 0);
     session_bytes_base = total_bytes;
+    segment_failed = false;
 
     /* New audio exists -> the untransferred flag goes up immediately
      * (persisted; cleared by the next verification walk). */
@@ -1028,16 +1032,24 @@ int storage_close_session(const char *session_id, uint32_t duration_sec,
         return 0;
     }
 
-    /* Update session.json with final values */
-    update_session_json(session_id, duration_sec, chunk_count, session_bytes);
+    /* Keep recording:true for the interrupted-session recovery scan. */
+    if (segment_failed) {
+        current_session_id[0] = '\0';
+        /* The failed close already reported the original error. */
+        return pending_write_error;
+    }
 
+    /* Update session.json with final values */
+    int rc = update_session_json(session_id, duration_sec, chunk_count, session_bytes);
+
+    storage_note_sd_result(rc);
     /* Clear current session if matching */
     if (strcmp(current_session_id, session_id) == 0)
     {
         current_session_id[0] = '\0';
     }
 
-    return 0;
+    return rc;
 }
 
 int storage_write_chunk(const char *session_id, uint32_t chunk_index,
@@ -1099,9 +1111,11 @@ int storage_write_chunk(const char *session_id, uint32_t chunk_index,
 /* Flush write buffer to SD card */
 static int flush_write_buffer(void)
 {
-    int rc;
     ssize_t written;
 
+    if (pending_write_error) {
+        return pending_write_error;
+    }
     if (buffer_pos == 0 || !current_file_ptr)
     {
         return 0;
@@ -1111,11 +1125,10 @@ static int flush_write_buffer(void)
     if (written != buffer_pos)
     {
         LOG_ERR("Buffer flush incomplete: %zd != %u", written, buffer_pos);
-        storage_note_sd_result(-EIO);
-        sd_full = true;
-        return -EIO;
+        pending_write_error = written < 0 ? (int)written : -ENOSPC;
+        sd_full = pending_write_error == -ENOSPC;
+        return pending_write_error;
     }
-    storage_note_sd_result(0);
 
     buffer_pos = 0;
     return 0;
@@ -1133,25 +1146,17 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
         return -EINVAL;
     }
 
-    /* Flush any existing buffer */
-    if (current_file_ptr)
-    {
-        rc = flush_write_buffer();
-        if (rc != 0)
-        {
+    /* Only storage_close_file owns the previous handle. Publish the
+     * completed segment count here, including after PAUSE / RESUME. */
+    if (current_file_ptr) {
+        return -EBUSY;
+    }
+    if (chunk_index > 1) {
+        rc = update_session_json(session_id, STORAGE_KEEP_DURATION,
+                                 chunk_index - 1, total_bytes - session_bytes_base);
+        if (rc != 0) {
             return rc;
         }
-        fs_close(current_file_ptr);
-        current_file_ptr = NULL;
-
-        /* Segment rollover: make the on-disk file count durable. A power
-         * cut previously left session.json at files:0 for the whole
-         * recording (only STOP updated it) — the LIST fallback rescans
-         * the directory, but anything trusting the json saw zero files.
-         * Keeps recording:true (STORAGE_KEEP_DURATION). */
-        (void)update_session_json(session_id, STORAGE_KEEP_DURATION,
-                                  chunk_index - 1,
-                                  total_bytes - session_bytes_base);
     }
 
     /* Initialize file structure */
@@ -1179,11 +1184,13 @@ int storage_create_file(struct storage_file *file, const char *session_id, uint3
     rc = fs_open(&file->internal_file, filepath, FS_O_CREATE | FS_O_WRITE);
     if (rc != 0)
     {
+        storage_note_sd_result(rc);
         LOG_ERR("create file %s: %d", filepath, rc);
         return rc;
     }
 
     file->is_open = true;
+    pending_write_error = 0;
     current_file_ptr = &file->internal_file;
     buffer_pos = 0;
 
@@ -1202,6 +1209,10 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
     if (!sd_mounted || !file || !file->is_open)
     {
         return -EINVAL;
+    }
+
+    if (pending_write_error) {
+        return pending_write_error;
     }
 
     if (len > 65535)
@@ -1255,7 +1266,6 @@ int storage_write_frame(struct storage_file *file, const uint8_t *data, uint32_t
     file->bytes_written += len + 2; /* +2 for length header */
     file->frames_written++;
     total_bytes += len + 2;
-    storage_note_sd_result(0);
     return 0;
 }
 
@@ -1268,43 +1278,36 @@ int storage_close_file(struct storage_file *file)
         return -EINVAL;
     }
 
-    /* Flush any remaining data in buffer */
-    if (buffer_pos > 0)
-    {
-        rc = flush_write_buffer();
-        if (rc != 0)
-        {
-            LOG_ERR("flush buffer: %d", rc);
-        }
+    if (current_file_ptr != &file->internal_file) {
+        return -EINVAL;
     }
-
-    /* Sync file to ensure data is written to disk
-     * Important for transfer-while-recording: files must be available immediately */
-    if (current_file_ptr)
-    {
+    rc = flush_write_buffer();
+    if (!rc) {
         rc = fs_sync(current_file_ptr);
-        if (rc != 0)
-        {
-            LOG_WRN("File sync failed: %d", rc);
-        }
-
-        fs_close(current_file_ptr);
-        current_file_ptr = NULL;
     }
-
-    /* Small delay to ensure file system has flushed data */
-    k_sleep(K_MSEC(50));
-
-    /* Clear writing file status - file is now ready for transfer */
+    int close_rc = fs_close(current_file_ptr);
+    current_file_ptr = NULL;
+    file->is_open = false;
+    if (!rc) {
+        rc = close_rc;
+    }
+    if (rc) {
+        segment_failed = true;
+        pending_write_error = rc;
+        storage_note_sd_result(rc);
+        LOG_ERR("Segment commit failed: %d", rc);
+        /* Keep the original .opus path. The interrupted-session scan
+         * can rediscover bytes already committed to the card. */
+    }
     storage_set_writing_file(NULL, NULL);
-
-    /* Signal that a file has been closed and is ready for transfer */
+    if (rc) {
+        return rc;
+    }
     k_sem_give(&file_closed_sem);
 
     LOG_DBG("File closed: %s (%u bytes, %u frames)",
             file->filename, file->bytes_written, file->frames_written);
 
-    file->is_open = false;
     return 0;
 }
 
@@ -2813,10 +2816,7 @@ static int create_session_json(const char *json_path, const char *session_id,
         return -EIO;
     }
 
-    fs_close(&file);
-    LOG_DBG("Created session.json");
-
-    return 0;
+    return fs_close(&file);
 }
 
 static int update_session_json(const char *session_id, uint32_t duration_sec,
@@ -2843,11 +2843,19 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
     fs_file_t_init(&file);
     char synced_str[16] = "0"; /* Default: no files synced */
     rc = fs_open(&file, json_path, FS_O_READ);
+    if (rc && rc != -ENOENT) {
+        k_mutex_unlock(&session_json_mutex);
+        return rc;
+    }
     if (rc == 0)
     {
         bytes_read = fs_read(&file, json_buf, sizeof(json_buf) - 1);
         fs_close(&file);
 
+        if (bytes_read < 0) {
+            k_mutex_unlock(&session_json_mutex);
+            return (int)bytes_read;
+        }
         if (bytes_read > 0)
         {
             json_buf[bytes_read] = '\0';
@@ -2893,18 +2901,9 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
      * preserves what is already on disk (see STORAGE_KEEP_DURATION). */
     char duration_str[16];
     if (duration_sec == STORAGE_KEEP_DURATION) {
-        char existing[16] = "0";
-        if (rc == 0 && bytes_read > 0) {
-            char *p = strstr(json_buf, "\"duration\":");
-            if (p) {
-                strncpy(existing, p + 11, sizeof(existing) - 1);
-                existing[sizeof(existing) - 1] = '\0';
-                char *nl = existing;
-                while (*nl >= '0' && *nl <= '9') { nl++; }
-                *nl = '\0';
-            }
-        }
-        snprintf(duration_str, sizeof(duration_str), "%s", existing);
+        const char *p = rc == 0 && bytes_read > 0 ? strstr(json_buf, "\"duration\":") : NULL;
+        unsigned int duration = p ? (unsigned int)strtoul(p + 11, NULL, 10) : 0;
+        snprintf(duration_str, sizeof(duration_str), "%u", duration);
     } else {
         snprintf(duration_str, sizeof(duration_str), "%u", duration_sec);
     }
@@ -2956,11 +2955,9 @@ static int update_session_json(const char *session_id, uint32_t duration_sec,
         return -EIO;
     }
 
-    fs_close(&file);
+    rc = fs_close(&file);
     k_mutex_unlock(&session_json_mutex);
-    LOG_DBG("Updated session.json");
-
-    return 0;
+    return rc;
 }
 
 /* Bookmark support */
