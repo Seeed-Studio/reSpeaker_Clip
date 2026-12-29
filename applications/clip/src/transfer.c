@@ -888,7 +888,10 @@ process_next_file:
 
                             if (!did_selective) {
                                 /* Whole-file retransmit (legacy / no bitmap). */
-                                fs_seek(&transfer_file, 0, FS_SEEK_SET);
+                                if (fs_seek(&transfer_file, 0, FS_SEEK_SET) != 0) {
+                                    LOG_ERR("Cannot rewind file for retransmit");
+                                    break;
+                                }
                                 current_transfer.bytes_transferred = 0;
 
                                 /* Resend FILE_START (will reset transport file state) */
@@ -1217,6 +1220,16 @@ open_file:
     return 0;
 }
 
+/* Validate both initial reads and whole-file retransmissions against
+ * the size advertised in FILE_START. A short positive read is legal. */
+static bool transfer_read_valid(uint64_t sent, uint64_t expected, size_t bytes)
+{
+    if (sent > expected) {
+        return false;
+    }
+    return bytes ? bytes <= expected - sent : sent == expected;
+}
+
 static int transfer_send_chunk(void)
 {
     ssize_t bytes_read;
@@ -1243,6 +1256,12 @@ static int transfer_send_chunk(void)
         return bytes_read;
     }
 
+    /* Do not request an ACK for a truncated or growing segment. */
+    if (!transfer_read_valid(current_transfer.bytes_transferred,
+                             current_transfer.total_bytes, (size_t)bytes_read)) {
+        LOG_ERR("File size changed during transfer");
+        return -EIO;
+    }
     if (bytes_read == 0) {
         /* End of file */
         LOG_DBG("End of file: %u bytes", (unsigned int)current_transfer.bytes_transferred);
