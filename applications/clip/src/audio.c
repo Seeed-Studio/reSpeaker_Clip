@@ -226,7 +226,7 @@ static int mic_power_on(void);
 static int mic_power_off(void);
 static int audio_start_recording_internal(enum audio_mode mode);
 static int audio_stop_recording_internal(void);
-static void start_writer(void);
+static void start_writer(bool enhanced);
 static void calculate_energy_level(int16_t *pcm_data, int frame_size);
 static void dmic_flush_initial(void);
 
@@ -993,7 +993,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
             return ret;
         }
         files_created = 1;
-        start_writer();
+        start_writer(c->config.mode == MODE_ENHANCED);
     } else {
         memset(&current_storage_file, 0, sizeof(current_storage_file));
     }
@@ -1087,16 +1087,25 @@ static void sd_writer(void *a, void *b, void *c)
 K_THREAD_DEFINE(sd_writer_tid, 5120, sd_writer, NULL, NULL, NULL,
                 CONFIG_CLIP_AUDIO_THREAD_PRIORITY + 1, 0, 0);
 
-/* Allocate only after the larger startup prefix has been freed.
- * Keep recording synchronously if the codec or Wi-Fi needs the heap. */
-static void start_writer(void)
+/* The startup prefix has already been freed. At 32 kbps each 20 ms
+ * record averages 80 bytes plus a two-byte header. Leave extra heap for
+ * the enhanced DSP path. Durations vary with Opus VBR and heap pressure. */
+static void start_writer(bool enhanced)
 {
-    sd_buffer = k_malloc(4096);
-    if (sd_buffer) {
-        ring_buf_init(&sd_packets, 4096, sd_buffer);
-    } else {
-        LOG_WRN("SD queue unavailable, writing inline");
+    static const uint16_t sizes_kib[] = {24, 20, 16, 14, 12, 8, 4};
+
+    for (size_t i = 0; i < ARRAY_SIZE(sizes_kib); i++) {
+        if (enhanced && sizes_kib[i] > 14) {
+            continue;
+        }
+        size_t size = sizes_kib[i] * 1024U;
+        sd_buffer = k_malloc(size);
+        if (sd_buffer) {
+            ring_buf_init(&sd_packets, size, sd_buffer);
+            return;
+        }
     }
+    LOG_WRN("SD queue unavailable, writing inline");
 }
 
 static int queue_packet(const uint8_t *packet, size_t len, bool transferring)

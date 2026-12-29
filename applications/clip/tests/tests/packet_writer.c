@@ -18,8 +18,9 @@
 typedef atomic_int atomic_t;
 #define atomic_set atomic_exchange
 #define atomic_get atomic_load
-static bool fail_alloc;
-#define k_malloc(n) (fail_alloc ? NULL : malloc(n))
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+static size_t heap_limit;
+#define k_malloc(n) ((n) > heap_limit ? NULL : malloc(n))
 static uint8_t opus_packet[1275];
 
 struct ring_buf {
@@ -57,12 +58,17 @@ static void ring_buf_get(struct ring_buf *r, uint8_t *p, size_t n)
 }
 
 static unsigned next, fail_at;
+static size_t frame_length(unsigned seq)
+{
+    return seq <= 160 ? 80 : 4 + seq % 1272;
+}
+
 static int persist_packet(const uint8_t *packet, size_t len, bool transferring)
 {
     unsigned seq;
     memcpy(&seq, packet, sizeof(seq));
     assert(seq == next && transferring == (seq % 2));
-    assert(len == 4 + seq % 1272);
+    assert(len == frame_length(seq));
     for (unsigned i = 4; i < len; i++)
         assert(packet[i] == (uint8_t)seq);
     if (seq == fail_at)
@@ -85,7 +91,7 @@ static int send_frame(unsigned seq)
 {
     memset(opus_packet, seq, sizeof(opus_packet));
     memcpy(opus_packet, &seq, sizeof(seq));
-    return queue_packet(opus_packet, 4 + seq % 1272, seq % 2);
+    return queue_packet(opus_packet, frame_length(seq), seq % 2);
 }
 
 int main(void)
@@ -94,15 +100,29 @@ int main(void)
     sem_init(&sd_ready, 0, 0);
     sem_init(&sd_idle, 0, 0);
     sem_init(&sd_space, 0, 0);
-    assert(!pthread_create(&thread, NULL, worker, NULL));
-    fail_alloc = true;
+    heap_limit = 4095;
     fail_at = 3000;
-    start_writer();
+    start_writer(false);
     assert(!send_frame(0) && next == 1 && !drain_packets());
-    fail_alloc = false;
-    start_writer();
-    assert(sd_buffer);
-    for (unsigned i = 1; i < 3000; i++) {
+    const unsigned limits[] = {24, 22, 17, 14, 13, 10, 5};
+    const unsigned expected[] = {24, 20, 16, 14, 12, 8, 4};
+    for (size_t i = 0; i < ARRAY_SIZE(limits); i++) {
+        heap_limit = limits[i] * 1024;
+        start_writer(false);
+        assert(sd_buffer && sd_packets.capacity == expected[i] * 1024);
+        free(sd_buffer);
+    }
+    heap_limit = 24 * 1024;
+    start_writer(true);
+    assert(sd_buffer && sd_packets.capacity == 14 * 1024);
+    /* Simulate 3.2 seconds with no consumer. The pytest timeout
+     * catches a producer blocking before the 160th packet. */
+    for (unsigned i = 1; i <= 160; i++)
+        assert(!send_frame(i));
+    assert(next == 1);
+    assert(!pthread_create(&thread, NULL, worker, NULL));
+    assert(!drain_packets() && next == 161);
+    for (unsigned i = 161; i < 3000; i++) {
         assert(!send_frame(i));
         if (!(i % 199))
             assert(!drain_packets() && next == i + 1);
