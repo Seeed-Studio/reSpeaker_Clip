@@ -29,6 +29,9 @@ def test_storage_faults_and_paging(tmp_path):
         )
         assert match, name
         routines.append(match.group())
+    at = (Path(__file__).parents[2] / "src/at_commands.c").read_text()
+    start = at.index("static char list_ids[")
+    routines.append(at[start:at.index("static int parse_pagination(", start)])
     (tmp_path / "storage.inc").write_text("\n".join(routines))
     binary = tmp_path / "test"
     subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),

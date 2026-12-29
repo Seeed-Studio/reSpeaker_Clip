@@ -1533,7 +1533,32 @@ static int cmd_pair_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 }
 
 /* Per-request session ID buffer for LIST commands (no persistent cache) */
-static char list_ids[200][16];
+static char list_ids[50][16];
+
+/* A response needs at most one page. For deeper pages keep the old
+ * 200-ID scan window when possible. With a busy heap the storage cursor
+ * can advance in smaller windows without skipping any sessions. */
+static int list_session_page(int64_t offset, int limit, int *total)
+{
+    const int capacity = ARRAY_SIZE(list_ids);
+    const int window = 200;
+
+    if (limit <= 0 || limit > capacity) {
+        return -EINVAL;
+    }
+    if (offset > capacity - limit && !audio_is_recording() && !audio_start_pending()) {
+        char (*ids)[16] = k_malloc(window * sizeof(*ids));
+        if (ids) {
+            int n = storage_list_id_page(ids, window, offset, limit, total);
+            if (n > 0) {
+                memcpy(list_ids, ids, n * sizeof(*ids));
+            }
+            k_free(ids);
+            return n;
+        }
+    }
+    return storage_list_id_page(list_ids, capacity, offset, limit, total);
+}
 
 static int parse_pagination(const char *query, int *page, int *per_page, int max_pp)
 {
@@ -1912,7 +1937,7 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
         /* AT+LIST?page&per_page - session list with pagination */
         if (ctx->args[0] == '?') {
             int page, per_page;
-            parse_pagination(ctx->args + 1, &page, &per_page, 50);
+            parse_pagination(ctx->args + 1, &page, &per_page, ARRAY_SIZE(list_ids));
 
             /* A page must fit the response buffer (~76 bytes per entry).
              * Clamp the page size to what fits and report it, so a client
@@ -1931,8 +1956,7 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
             /* Do the multiply in 64 bits even for an out-of-range page. */
             int64_t offset64 = (int64_t)(page - 1) * per_page;
             int total_count;
-            int page_count = storage_list_id_page(list_ids, ARRAY_SIZE(list_ids),
-                                                  offset64, per_page, &total_count);
+            int page_count = list_session_page(offset64, per_page, &total_count);
             if (page_count < 0) {
                 return create_json_response(false, "Failed to list sessions", NULL, response, len);
             }
@@ -2098,8 +2122,7 @@ static int cmd_list_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     /* No arguments - list first page (default: page=1, per_page=10) */
     int total_count;
     const int per_page = 10;
-    int result_count = storage_list_id_page(list_ids, ARRAY_SIZE(list_ids), 0,
-                                            per_page, &total_count);
+    int result_count = list_session_page(0, per_page, &total_count);
     if (result_count < 0) {
         return create_json_response(false, "Failed to list sessions", NULL, response, len);
     }

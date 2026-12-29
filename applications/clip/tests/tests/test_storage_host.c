@@ -65,6 +65,19 @@ static int fs_readdir(struct fs_dir_t *d, struct fs_dirent *e)
     return 0;
 }
 static int scan_session_ids(char ids[][16], int cap, int *total, const char *before);
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+static bool recording, starting, low_heap;
+static int requests, allocated;
+static bool audio_is_recording(void) { return recording; }
+static bool audio_start_pending(void) { return starting; }
+static void *k_malloc(size_t bytes)
+{
+    requests++;
+    if (low_heap) return NULL;
+    allocated++;
+    return malloc(bytes);
+}
+static void k_free(void *p) { allocated--; free(p); }
 #include "storage.inc"
 
 static int rows;
@@ -217,5 +230,26 @@ int main(void)
         }
     }
     assert(storage_list_id_page(ids, 200, INT64_MAX, 15, &total) == 0);
+
+    rows = 1000;
+    assert(list_session_page(0, 50, &total) == 50 && requests == 0);
+    assert(list_session_page(0, 51, &total) == -EINVAL);
+    for (int mode = 0; mode < 4; mode++) {
+        low_heap = mode == 1;
+        recording = mode == 2;
+        starting = mode == 3;
+        requests = 0;
+        for (int offset = 0; offset < rows; offset += 50) {
+            int n = list_session_page(offset, 50, &total);
+            assert(n == 50 && total == rows && !allocated);
+            for (int i = 0; i < n; i++)
+                assert(atoi(list_ids[i]) == rows - offset - i - 1);
+        }
+        assert(requests == (mode < 2 ? 19 : 0));
+        assert(list_session_page(49, 12, &total) == 12);
+        assert(atoi(list_ids[0]) == 950 && atoi(list_ids[11]) == 939);
+        assert(list_session_page(995, 12, &total) == 5);
+        assert(list_session_page(INT64_MAX, 12, &total) == 0 && !allocated);
+    }
     return 0;
 }
