@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .exceptions import CommandError, ProtocolError
+from .exceptions import CommandError, ProtocolError, TransferError
 from .models import (
     Battery,
     Bookmark,
@@ -377,11 +377,23 @@ class ClipClient:
 
     # File transfer ---------------------------------------------------------
 
-    async def start_download(self, value: str, *, start_file: str | None = None) -> dict[str, Any]:
+    async def start_download(
+        self, value: str, *, start_file: str | None = None,
+        offset: int = 0, prefix_crc32: int | None = None,
+    ) -> dict[str, Any]:
         sid = session_id(value)
         command = f"AT+DOWNLOAD={sid}"
         if start_file is not None:
             command += f":{chunk_name(start_file)}"
+        if offset or prefix_crc32 is not None:
+            if (start_file is None or type(offset) is not int or not 0 < offset <= 0xFFFFFFFF
+                    or type(prefix_crc32) is not int or not 0 <= prefix_crc32 <= 0xFFFFFFFF):
+                raise ValueError("resume requires a file, positive byte offset and uint32 CRC")
+            command += f":{offset}:{prefix_crc32:08x}"
+            reply = _data(await self.request(command, timeout=30.0))
+            if reply.get("offset") != offset:
+                raise TransferError("device did not confirm the resume offset")
+            return reply
         return _data(await self.request(command))
 
     async def cancel_download(self) -> None:
@@ -403,6 +415,7 @@ class ClipClient:
         destination: str | Path,
         *,
         start_file: str | None = None,
+        resume: bool = False,
         timeout: float = 300.0,
         progress: ProgressCallback | None = None,
     ) -> DownloadResult:
@@ -416,6 +429,7 @@ class ClipClient:
             details,
             Path(destination),
             start_file=start_file,
+            resume=resume,
             timeout=timeout,
             progress=progress,
         )

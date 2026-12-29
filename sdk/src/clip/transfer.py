@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 import zlib
 
-from .exceptions import ProtocolError, TransferError, TransferTimeoutError
+from .exceptions import CommandError, ProtocolError, TransferError, TransferTimeoutError
 from .models import DownloadResult, DownloadedFile, SessionDetails
 from .protocol import DataFrame, FileEndFrame, FileStartFrame, TransferDoneFrame, decode_file_frame
 from .transports.base import BaseTransport
-from .validation import session_id
+from .validation import chunk_name, session_id
 
 if TYPE_CHECKING:
     from .client import ClipClient
@@ -46,7 +46,12 @@ class FileReceiver:
         udp: bool,
         progress: ProgressCallback | None = None,
         expected_files: int | None = None,
+        resume_file: str | None = None,
+        prefix_size: int = 0,
     ) -> None:
+        self._resume_file = resume_file
+        self._prefix_size = prefix_size
+        self._base = 0
         self.transport = transport
         self.session_id = session_id(session)
         self.output_dir = output_dir
@@ -161,21 +166,35 @@ class FileReceiver:
             raise TransferError("firmware supplied a filename outside the output directory")
         part_path = final_path.with_name(final_path.name + ".part")
         try:
-            part_path.unlink(missing_ok=True)
-            handle = part_path.open("w+b")
+            self._base = self._prefix_size if frame.filename == self._resume_file else 0
+            if self._base:
+                if (part_path.is_symlink() or part_path.stat().st_nlink != 1
+                        or part_path.stat().st_size < self._base
+                        or self._base >= frame.size):
+                    raise TransferError("invalid local resume prefix")
+                handle = part_path.open("r+b")
+                try:
+                    handle.truncate(self._base)
+                    handle.seek(self._base)
+                except Exception:
+                    handle.close()
+                    raise
+            else:
+                part_path.unlink(missing_ok=True)
+                handle = part_path.open("x+b")
         except OSError as exc:
             raise TransferError(f"cannot open {part_path}: {exc}") from exc
         self._udp_end_reply = None
         self._repair_pending = False
         selective = (self.udp and callable(getattr(self.transport, "send_missing", None))
-                     and 0 < frame.size <= UDP_PACKET_BYTES * UDP_MAX_SEQUENCES)
+                     and 0 < frame.size - self._base <= UDP_PACKET_BYTES * UDP_MAX_SEQUENCES)
         self._udp_blocks = set() if selective else None
         self._handle = handle
         self._part_path = part_path
         self._final_path = final_path
         self._filename = frame.filename
         self._expected_size = frame.size
-        self._received = 0
+        self._received = self._base
         self._crc32 = 0
         self._expected_sequence = 0
         self._file_invalid = False
@@ -187,7 +206,7 @@ class FileReceiver:
         if self._handle is None or self._filename is None:
             raise TransferError("received DATA without FILE_START")
         if self._udp_blocks is not None:
-            offset = frame.sequence * UDP_PACKET_BYTES
+            offset = self._base + frame.sequence * UDP_PACKET_BYTES
             length = min(UDP_PACKET_BYTES, self._expected_size - offset)
             if length > 0 and len(frame.payload) == length:
                 if frame.sequence in self._udp_blocks:
@@ -222,7 +241,7 @@ class FileReceiver:
                 return
             raise TransferError("received FILE_END without FILE_START")
         if self._udp_blocks is not None:
-            count = (self._expected_size + UDP_PACKET_BYTES - 1) // UDP_PACKET_BYTES
+            count = (self._expected_size - self._base + UDP_PACKET_BYTES - 1) // UDP_PACKET_BYTES
             if len(self._udp_blocks) < count:
                 missing = bytearray((count + 7) // 8)
                 for seq in range(count):
@@ -231,7 +250,9 @@ class FileReceiver:
                 self._repair_pending = True
                 getattr(self.transport, "send_missing")(count, bytes(missing))
                 return
-            # Check the final assembled order, including repaired bytes.
+        if self._udp_blocks is not None or self._base:
+            # Verify the bytes actually being published, even if the local
+            # prefix changed while the resume command was in flight.
             self._handle.seek(0)
             self._crc32 = 0
             while block := self._handle.read(65536):
@@ -242,6 +263,7 @@ class FileReceiver:
             and self._crc32 == frame.crc32
         )
         if not success:
+            self._file_invalid = True
             self._close_current(remove_part=True)
             if self.udp:
                 self._udp_end_reply = (frame.crc32, False)
@@ -295,8 +317,22 @@ class FileReceiver:
     def _close_current(self, *, remove_part: bool) -> None:
         if self._handle is not None:
             try:
-                self._handle.close()
+                if self._resume_file is not None:
+                    # Never persist UDP holes or a known-bad sequence as a prefix.
+                    keep = self._received
+                    if self._file_invalid:
+                        keep = self._base
+                    elif self._udp_blocks is not None:
+                        seq = 0
+                        while seq in self._udp_blocks:
+                            seq += 1
+                        keep = self._base + seq * UDP_PACKET_BYTES
+                    # With no final CRC, re-request at least the last byte.
+                    keep = min(keep, max(0, self._expected_size - 1))
+                    self._handle.truncate(keep)
+                    remove_part = not keep
             finally:
+                self._handle.close()
                 self._handle = None
         if remove_part and self._part_path is not None:
             self._part_path.unlink(missing_ok=True)
@@ -316,6 +352,7 @@ async def download_session(
     destination: Path,
     *,
     start_file: str | None = None,
+    resume: bool = False,
     timeout: float = 300.0,
     progress: ProgressCallback | None = None,
 ) -> DownloadResult:
@@ -337,6 +374,17 @@ async def download_session(
     }
     (output_dir / "session.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
+    resume_file = (start_file or "0001.opus") if resume else None
+    prefix_size = prefix_crc = 0
+    if resume_file:
+        part = output_dir / (chunk_name(resume_file) + ".part")
+        if part.is_symlink():
+            raise TransferError("refusing a symlink as a resume prefix")
+        if part.is_file():
+            with part.open("rb") as prefix:
+                while block := prefix.read(65536):
+                    prefix_crc = zlib.crc32(block, prefix_crc)
+                    prefix_size += len(block)
     expected_files = details.files
     if start_file is not None:
         expected_files -= int(start_file[:4]) - 1
@@ -347,12 +395,21 @@ async def download_session(
         udp=client.transport.uses_udp_file_frames,
         progress=progress,
         expected_files=expected_files if expected_files > 0 else None,
+        resume_file=resume_file,
+        prefix_size=prefix_size,
     )
     client.transport.set_file_frame_handler(receiver.feed)
     try:
-        await client.start_download(details.session_id, start_file=start_file)
+        if prefix_size:
+            await client.start_download(details.session_id, start_file=resume_file,
+                                        offset=prefix_size, prefix_crc32=prefix_crc)
+        else:
+            await client.start_download(details.session_id, start_file=start_file)
         await receiver.wait(timeout)
-    except Exception:
+    except CommandError:
+        # A rejected request might belong to another active transfer.
+        raise
+    except (Exception, asyncio.CancelledError):
         if client.transport.is_connected:
             try:
                 await client.cancel_download()

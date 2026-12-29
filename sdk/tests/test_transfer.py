@@ -451,3 +451,60 @@ def test_udp_repair_still_requires_whole_file_crc(tmp_path: Path) -> None:
     receiver.feed(_end(b"a" * 1025))
     assert transport.acks == [False]
     assert not receiver.files and not list(tmp_path.iterdir())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("udp", [False, True])
+async def test_resume_inside_file_and_continue_next_file(tmp_path: Path, udp: bool) -> None:
+    prefix = b"prefix!"
+    folder = tmp_path / SID
+    folder.mkdir()
+    (folder / "0001.opus.part").write_bytes(prefix)
+
+    class Device(_RepairTransport):
+        @property
+        def uses_udp_file_frames(self) -> bool:
+            return udp
+
+        async def send_command(self, command: str, *, timeout: float) -> dict:
+            if command == f"AT+LIST={SID}":
+                return _details(2)
+            assert command == f"AT+DOWNLOAD={SID}:0001.opus:7:{zlib.crc32(prefix):08x}"
+            for index, head in [(1, prefix), (2, b"")]:
+                self._emit_file_frame(_start(f"{index:04d}.opus", len(head) + 4))
+                self._emit_file_frame(_data(0, b"tail", udp=udp))
+                self._emit_file_frame(_end(head + b"tail"))
+            self._emit_file_frame(_done(2))
+            return {"ok": True, "data": {"offset": len(prefix)}}
+
+    async with ClipClient(Device()) as client:
+        result = await client.download_session(SID, tmp_path, resume=True, timeout=1)
+    assert [Path(f.path).read_bytes() for f in result.files] == [prefix + b"tail", b"tail"]
+    assert not list(folder.glob("*.part"))
+
+
+@pytest.mark.asyncio
+async def test_resume_keeps_only_contiguous_udp_bytes(tmp_path: Path) -> None:
+    receiver = FileReceiver(_RepairTransport(), SID, tmp_path, udp=True, resume_file="0001.opus")
+    receiver.feed(_start("0001.opus", 3072))
+    receiver.feed(_data(0, b"a" * 1024, udp=True))
+    receiver.feed(_data(2, b"c" * 1024, udp=True))
+    with pytest.raises(TransferTimeoutError):
+        await receiver.wait(0.01)
+    assert (tmp_path / "0001.opus.part").read_bytes() == b"a" * 1024
+    assert not receiver.files
+
+
+@pytest.mark.asyncio
+async def test_resume_rejects_changed_prefix(tmp_path: Path) -> None:
+    part = tmp_path / "0001.opus.part"
+    part.write_bytes(b"bad")
+    receiver = FileReceiver(FakeTransport(), SID, tmp_path, udp=False,
+                            resume_file="0001.opus", prefix_size=3)
+    receiver.feed(_start("0001.opus", 7))
+    receiver.feed(_data(0, b"tail"))
+    receiver.feed(_end(b"oldtail"))
+    with pytest.raises(TransferError, match="CRC32"):
+        await receiver.wait(1)
+    assert part.read_bytes() == b"bad"
+    assert not (tmp_path / "0001.opus").exists()

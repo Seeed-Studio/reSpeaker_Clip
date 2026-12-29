@@ -31,7 +31,22 @@ that looks complete.
 
 ## Resume
 
-Two ways to continue where you left off:
+For a finished single-file recording, enable byte resume on the first call
+and repeat the same call after reconnecting. Use the same destination.
+
+```python
+await clip.download_session(sid, "recordings", resume=True)
+```
+
+The SDK keeps the contiguous prefix in the existing local `0001.opus.part`
+on interruption. It streams the prefix through CRC32, asks the device to
+verify it, then receives the remaining bytes and checks the full file. For
+a later segment, pass `start_file="0016.opus"` on both calls. UDP gaps and
+unverified trailing bytes are excluded. A prefix mismatch or firmware that
+rejects byte resume leaves the prefix in place. Omit `resume=True` to
+restart from scratch. The default behavior remains unchanged.
+
+For file-level resume, choose the first file to request.
 
 ```python
 # 1. Explicit resume point (files before it are skipped)
@@ -42,19 +57,19 @@ details = await clip.session_details(sid)
 next_file = f"{details.synced_files + 1:04d}.opus"
 ```
 
-Already-published local files are not re-downloaded when resuming.
+Files before the selected start file are skipped.
 
 ## Progress & cancellation
 
 ```python
-def on_progress(done: int, total: int) -> None:
-    print(f"{done}/{total} files")
+def on_progress(name: str, done: int, total: int) -> None:
+    print(f"{name} {done}/{total} bytes")
 
 result = await clip.download_session(sid, "recordings", progress=on_progress,
                                      timeout=300.0)
 
 # from another task:
-await clip.cancel_download()      # AT+CANCEL; current file's .part is discarded
+await clip.cancel_download()      # AT+CANCEL; by default the current .part is discarded
 ```
 
 `timeout` is per-file inactivity, not total runtime. A transfer that
