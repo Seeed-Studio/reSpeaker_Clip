@@ -25,6 +25,7 @@
 #include "transport.h"
 #include "transport_udp.h"
 #include "udp_push.h"
+#include "rtc_stream.h"
 
 LOG_MODULE_REGISTER(wifi_udp, LOG_LEVEL_WRN); /* chatty plumbing logs */
 
@@ -178,9 +179,12 @@ static void udp_server_thread(void *p1, void *p2, void *p3)
                 transport_udp_update_active(true);
                 client_active = true;
             }
-            /* A heartbeat alone does not count: a client that only holds its
-             * socket open does not keep the radio on. */
-            if (udp_recv_buf[0] != UDP_FRAME_HEARTBEAT) {
+            /* An RTC receiver normally sends only heartbeats. Require both
+             * an active stream and inbound traffic so a vanished listener
+             * cannot keep the radio up just because TX still succeeds. */
+            if (udp_recv_buf[0] != UDP_FRAME_HEARTBEAT ||
+                (rtc_stream_is_streaming() && !rtc_stream_is_paused() &&
+                 rtc_stream_transport_type() == TRANSPORT_TYPE_UDP)) {
                 wifi_activity_touch();   /* the idle count starts again */
             }
             handle_packet(udp_recv_buf, ret);
