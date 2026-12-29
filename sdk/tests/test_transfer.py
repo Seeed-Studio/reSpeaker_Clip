@@ -360,3 +360,30 @@ async def test_download_session_fails_when_the_device_ends_before_the_last_file(
             await client.download_session(SID, tmp_path, timeout=5.0)
     assert transport.commands[-1] == "AT+CANCEL"
     assert sorted(p.name for p in tmp_path.rglob("*.opus")) == ["0001.opus", "0002.opus"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ok", [False, True])
+async def test_udp_lost_reply_repeats_same_decision_without_second_file(tmp_path: Path, ok: bool) -> None:
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    receiver.feed(_start("0001.opus", 3))
+    receiver.feed(_data(0, b"abc" if ok else b"bad", udp=True))
+    receiver.feed(_end(b"abc"))
+    receiver.feed(_end(b"abc"))
+    assert transport.acks == [ok, ok]
+    assert len(receiver.files) == int(ok)
+    if not ok:
+        _file(transport, receiver, "0001.opus", b"abc")
+    _file(transport, receiver, "0002.opus", b"def")
+    receiver.feed(_done(2))
+    await receiver.wait(1)
+    assert len(receiver.files) == 2
+
+
+def test_udp_unrelated_end_is_not_acknowledged(tmp_path: Path) -> None:
+    transport = _AckTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=2)
+    _file(transport, receiver, "0001.opus", b"abc")
+    receiver.feed(_end(b"xyz"))
+    assert receiver.error and transport.acks == [True]

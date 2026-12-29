@@ -72,6 +72,7 @@ class FileReceiver:
         self._files: list[DownloadedFile] = []
         self._verified_names: set[str] = set()
         self.transferred_file_count = 0
+        self._udp_end_reply: tuple[int, bool] | None = None
 
     @property
     def files(self) -> tuple[DownloadedFile, ...]:
@@ -156,6 +157,7 @@ class FileReceiver:
             handle = part_path.open("wb")
         except OSError as exc:
             raise TransferError(f"cannot open {part_path}: {exc}") from exc
+        self._udp_end_reply = None
         self._handle = handle
         self._part_path = part_path
         self._final_path = final_path
@@ -184,6 +186,11 @@ class FileReceiver:
 
     def _on_file_end(self, frame: FileEndFrame) -> None:
         if self._handle is None or self._filename is None:
+            # Firmware retries FILE_END alone if our reply was lost.
+            # Only replay the decision for the last CRC before another START.
+            if self.udp and self._udp_end_reply and frame.crc32 == self._udp_end_reply[0]:
+                self.transport.send_file_ack(self._udp_end_reply[1])
+                return
             raise TransferError("received FILE_END without FILE_START")
         success = (
             not self._file_invalid
@@ -193,6 +200,7 @@ class FileReceiver:
         if not success:
             self._close_current(remove_part=True)
             if self.udp:
+                self._udp_end_reply = (frame.crc32, False)
                 self.transport.send_file_ack(False)
                 return
             raise TransferError("BLE file failed length, sequence, or CRC32 validation")
@@ -215,6 +223,7 @@ class FileReceiver:
         # Names, not arrivals: a file whose ACK was lost is sent again.
         self._verified_names.add(downloaded.name)
         if self.udp:
+            self._udp_end_reply = (frame.crc32, True)
             self.transport.send_file_ack(True)
             if self.expected_files and len(self._verified_names) >= self.expected_files:
                 self._all_files_in.set()
