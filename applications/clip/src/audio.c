@@ -145,6 +145,7 @@ static uint32_t current_file_index = 1;
  * passed current_file_index, which is 1 even when the first file failed,
  * so stop wrote files:1 into session.json with ZERO files on disk. */
 static uint32_t files_created;
+static atomic_t finalizing;
 static uint32_t file_start_frame_count = 0;
 
 /* False for RTC sessions: the pipeline runs but nothing is written to the
@@ -429,9 +430,9 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     /* Lock to protect session_id and state variables */
     k_mutex_lock(&audio_state_mutex, K_FOREVER);
 
-    if (recording_active) {
+    if (recording_active || atomic_get(&finalizing)) {
         k_mutex_unlock(&audio_state_mutex);
-        LOG_WRN("Recording already active");
+        LOG_WRN("Recording active or still closing");
         return -EBUSY;
     }
 
@@ -459,6 +460,8 @@ static int audio_start_common(enum audio_mode mode, bool persists)
     stats.recording_time_ms = 0;
     stats.frames_encoded = 0;
     stats.total_bytes = 0;
+    stats.file_count = 0;
+    stats.storage_error = 0;
 
     /* Hand the request (with its parameters) to the audio thread.
      * RTC beside Wi-Fi bypasses SpeexDSP (~36 KB) so the Opus encoder fits
@@ -859,6 +862,19 @@ static int audio_start_recording_internal(enum audio_mode mode)
     return 0;
 }
 
+static void report_storage_failure(int rc)
+{
+    if (stats.storage_error) {
+        return;
+    }
+    stats.storage_error = rc;
+    bool full = rc == -ENOSPC;
+
+    LOG_ERR("Recording storage error: %d", rc);
+    display_post_error("Rec Stopped", full ? "Storage Full" : "SD Error");
+    ble_notify_event("storage", full ? "full" : "error");
+}
+
 /* Internal stop function */
 static int audio_stop_recording_internal(void)
 {
@@ -869,6 +885,9 @@ static int audio_stop_recording_internal(void)
         return 0;
     }
 
+    /* A slow flush can outlast the dispatcher timeout. Keep a new
+     * START from resetting counters or reusing this file meanwhile. */
+    atomic_set(&finalizing, 1);
     recording_active = false;
     is_paused = false;
 
@@ -882,7 +901,7 @@ static int audio_stop_recording_internal(void)
     if (current_storage_file.is_open) {
         ret = storage_close_file(&current_storage_file);
         if (ret != 0) {
-            LOG_WRN("close storage file: %d", ret);
+            report_storage_failure(ret);
         }
     }
 
@@ -897,13 +916,14 @@ static int audio_stop_recording_internal(void)
     if (session_persists && files_created > 0 && recording_frame_count == 0) {
         ret = storage_abort_session(current_session_id);
         if (ret != 0) {
-            LOG_WRN("remove empty session: %d", ret);
+            report_storage_failure(ret);
         }
     } else if (session_persists && files_created > 0) {
         duration_sec = stats.recording_time_ms / 1000;
+        stats.file_count = files_created;
         ret = storage_close_session(current_session_id, duration_sec, files_created);
         if (ret != 0) {
-            LOG_WRN("close storage session: %d", ret);
+            report_storage_failure(ret);
         }
     }
 
@@ -994,7 +1014,9 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 if (current_storage_file.is_open) {
                     ret = storage_close_file(&current_storage_file);
                     if (ret != 0) {
-                        LOG_WRN("close file on pause: %d", ret);
+                        report_storage_failure(ret);
+                        self_aborted = !stop_requested;
+                        break;
                     }
                 }
 
@@ -1019,7 +1041,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 current_file_index++;
                 ret = storage_create_file(&current_storage_file, current_session_id, current_file_index);
                 if (ret != 0) {
-                    LOG_ERR("resume file create %d", ret);
+                    report_storage_failure(ret);
                     current_file_index--;
                     self_aborted = !stop_requested;
                     break;
@@ -1186,14 +1208,9 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
             if (current_storage_file.is_open) {
                 ret = storage_write_frame(&current_storage_file, opus_packet, encoded_bytes);
                 if (ret != 0) {
-                    LOG_ERR("SD write error (card full?): %d", ret);
-                    storage_close_file(&current_storage_file);
-                    memset(&current_storage_file, 0, sizeof(current_storage_file));
-                    /* Card full: stop recording cleanly + show on screen */
                     self_aborted = !stop_requested;
-                    stop_requested = true;
-                    display_post_error("Rec Stopped", "Storage Full");
-                    ble_notify_event("storage", "full");
+                    report_storage_failure(ret);
+                    break;
                 }
             }
 
@@ -1243,7 +1260,9 @@ create_new_segment:
 
                         ret = storage_close_file(&current_storage_file);
                         if (ret != 0) {
-                            LOG_WRN("close segment file: %d", ret);
+                            report_storage_failure(ret);
+                            self_aborted = !stop_requested;
+                            break;
                         }
 
                         LOG_DBG("seg #%u: %u frm %uB %us",
@@ -1257,7 +1276,9 @@ create_new_segment:
                     if (ret != 0) {
                         LOG_ERR("create new segment file: %d", ret);
                         current_file_index--;
-                        /* Continue recording without storage */
+                        report_storage_failure(ret);
+                        self_aborted = !stop_requested;
+                        break;
                     } else {
                         files_created++;
                         file_start_frame_count = recording_frame_count;
@@ -1273,8 +1294,11 @@ create_new_segment:
         stop_requested = false;
         pause_requested = false;
 
-        /* Signal that stop is complete */
+        /* A late completion after timeout must not signal the next START. */
+        k_mutex_lock(&audio_state_mutex, K_FOREVER);
         k_sem_give(&stop_done_sem);
+        atomic_clear(&finalizing);
+        k_mutex_unlock(&audio_state_mutex);
 
         /* Resync dispatcher to IDLE when the thread aborted on its own
          * (storage full, DMIC/resume failure) without an external STOP. */

@@ -330,6 +330,19 @@ class TestCommandsTimeOutHonestly:
         # A second STOP is answered "No active session": harmless to repeat
         assert commands._send_and_check.await_args.kwargs["retries"] == 2
 
+    @pytest.mark.parametrize("message", [
+        "Recording save failed", "Stop timeout, save unconfirmed", "Stop busy",
+    ])
+    async def test_stop_does_not_hide_errors(self, message):
+        from unittest.mock import AsyncMock
+
+        device = AsyncMock()
+        device.send_command.return_value = {"ok": False, "msg": message}
+        with pytest.raises(CommandError) as exc:
+            await ClipCommands(device).stop_recording()
+        assert exc.value.message == message
+        assert device.send_command.await_count == 1
+
     async def test_a_refused_stop_reports_stopped(self):
         from unittest.mock import AsyncMock
 

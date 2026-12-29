@@ -47,6 +47,8 @@ uint32_t audio_recording_elapsed_sec(void);
 
 struct audio_stats {
     uint32_t frames_encoded;
+    uint32_t file_count;  /* Final SD segments, zero for RTC */
+    int storage_error;    /* First write or finalization failure */
     uint32_t total_bytes;
     uint32_t dropped_frames;
     uint64_t recording_time_ms;

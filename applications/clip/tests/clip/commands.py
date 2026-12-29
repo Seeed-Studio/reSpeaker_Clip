@@ -342,10 +342,11 @@ class ClipCommands:
             Dict with session info, or {"stopped": True}.
         """
         try:
-            response = await self._send_and_check("AT+STOP", timeout=5.0, retries=2)
+            response = await self._send_and_check("AT+STOP", timeout=10.0, retries=2)
             return response.get('data', {})
-        except CommandError:
-            # Device reports not-recording -> a prior STOP already succeeded
+        except CommandError as exc:
+            if exc.message not in ("No active session", "Not recording"):
+                raise
             return {"stopped": True}
 
     async def pause_recording(self) -> bool:

@@ -188,8 +188,8 @@ Managed independently by the transfer subsystem. Does not affect device state di
 | DMIC Timeout | 2 consecutive timeouts | Low | Auto-retrigger DMIC |
 | DMIC Read Error | I2S error | Medium | Stop recording |
 | Opus Encode Error | opus_encode() < 0 | High | Drop frame, continue |
-| SD Card Write Error | fs_write() failure | High | Close file, continue without storage |
-| SD Card Init Error | Mount failure | Low | Continue without storage |
+| SD Card Write Error | fs_write() failure | High | Stop recording and report the storage error |
+| SD Card Init Error | Mount failure | High | Reject SD recording after retries, keep RTC available |
 | BLE Disconnect | Connection lost | Medium | Transfer pause (BLE) |
 | Wi-Fi Init Error | AP start failure | Low | Continue without Wi-Fi |
 | Invalid State Transition | Event not allowed | Low | Log warning, return CLIP_EVENT_INVALID |
@@ -198,6 +198,6 @@ Managed independently by the transfer subsystem. Does not affect device state di
 
 **Init failures**: Most subsystems (storage, Wi-Fi, display, button, transfer) log a warning and continue if initialization fails. BLE, the transport layer, the BLE transport, audio, AT command registration, the AT server and the event dispatcher abort the boot when they fail.
 
-**Recording with issues**: DMIC timeouts trigger auto-recovery. SD write errors close the current file but recording continues. Opus encode errors drop individual frames.
+**Recording with issues**: DMIC timeouts trigger auto-recovery. SD write errors stop recording and notify the user. Opus encode errors drop individual frames.
 
 **Transfer with issues**: File-level retransmit up to 10 retries. Transfer aborts after exhausting retries for a single file.

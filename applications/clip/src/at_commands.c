@@ -1730,43 +1730,49 @@ static int cmd_start_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 /* STOP Command Handler - Stop recording */
 static int cmd_stop_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
-    const char *session_id = audio_get_session_id();
-    if (!session_id) {
+    const char *active = audio_get_session_id();
+    if (!active) {
         return create_json_response(false, "No active session", NULL, response, len);
     }
+    char session_id[STORAGE_SESSION_ID_LEN];
+    snprintf(session_id, sizeof(session_id), "%s", active);
 
     struct clip_event_result_info info;
     int ret = clip_post_event_sync(CLIP_EVENT_STOP, &info);
-
-    if (ret != 0 || info.result != CLIP_EVENT_OK) {
-        /* Fallback: if audio is actually recording but state machine is
-         * out of sync, stop audio directly */
-        if (audio_is_recording() && info.result == CLIP_EVENT_INVALID) {
-            LOG_WRN("state/audio mismatch, force stop");
-            audio_stop_recording();
-        } else {
+    if (ret || info.result == CLIP_EVENT_BUSY) {
+        return create_json_response(false, "Stop busy", NULL, response, len);
+    }
+    if (info.result == CLIP_EVENT_INVALID) {
+        if (!audio_is_recording()) {
             return create_json_response(false, "Not recording", NULL, response, len);
         }
+        /* Recover a state/audio mismatch without hiding failed cleanup. */
+        ret = audio_stop_recording();
+        if (!ret) {
+            audio_get_stats(&info.stopped);
+            ret = info.stopped.storage_error;
+        }
+    } else {
+        ret = info.result == CLIP_EVENT_OK ? info.error_code : -EIO;
     }
-
-    struct audio_stats audio_stats;
-    if (audio_get_stats(&audio_stats) != 0) {
-        char data[128];
-        snprintf(data, sizeof(data), "{\"session\":\"%s\"}", session_id);
-        return create_json_response(true, NULL, data, response, len);
+    if (ret) {
+        return create_json_response(false, ret == -ETIMEDOUT ?
+                                    "Stop timeout, save unconfirmed" : "Recording save failed",
+                                    NULL, response, len);
     }
-
+    const struct audio_stats *audio_stats = &info.stopped;
     char data[256];
     snprintf(data, sizeof(data),
             "{\"session\":\"%s\","
             "\"duration\":%u,"
             "\"frames\":%u,"
-            "\"file_count\":1,"
+            "\"file_count\":%u,"
             "\"total_size\":%u}",
             session_id,
-            (uint32_t)(audio_stats.recording_time_ms / 1000),
-            audio_stats.frames_encoded,
-            audio_stats.total_bytes);
+            (uint32_t)(audio_stats->recording_time_ms / 1000),
+            audio_stats->frames_encoded,
+            audio_stats->file_count,
+            audio_stats->total_bytes);
 
     /* No haptic here: the STOP event handler already gives the stop
      * feedback (HAPTIC_DOUBLE) for both button and AT paths. */

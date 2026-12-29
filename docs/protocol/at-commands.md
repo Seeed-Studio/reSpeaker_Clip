@@ -434,7 +434,7 @@ AT+STOP
   "data": {
     "session": "20240203100000",
     "duration": 600,
-    "frames": 1440000,
+    "frames": 30000,
     "file_count": 1,
     "total_size": 3600000
   }
@@ -445,10 +445,15 @@ AT+STOP
 - `session`: Session ID
 - `duration`: Recording duration in seconds
 - `frames`: Total audio frames captured
-- `file_count`: Number of files in the session (1 for a fresh stop)
-- `total_size`: Total bytes of all files
+- `file_count`: Number of SD segments created, including segments after resume. RTC and empty recordings report zero.
+- `total_size`: Encoded Opus payload bytes. SD files also store a two-byte length per frame.
+
+If a stop fails, keep the local recording and check the session before treating it as saved. The device can return to IDLE even when storage reports an error.
 
 **Error Cases:**
+- `Recording save failed` indicates a write or finalization failure.
+- `Stop timeout, save unconfirmed` means cleanup may still be running. A later idle state alone does not confirm a save.
+- `Stop busy` means the dispatcher did not accept the stop request.
 - `{"ok":false,"msg":"No active session"}` — nothing has been recorded since the boot
 - `{"ok":false,"msg":"Not recording"}` — a recording ran earlier in this boot and is
   stopped (a second `AT+STOP`, or `AT+STOP` in IDLE)

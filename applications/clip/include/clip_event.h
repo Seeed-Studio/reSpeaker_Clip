@@ -15,6 +15,7 @@
 
 #include <zephyr/kernel.h>
 #include "clip.h"
+#include "audio.h"
 
 /**
  * @brief Device-level events from user input or AT commands.
@@ -52,6 +53,7 @@ enum clip_event_result {
 struct clip_event_result_info {
     enum clip_event_result result;
     int error_code;
+    struct audio_stats stopped; /* STOP snapshot before the dispatcher accepts another START */
 };
 
 /**

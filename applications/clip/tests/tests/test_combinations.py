@@ -216,6 +216,10 @@ class TestWhileRecording:
             assert stop["session"] == session_id
             refused(await device.send_command("AT+STOP"), "Not recording")
 
+        info = await commands.get_session_info(session_id)
+        assert stop["file_count"] == info.files == 2
+        assert stop["total_size"] + 2 * stop["frames"] == info.size
+
         summary = data(await device.send_command(f"AT+MARKS={session_id}"))
         assert summary == {"session": session_id, "total": 2}
 

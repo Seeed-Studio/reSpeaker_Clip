@@ -231,7 +231,8 @@ static uint32_t g_ota_chunk_count = 0;
 
 static enum clip_event_result execute_transition(enum clip_event event,
                                                  enum clip_state from,
-                                                 enum clip_state to);
+                                                 enum clip_state to,
+                                                 struct clip_event_result_info *reply);
 
 /* Still alive LONG after POWER_OFF_EXEC started: the shutdown hung.
  * A reboot is the WRONG recovery for a power-off intent — on devices
@@ -580,6 +581,9 @@ static int post_event_sync(enum clip_event event, bool start_rtc,
                            struct clip_event_result_info *info)
 {
     struct k_sem sem;
+    if (info) {
+        *info = (struct clip_event_result_info){ .result = CLIP_EVENT_ERROR };
+    }
     k_sem_init(&sem, 0, 1);
 
     struct clip_event_item item = {
@@ -748,7 +752,7 @@ void clip_event_process(void)
         enum clip_state new_state = (next == TRANS_SAME) ? current
                                                          : (enum clip_state)next;
 
-        enum clip_event_result result = execute_transition(item.event, current, new_state);
+        enum clip_event_result result = execute_transition(item.event, current, new_state, item.result);
 
         if (result == CLIP_EVENT_OK && next != TRANS_SAME) {
             /* Sanity check: warn if state leaves RECORDING while audio active */
@@ -896,7 +900,8 @@ static void shutdown_thread_fn(void)
 
 static enum clip_event_result execute_transition(enum clip_event event,
                                                  enum clip_state from,
-                                                 enum clip_state to)
+                                                 enum clip_state to,
+                                                 struct clip_event_result_info *reply)
 {
     struct clip_context *c = clip_get_context();
     int err;
@@ -1013,6 +1018,9 @@ static enum clip_event_result execute_transition(enum clip_event event,
                     (int)(enum clip_state)atomic_get(&g_state),
                     clip_state_to_string(to));
             display_set_recording(false, false);
+            if (reply) {
+                reply->error_code = -EIO; /* No completed STOP to confirm. */
+            }
             ble_notify_state_change(clip_state_to_string(to), audio_get_session_id(), -1);
             return CLIP_EVENT_OK;
         }
@@ -1054,20 +1062,25 @@ static enum clip_event_result execute_transition(enum clip_event event,
             rtc_stream_session_end();
         }
 
-        {
-            struct audio_stats stats;
-            int dur = -1;
-
-            if (audio_get_stats(&stats) == 0) {
-                dur = (int)(stats.recording_time_ms / 1000U);
-            }
-            ble_notify_state_change(clip_state_to_string(to), audio_get_session_id(), dur);
+        /* Completing the state transition and saving the recording are
+         * separate outcomes. Never report a successful save on timeout. */
+        struct audio_stats stopped = {0};
+        int dur = -1;
+        if (!err) {
+            audio_get_stats(&stopped);
+            dur = (int)(stopped.recording_time_ms / 1000U);
+            err = stopped.storage_error;
         }
+        if (reply) {
+            reply->stopped = stopped;
+            reply->error_code = err;
+        }
+        ble_notify_state_change(clip_state_to_string(to), audio_get_session_id(), dur);
 
         /* Unattended sync: now that the card is closed, join the router
          * and let the server pull (no-op unless AT+UDP=auto,1; skip for RTC
          * since nothing was written to SD). */
-        if (!was_rtc) {
+        if (!was_rtc && !err) {
             udp_push_auto_kick();
         }
 
