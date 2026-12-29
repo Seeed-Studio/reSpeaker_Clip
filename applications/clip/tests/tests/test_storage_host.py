@@ -90,3 +90,19 @@ def test_segment_rollover(tmp_path):
     subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
                     str(Path(__file__).with_name("rollover.c")), "-o", str(binary)], check=True)
     subprocess.run([binary], check=True, timeout=5)
+
+
+@pytest.mark.unit
+def test_sd_packet_writer(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/audio.c").read_text()
+    start = src.index("static struct ring_buf sd_packets;")
+    end = src.index("/* Internal stop function */", start)
+    (tmp_path / "writer.inc").write_text(src[start:end])
+    binary = tmp_path / "writer"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-pthread", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("packet_writer.c")), "-o", str(binary)],
+                   check=True)
+    subprocess.run([binary], check=True, timeout=5)

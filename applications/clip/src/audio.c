@@ -11,6 +11,7 @@
 #include <zephyr/drivers/regulator.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/ring_buffer.h>
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
@@ -225,6 +226,7 @@ static int mic_power_on(void);
 static int mic_power_off(void);
 static int audio_start_recording_internal(enum audio_mode mode);
 static int audio_stop_recording_internal(void);
+static void start_writer(void);
 static void calculate_energy_level(int16_t *pcm_data, int frame_size);
 static void dmic_flush_initial(void);
 
@@ -991,6 +993,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
             return ret;
         }
         files_created = 1;
+        start_writer();
     } else {
         memset(&current_storage_file, 0, sizeof(current_storage_file));
     }
@@ -1044,6 +1047,95 @@ static int persist_packet(const uint8_t *packet, size_t len, bool transferring)
     return 0;
 }
 
+/* One producer and one consumer. A token publishes a complete record,
+ * including the transfer mode at capture time. Zero length is a fence.
+ * The writer never touches the file after acknowledging a fence until
+ * the producer submits another packet. */
+static struct ring_buf sd_packets;
+static uint8_t *sd_buffer;
+static K_SEM_DEFINE(sd_ready, 0, K_SEM_MAX_LIMIT);
+static K_SEM_DEFINE(sd_space, 0, 1);
+static K_SEM_DEFINE(sd_idle, 0, 1);
+static atomic_t sd_error;
+
+static void sd_writer(void *a, void *b, void *c)
+{
+    uint8_t packet[sizeof(opus_packet)];
+
+    for (;;) {
+        uint16_t header;
+        k_sem_take(&sd_ready, K_FOREVER);
+        ring_buf_get(&sd_packets, (uint8_t *)&header, sizeof(header));
+        size_t len = header & 0x7fff;
+        if (!len) {
+            k_sem_give(&sd_idle);
+            continue;
+        }
+        ring_buf_get(&sd_packets, packet, len);
+        k_sem_give(&sd_space);
+        /* After a failure, discard queued records up to the fence.
+         * Never retry a possibly partial write or strand a blocked STOP. */
+        if (!atomic_get(&sd_error)) {
+            int rc = persist_packet(packet, len, header & 0x8000);
+            if (rc) {
+                atomic_set(&sd_error, rc);
+            }
+        }
+    }
+}
+
+K_THREAD_DEFINE(sd_writer_tid, 5120, sd_writer, NULL, NULL, NULL,
+                CONFIG_CLIP_AUDIO_THREAD_PRIORITY + 1, 0, 0);
+
+/* Allocate only after the larger startup prefix has been freed.
+ * Keep recording synchronously if the codec or Wi-Fi needs the heap. */
+static void start_writer(void)
+{
+    sd_buffer = k_malloc(4096);
+    if (sd_buffer) {
+        ring_buf_init(&sd_packets, 4096, sd_buffer);
+    } else {
+        LOG_WRN("SD queue unavailable, writing inline");
+    }
+}
+
+static int queue_packet(const uint8_t *packet, size_t len, bool transferring)
+{
+    uint16_t header = len | (transferring ? 0x8000 : 0);
+
+    if (len > sizeof(opus_packet)) {
+        return -EMSGSIZE;
+    }
+    if (!sd_buffer) {
+        return persist_packet(packet, len, transferring);
+    }
+    while (ring_buf_space_get(&sd_packets) < sizeof(header) + len) {
+        k_sem_take(&sd_space, K_FOREVER);
+    }
+    if (len) {
+        int rc = atomic_get(&sd_error);
+        if (rc) {
+            return rc;
+        }
+    }
+    ring_buf_put(&sd_packets, (uint8_t *)&header, sizeof(header));
+    if (len) {
+        ring_buf_put(&sd_packets, packet, len);
+    }
+    k_sem_give(&sd_ready);
+    return 0;
+}
+
+static int drain_packets(void)
+{
+    if (!sd_buffer) {
+        return 0;
+    }
+    queue_packet(NULL, 0, false);
+    k_sem_take(&sd_idle, K_FOREVER);
+    return atomic_set(&sd_error, 0);
+}
+
 /* Internal stop function */
 static int audio_stop_recording_internal(void)
 {
@@ -1064,6 +1156,15 @@ static int audio_stop_recording_internal(void)
     ret = dmic_trigger(dmic_dev, DMIC_TRIGGER_STOP);
     if (ret < 0) {
         LOG_ERR("stop DMIC: %d", ret);
+    }
+
+    if (session_persists) {
+        ret = drain_packets();
+        k_free(sd_buffer);
+        sd_buffer = NULL;
+        if (ret) {
+            report_storage_failure(ret);
+        }
     }
 
     /* Close storage file if open */
@@ -1203,6 +1304,12 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
             /* Check for pause request */
             if (pause_requested) {
                 pause_requested = false;
+
+                if (session_persists && (ret = drain_packets()) != 0) {
+                    report_storage_failure(ret);
+                    self_aborted = !stop_requested;
+                    break;
+                }
 
                 /* Close current file */
                 if (current_storage_file.is_open) {
@@ -1383,7 +1490,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
             }
 
             if (session_persists) {
-                ret = persist_packet(opus_packet, encoded_bytes, transfer_is_active());
+                ret = queue_packet(opus_packet, encoded_bytes, transfer_is_active());
                 if (ret) {
                     self_aborted = !stop_requested;
                     report_storage_failure(ret);
