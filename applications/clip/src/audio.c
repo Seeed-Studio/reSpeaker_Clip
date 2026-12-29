@@ -228,8 +228,9 @@ static int audio_stop_recording_internal(void);
 static void calculate_energy_level(int16_t *pcm_data, int frame_size);
 static void dmic_flush_initial(void);
 
-/* Static Opus packet buffer (shared across encoding operations) */
-static uint8_t opus_packet[AUDIO_MAX_PACKET_SIZE];
+/* One 20 ms Opus frame. Keep AUDIO_MAX_PACKET_SIZE for legacy file reads. */
+BUILD_ASSERT(AUDIO_FRAME_MS == 20);
+static uint8_t opus_packet[1275];
 
 int audio_init(void)
 {
@@ -1326,7 +1327,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 pcm_data,
                 AUDIO_OPUS_FRAME_SIZE,
                 opus_packet,
-                AUDIO_MAX_PACKET_SIZE
+                sizeof(opus_packet)
             );
 
             /* Calculate encode time in microseconds */
