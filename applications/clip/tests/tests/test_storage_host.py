@@ -76,3 +76,17 @@ def test_sd_mount_retry_policy(tmp_path):
                     str(Path(__file__).with_name("mount_retry.c")), "-o", str(binary)],
                    check=True)
     subprocess.run([binary], check=True, timeout=5)
+
+
+@pytest.mark.unit
+def test_segment_rollover(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/audio.c").read_text()
+    start = src.index("static int persist_packet(")
+    (tmp_path / "rollover.inc").write_text(src[start:src.index("\n}", start) + 2])
+    binary = tmp_path / "rollover"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("rollover.c")), "-o", str(binary)], check=True)
+    subprocess.run([binary], check=True, timeout=5)

@@ -140,21 +140,13 @@ static uint32_t recording_frame_count = 0;
 
 /* Storage integration */
 static struct storage_file current_storage_file = {0};
-static uint32_t current_file_index = 1;
-/* Files actually created this session (incremented only on a successful
- * storage_create_file). Passed to storage_close_session — the old code
- * passed current_file_index, which is 1 even when the first file failed,
- * so stop wrote files:1 into session.json with ZERO files on disk. */
+/* Count only files actually opened in this recording. */
 static uint32_t files_created;
 static atomic_t finalizing;
-static uint32_t file_start_frame_count = 0;
 
 /* False for RTC sessions: the pipeline runs but nothing is written to the
  * SD card (no session dir, no segment files, no session.json on stop). */
 static bool session_persists = true;
-
-/* Transfer state tracking for dynamic segment duration */
-static bool was_transferring = false;
 
 /* Audio energy level (0-10) for visualization */
 static uint8_t audio_energy_level = 0;
@@ -897,9 +889,7 @@ static int audio_start_recording_internal(enum audio_mode mode)
     agc_gain_q8 = 256;
 
     /* Reset file index */
-    current_file_index = 1;
     files_created = 0;
-    file_start_frame_count = 0;
 
     /* Boost CPU to 128MHz for encoding, before mic power-on.
      * The 10ms mic stabilization delay also serves as CPU frequency
@@ -992,6 +982,31 @@ static void report_storage_failure(int rc)
     LOG_ERR("Recording storage error: %d", rc);
     display_post_error("Rec Stopped", full ? "Storage Full" : "SD Error");
     ble_notify_event("storage", full ? "full" : "error");
+}
+
+/* Open a successor only when it has an actual packet. A STOP or
+ * PAUSE at the boundary must not publish an empty trailing segment. */
+static int persist_packet(const uint8_t *packet, size_t len, bool transferring)
+{
+    struct storage_file *file = &current_storage_file;
+    if (!file->is_open) {
+        int rc = storage_create_file(file, current_session_id, files_created + 1);
+        if (rc) {
+            return rc;
+        }
+        files_created++;
+    }
+
+    int rc = storage_write_frame(file, packet, len);
+    if (rc) {
+        return rc;
+    }
+    uint32_t seconds = transferring ? CLIP_AUDIO_SEGMENT_DURATION_SYNC :
+                                     CLIP_AUDIO_SEGMENT_DURATION_NO_SYNC;
+    if (file->frames_written >= seconds * (1000U / AUDIO_FRAME_MS)) {
+        return storage_close_file(file);
+    }
+    return 0;
 }
 
 /* Internal stop function */
@@ -1181,19 +1196,6 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                     break;
                 }
 
-                /* Resume: Create new file with incremented index */
-                current_file_index++;
-                ret = storage_create_file(&current_storage_file, current_session_id, current_file_index);
-                if (ret != 0) {
-                    report_storage_failure(ret);
-                    current_file_index--;
-                    self_aborted = !stop_requested;
-                    break;
-                }
-                files_created++;
-
-                file_start_frame_count = recording_frame_count;
-
                 /* Power on mic and restart DMIC (after any haptic
                  * pattern has finished — see audio_wait_haptic_quiet) */
                 audio_wait_haptic_quiet();
@@ -1208,7 +1210,7 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 /* Discard initial frames for DMIC settling */
                 dmic_flush_initial();
 
-                LOG_DBG("Recording resumed: new file #%u", current_file_index);
+                LOG_DBG("Recording resumed");
                 continue;
             }
 
@@ -1226,11 +1228,8 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                     dmic_timeout_count++;
 
                     if (dmic_timeout_count >= 2) {
-                        /* Random SD flush spikes (>40 ms, card-internal GC/WL) stall the
-		 * audio thread past the 2-block DMIC queue — self-recovering,
-	 * baseline behavior (structural fix = dedicated writer thread).
-	 * DBG: known noise, not actionable on-device. */
-		LOG_DBG("DMIC timeout, retrigger");
+                        /* A stall beyond the DMIC queue can stop capture. */
+                        LOG_DBG("DMIC timeout, retrigger");
                         LOG_WRN("DSP=%uus enc=%uus (frm=%u)",
                                 stats.frames_encoded > 0 ?
                                     (uint32_t)(dsp_time_total_us / stats.frames_encoded) : 0,
@@ -1348,85 +1347,12 @@ void audio_recording_thread(void *p1, void *p2, void *p3)
                 calculate_energy_level(pcm_data, AUDIO_OPUS_FRAME_SIZE);
             }
 
-            /* Write encoded data to storage (with 2-byte length header) */
-            if (current_storage_file.is_open) {
-                ret = storage_write_frame(&current_storage_file, opus_packet, encoded_bytes);
-                if (ret != 0) {
+            if (session_persists) {
+                ret = persist_packet(opus_packet, encoded_bytes, transfer_is_active());
+                if (ret) {
                     self_aborted = !stop_requested;
                     report_storage_failure(ret);
                     break;
-                }
-            }
-
-            /* Check if we need to create a new segment file
-             * Use different segment durations based on transfer state:
-             * - When transferring: shorter segments (CLIP_AUDIO_SEGMENT_DURATION_SYNC)
-             * - When not transferring: longer segments (CLIP_AUDIO_SEGMENT_DURATION_NO_SYNC)
-             * Segment management applies only to SD-persisted sessions; RTC
-             * sessions have no files to slice.
-             */
-            if (session_persists) {
-                bool is_transferring = transfer_is_active();
-                uint32_t segment_duration_sec;
-
-                if (is_transferring) {
-                    segment_duration_sec = CLIP_AUDIO_SEGMENT_DURATION_SYNC;
-                } else {
-                    segment_duration_sec = CLIP_AUDIO_SEGMENT_DURATION_NO_SYNC;
-                }
-
-                /* Calculate frames per file based on current segment duration */
-                uint32_t frames_per_file = segment_duration_sec * (1000 / AUDIO_FRAME_MS);
-
-                /* Check for state transition: not transferring -> transferring
-                 * If current file duration exceeds sync segment duration, slice immediately
-                 */
-                if (was_transferring == false && is_transferring == true && recording_frame_count > 1) {
-                    uint32_t current_file_frames = recording_frame_count - file_start_frame_count;
-                    uint32_t sync_frames_per_file = CLIP_AUDIO_SEGMENT_DURATION_SYNC * (1000 / AUDIO_FRAME_MS);
-
-                    if (current_file_frames >= sync_frames_per_file) {
-                        /* File exceeds sync duration, slice immediately */
-                        goto create_new_segment;
-                    }
-                }
-
-                /* Update transfer state tracking */
-                was_transferring = is_transferring;
-
-                /* Regular segment check based on current segment duration */
-                if (recording_frame_count > 1 && (recording_frame_count - file_start_frame_count) >= frames_per_file) {
-create_new_segment:
-                    /* Close current file */
-                    if (current_storage_file.is_open) {
-                        uint32_t segment_frames = recording_frame_count - file_start_frame_count;
-                        uint32_t segment_bytes = current_storage_file.bytes_written;
-
-                        ret = storage_close_file(&current_storage_file);
-                        if (ret != 0) {
-                            report_storage_failure(ret);
-                            self_aborted = !stop_requested;
-                            break;
-                        }
-
-                        LOG_DBG("seg #%u: %u frm %uB %us",
-                                current_file_index, segment_frames, segment_bytes,
-                                segment_duration_sec);
-                    }
-
-                    /* Create new file */
-                    current_file_index++;
-                    ret = storage_create_file(&current_storage_file, current_session_id, current_file_index);
-                    if (ret != 0) {
-                        LOG_ERR("create new segment file: %d", ret);
-                        current_file_index--;
-                        report_storage_failure(ret);
-                        self_aborted = !stop_requested;
-                        break;
-                    } else {
-                        files_created++;
-                        file_start_frame_count = recording_frame_count;
-                    }
                 }
             }
 
