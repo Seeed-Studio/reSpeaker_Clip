@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from clip import DeviceAnnouncement, LanSyncServer, ProtocolError, SyncOutcome
-from clip.models import DownloadResult, DownloadedFile, Session
+from clip.models import DownloadResult, DownloadedFile, Session, SessionDetails
 from clip.protocol import FRAME_EVENT, decode_udp_event_frame
 from clip.tools.sync_server import build_parser
 
@@ -77,6 +77,10 @@ class FakeSyncClient:
             output_dir=str(session_dir),
         )
 
+    async def session_details(self, session_id: str) -> SessionDetails:
+        item = next(item for item in self._sessions if item.id == session_id)
+        return SessionDetails(session_id, item.files, item.size_bytes, item.files, 0, 1, 16000, "mono")
+
     async def delete_session(self, session_id: str, *, confirm: bool = False) -> None:
         assert confirm is True
         self.deleted.append(session_id)
@@ -118,8 +122,8 @@ def test_announcement_target_ip_falls_back_to_source_ip() -> None:
 @pytest.mark.asyncio
 async def test_three_staggered_announcements_trigger_one_pull_and_delete(tmp_path: Path) -> None:
     sessions = [
-        Session(id="20261213010101", files=1, size_bytes=300, bookmarks=0),
-        Session(id="20261213010202", files=1, size_bytes=400, bookmarks=1),
+        Session(id="20261213010101", files=1, size_bytes=3, bookmarks=0),
+        Session(id="20261213010202", files=1, size_bytes=3, bookmarks=1),
     ]
     created: list[tuple[str, int, FakeSyncClient]] = []
 
@@ -224,7 +228,7 @@ async def test_already_downloaded_is_skipped_and_partial_failure_does_not_close_
     (dev_dir / "0001.opus").write_bytes(b"existing")
 
     sessions = [
-        Session(id="20261213010101", files=1, size_bytes=100, bookmarks=0),
+        Session(id="20261213010101", files=1, size_bytes=8, bookmarks=0),
         Session(id="20261213010202", files=1, size_bytes=200, bookmarks=0),
         Session(id="20261213010303", files=1, size_bytes=300, bookmarks=0),
     ]
@@ -263,3 +267,41 @@ def test_cli_parser_defaults() -> None:
     assert args.delete is True
     assert args.close_wifi is True
     assert args.once is True
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("other", ["20261213010101.opus", "0003.opus", "0002.opus"])
+async def test_missing_or_short_chunk_is_pulled_again(tmp_path: Path, other: str) -> None:
+    sid = "20261213010101"
+    folder = tmp_path / "dev01" / sid
+    folder.mkdir(parents=True)
+    (folder / "0001.opus").write_bytes(b"abc")
+    (folder / other).write_bytes(b"ab" if other == "0002.opus" else b"abc")
+    client = FakeSyncClient([Session(sid, 2, 6, 0)])
+    server = LanSyncServer(tmp_path, client_factory=lambda _h, _p: client)
+    outcome = await server.sync_device("dev01", "127.0.0.1", 8089)
+    assert not outcome.skipped and client.downloaded == [sid]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["missing", "truncated", "changed"])
+async def test_delete_keeps_unverified_recording(tmp_path: Path, failure: str) -> None:
+    sid = "20261213010101"
+
+    class UnsafeDownload(FakeSyncClient):
+        async def download_session(self, *args: Any, **kwargs: Any) -> DownloadResult:
+            result = await super().download_session(*args, **kwargs)
+            if failure == "truncated":
+                Path(result.files[0].path).write_bytes(b"\x02\x00a")
+            elif failure == "changed":
+                self._sessions = [Session(sid, 2, 6, 0)]
+            else:
+                (Path(result.output_dir) / "0002.opus").write_bytes(b"\x01\x00a")
+            return result
+
+    count = 2 if failure == "missing" else 1
+    client = UnsafeDownload([Session(sid, count, count * 3, 0)])
+    server = LanSyncServer(tmp_path, delete_after=True, close_wifi=True,
+                           client_factory=lambda _h, _p: client)
+    outcome = await server.sync_device("dev01", "127.0.0.1", 8089)
+    assert outcome.errors and not outcome.deleted and not client.deleted
+    assert not outcome.closed_wifi

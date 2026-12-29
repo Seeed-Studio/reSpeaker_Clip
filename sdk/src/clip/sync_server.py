@@ -19,10 +19,10 @@ from typing import Any
 
 from .client import ClipClient
 from .exceptions import ProtocolError
-from .models import DownloadResult
+from .models import DownloadResult, Session
 from .protocol import decode_udp_event_frame
 from .transports.udp import DEFAULT_PORT, UdpTransport
-from .validation import ipv4_address
+from .validation import ipv4_address, session_id
 
 _SAFE_DEVICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -118,14 +118,37 @@ def _safe_dir_name(dev: str, source_ip: str) -> str:
     return fallback or "unknown"
 
 
-def _already_downloaded(dev_dir: Path, session_id: str, expected_files: int) -> bool:
-    if expected_files <= 0:
+def _complete_copy(dev_dir: Path, item: Session, result: DownloadResult | None = None) -> bool:
+    """Count only the expected chunks. A merged recording cannot fill a gap."""
+    if not 0 < item.files <= 9999 or item.size_bytes <= 0:
         return False
-    session_dir = dev_dir / session_id
-    if not session_dir.is_dir():
+    folder = dev_dir / session_id(item.id)
+    if folder.is_symlink() or not folder.is_dir():
         return False
-    opus_count = sum(1 for item in session_dir.iterdir() if item.is_file() and item.suffix == ".opus")
-    return opus_count >= expected_files
+    # A UDP retry may deliver the same filename twice. Only its last copy survives.
+    received = {f.name: f for f in result.files} if result else {}
+    if result and (result.session_id != item.id or len(received) != item.files):
+        return False
+    total = 0
+    for index in range(1, item.files + 1):
+        path = folder / f"{index:04d}.opus"
+        if path.is_symlink() or not path.is_file():
+            return False
+        size = path.stat().st_size
+        if not size:
+            return False
+        total += size
+        if result:
+            # Never let stale files from an earlier pass authorize deletion.
+            chunk = received.get(path.name)
+            if not chunk or chunk.size_bytes != size or Path(chunk.path).resolve() != path.resolve():
+                return False
+            with path.open("rb") as stream:
+                while header := stream.read(2):
+                    length = int.from_bytes(header, "little")
+                    if len(header) != 2 or not 0 < length <= 4000 or len(stream.read(length)) != length:
+                        return False
+    return total == item.size_bytes
 
 
 async def _maybe_await(result: Awaitable[Any] | Any) -> None:
@@ -336,10 +359,10 @@ class LanSyncServer:
             async with self._client_factory(ip, port) as client:
                 sessions = await client.list_all_sessions()
                 for item in sessions:
-                    if not self.delete_after and _already_downloaded(dev_dir, item.id, item.files):
-                        skipped.append(item.id)
-                        continue
                     try:
+                        if not self.delete_after and await asyncio.to_thread(_complete_copy, dev_dir, item):
+                            skipped.append(item.id)
+                            continue
                         result = await client.download_session(
                             item.id,
                             dev_dir,
@@ -351,6 +374,13 @@ class LanSyncServer:
                     pulled.append(result)
                     if self.delete_after:
                         try:
+                            if not await asyncio.to_thread(_complete_copy, dev_dir, item, result):
+                                raise ProtocolError("download does not contain every complete segment")
+                            current = await client.session_details(item.id)
+                            if (current.session_id, current.files, current.size_bytes) != (
+                                item.id, item.files, item.size_bytes
+                            ):
+                                raise ProtocolError("session changed during download")
                             await client.delete_session(item.id, confirm=True)
                             deleted.append(item.id)
                         except Exception as exc:
