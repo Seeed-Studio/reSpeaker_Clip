@@ -78,6 +78,31 @@ static int send_file_ready_event(const char *session_id, const char *filename, u
  * original generation may finish this transfer. A delayed cancellation
  * from a disconnect callback could instead cancel a new or unrelated job. */
 static atomic_val_t current_generation;
+static atomic_t transfer_stopping;
+
+void transfer_prepare_poweroff(void)
+{
+    atomic_set(&transfer_stopping, 1);
+}
+
+void transfer_cancel_poweroff(void)
+{
+    atomic_clear(&transfer_stopping);
+}
+
+/* The worker publishes idle only after closing files and saving sync state.
+ * A cancelled transfer can already report inactive during this interval. */
+int transfer_wait_poweroff(void)
+{
+    if (!transfer_thread_running) {
+        return 0;
+    }
+    if (k_sem_take(&transfer_idle_sem, K_SECONDS(5)) != 0) {
+        return -ETIMEDOUT;
+    }
+    k_sem_give(&transfer_idle_sem);
+    return 0;
+}
 
 static bool link_ready(struct transport *tp, atomic_val_t generation)
 {
@@ -87,12 +112,15 @@ static bool link_ready(struct transport *tp, atomic_val_t generation)
 
 bool transfer_link_ready(void)
 {
-    return link_ready(current_transport, current_generation);
+    return !atomic_get(&transfer_stopping) && link_ready(current_transport, current_generation);
 }
 
 static int begin_transfer(struct transport *tp, atomic_val_t generation)
 {
     /* The idle semaphore is held and all fallible setup is complete. */
+    if (atomic_get(&transfer_stopping)) {
+        return -ESHUTDOWN;
+    }
     if (!link_ready(tp, generation)) {
         return -ENOTCONN;
     }
@@ -258,6 +286,9 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         }
     }
 
+    if (atomic_get(&transfer_stopping)) {
+        return -ESHUTDOWN;
+    }
     atomic_val_t generation = atomic_get(&tp->generation);
 
     clip_cpu_boost_acquire();
@@ -277,6 +308,11 @@ int transfer_start(const char *session_id, const char *filename, struct transpor
         clip_cpu_boost_release();
         LOG_ERR("Transfer thread not idle after 3s");
         return -ETIMEDOUT;
+    }
+    if (atomic_get(&transfer_stopping)) {
+        k_sem_give(&transfer_idle_sem);
+        clip_cpu_boost_release();
+        return -ESHUTDOWN;
     }
 
     if (storage_ensure_mounted() != 0) {
@@ -418,6 +454,9 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
         }
     }
 
+    if (atomic_get(&transfer_stopping)) {
+        return -ESHUTDOWN;
+    }
     atomic_val_t generation = atomic_get(&tp->generation);
 
     clip_cpu_boost_acquire();
@@ -435,6 +474,11 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
         clip_cpu_boost_release();
         LOG_ERR("Transfer thread not idle after 3s");
         return -ETIMEDOUT;
+    }
+    if (atomic_get(&transfer_stopping)) {
+        k_sem_give(&transfer_idle_sem);
+        clip_cpu_boost_release();
+        return -ESHUTDOWN;
     }
 
     if (transfer_is_active()) {

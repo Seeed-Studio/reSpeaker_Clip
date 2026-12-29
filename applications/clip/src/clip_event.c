@@ -802,14 +802,12 @@ static void shutdown_thread_fn(void)
         haptic_play_pattern(HAPTIC_DOUBLE);
         int64_t power_cut_earliest = k_uptime_get() + 800;
 
+        transfer_prepare_poweroff();
         if (audio_prepare_poweroff()) {
             LOG_ERR("Recording finalization timed out before power-off");
         }
-
-        /* Signal the transfer to stop (flag only). */
-        if (transfer_is_active()) {
-            LOG_DBG("Cancelling transfer before power off");
-            transfer_cancel();
+        if (transfer_wait_poweroff()) {
+            LOG_ERR("Transfer cleanup timed out");
         }
 
         const struct device *regulators =
@@ -880,6 +878,7 @@ static void shutdown_thread_fn(void)
         if ((enum clip_state)atomic_get(&g_state) == CLIP_STATE_WIFI_SYNC) {
             clip_post_event(CLIP_EVENT_WIFI_OFF);
         }
+        transfer_cancel_poweroff();
         audio_cancel_poweroff();
         atomic_clear(&shutdown_active);
         button_shutdown_unlock();

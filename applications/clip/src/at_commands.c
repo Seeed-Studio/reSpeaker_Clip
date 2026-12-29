@@ -65,9 +65,14 @@ static bool log_fs_debug;  /* backend filter level is DBG (AT+LOG=debug) */
 
 static void reboot_work_handler(struct k_work *work)
 {
+    transfer_prepare_poweroff();
     if (audio_prepare_poweroff()) {
         LOG_ERR("Recording finalization timed out before reboot");
     }
+    if (transfer_wait_poweroff()) {
+        LOG_ERR("Transfer cleanup timed out");
+    }
+
     if (reboot_clear_bonds) {
         ble_clear_bonds();
     }

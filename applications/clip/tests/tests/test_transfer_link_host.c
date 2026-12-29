@@ -13,7 +13,24 @@ static struct transport *current_transport;
 static struct { int state; char session_id[16]; } current_transfer;
 static bool transfer_is_active(void) { return current_transfer.state == 1; }
 static int wakes;
-#define k_sem_give(p) (++wakes)
+typedef int atomic_t;
+#define atomic_set(p,v) (*(p) = (v))
+#define atomic_clear(p) (*(p) = 0)
+static int transfer_idle_sem, transfer_trigger_sem;
+static bool transfer_thread_running = true;
+#define K_SECONDS(s) (s)
+static int k_sem_take(int *p, int seconds)
+{
+    assert(p == &transfer_idle_sem && seconds == 5);
+    if (!*p) return -EAGAIN;
+    --*p;
+    return 0;
+}
+static void k_sem_give(int *p)
+{
+    if (p == &transfer_trigger_sem) wakes++;
+    else (*p)++;
+}
 #define display_set_transferring(x) ((void)0)
 static bool connected(void) { return true; }
 #include "link.inc"
@@ -40,6 +57,15 @@ int main(void)
     assert(!begin_transfer(&udp, 1));
     ble.generation++;
     assert(transfer_link_ready() && current_transport == &udp && wakes == 2);
+    transfer_prepare_poweroff();
+    assert(!transfer_link_ready());
+    assert(begin_transfer(&ble, 1) == -ESHUTDOWN && wakes == 2);
+    current_transfer.state = 0;
+    assert(transfer_wait_poweroff() == -ETIMEDOUT);
+    transfer_idle_sem = 1;
+    assert(!transfer_wait_poweroff() && transfer_idle_sem == 1);
+    transfer_cancel_poweroff();
+    assert(!begin_transfer(&udp, 1) && wakes == 3);
     udp.ready = false;
     assert(!transfer_link_ready());
 }

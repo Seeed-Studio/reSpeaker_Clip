@@ -59,6 +59,12 @@ struct transfer_info {
  */
 int transfer_init(void);
 
+/* Stop accepting downloads, then wait for worker cleanup before power loss.
+ * Reopen admission only if the power-off attempt failed. */
+void transfer_prepare_poweroff(void);
+int transfer_wait_poweroff(void);
+void transfer_cancel_poweroff(void);
+
 /**
  * @brief Start file transfer (device to app)
  *
