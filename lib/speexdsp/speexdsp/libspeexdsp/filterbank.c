@@ -59,6 +59,8 @@ FilterBank *filterbank_new(int banks, spx_word32_t sampling, int len, int type)
    int i;
    int id1;
    int id2;
+   if (banks < 2 || banks > FILTERBANK_MAX_BANDS)
+      return NULL;
    df = DIV32(SHL32(sampling,15),MULT16_16(2,len));
    max_mel = toBARK(EXTRACT16(sampling/2));
    mel_interval = PDIV32(max_mel,banks-1);
@@ -66,8 +68,8 @@ FilterBank *filterbank_new(int banks, spx_word32_t sampling, int len, int type)
    bank = (FilterBank*)speex_alloc(sizeof(FilterBank));
    bank->nb_banks = banks;
    bank->len = len;
-   bank->bank_left = (int*)speex_alloc(len*sizeof(int));
-   bank->bank_right = (int*)speex_alloc(len*sizeof(int));
+   bank->bank_left = (unsigned char*)speex_alloc(len*sizeof(*bank->bank_left));
+   bank->bank_right = (unsigned char*)speex_alloc(len*sizeof(*bank->bank_right));
    bank->filter_left = (spx_word16_t*)speex_alloc(len*sizeof(spx_word16_t));
    bank->filter_right = (spx_word16_t*)speex_alloc(len*sizeof(spx_word16_t));
    /* Think I can safely disable normalisation that for fixed-point (and probably float as well) */

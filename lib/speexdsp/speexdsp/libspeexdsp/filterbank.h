@@ -36,9 +36,11 @@
 
 #include "arch.h"
 
+/* Only the preprocessor creates these tables (24 bands). */
+#define FILTERBANK_MAX_BANDS 256
 typedef struct {
-   int *bank_left;
-   int *bank_right;
+   unsigned char *bank_left;
+   unsigned char *bank_right;
    spx_word16_t *filter_left;
    spx_word16_t *filter_right;
 #ifndef FIXED_POINT

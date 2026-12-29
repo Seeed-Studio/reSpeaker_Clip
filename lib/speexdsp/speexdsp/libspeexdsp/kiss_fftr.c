@@ -34,6 +34,7 @@ kiss_fftr_cfg kiss_fftr_alloc(int nfft,int inverse_fft,void * mem,size_t * lenme
     int i;
     kiss_fftr_cfg st = NULL;
     size_t subsize, memneeded;
+    int twiddle_count;
 
     if (nfft & 1) {
         speex_warning("Real FFT optimization must be even.\n");
@@ -42,7 +43,10 @@ kiss_fftr_cfg kiss_fftr_alloc(int nfft,int inverse_fft,void * mem,size_t * lenme
     nfft >>= 1;
 
     kiss_fft_alloc (nfft, inverse_fft, NULL, &subsize);
-    memneeded = sizeof(struct kiss_fftr_state) + subsize + sizeof(kiss_fft_cpx) * ( nfft * 2);
+    /* Both real transforms access super_twiddles[k] only through
+     * k == nfft/2 inclusive. tmpbuf still needs all nfft entries. */
+    twiddle_count = nfft / 2 + 1;
+    memneeded = sizeof(struct kiss_fftr_state) + subsize + sizeof(kiss_fft_cpx) * (nfft + twiddle_count);
 
     if (lenmem == NULL) {
         st = (kiss_fftr_cfg) KISS_FFT_MALLOC (memneeded);
@@ -60,14 +64,14 @@ kiss_fftr_cfg kiss_fftr_alloc(int nfft,int inverse_fft,void * mem,size_t * lenme
     kiss_fft_alloc(nfft, inverse_fft, st->substate, &subsize);
 
 #ifdef FIXED_POINT
-    for (i=0;i<nfft;++i) {
+    for (i=0;i<twiddle_count;++i) {
        spx_word32_t phase = i+(nfft>>1);
        if (!inverse_fft)
           phase = -phase;
        kf_cexp2(st->super_twiddles+i, DIV32(SHL32(phase,16),nfft));
     }
 #else
-    for (i=0;i<nfft;++i) {
+    for (i=0;i<twiddle_count;++i) {
        const double pi=3.14159265358979323846264338327;
        double phase = pi*(((double)i) /nfft + .5);
        if (!inverse_fft)
