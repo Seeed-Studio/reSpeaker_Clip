@@ -8,6 +8,30 @@ import pytest
 
 
 @pytest.mark.unit
+def test_storage_faults_and_paging(tmp_path):
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("host C compiler required")
+    src = (Path(__file__).parents[2] / "src/storage.c").read_text()
+    src += (Path(__file__).parents[2] / "src/transfer.c").read_text()
+    routines = []
+    for name in ("flush_write_buffer", "storage_close_file", "metadata_recording",
+                 "add_session_id", "storage_list_id_page", "session_reclaimable",
+                 "note_completed_file", "update_sync_count", "transfer_read_valid"):
+        match = re.search(
+            rf"^(?:static )?(?:bool|void|int) {name}\([^;{{}}]*\)\s*\n{{.*?^}}",
+            src, re.M | re.S,
+        )
+        assert match, name
+        routines.append(match.group())
+    (tmp_path / "storage.inc").write_text("\n".join(routines))
+    binary = tmp_path / "test"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-I", str(tmp_path),
+                    str(Path(__file__).with_suffix(".c")), "-o", str(binary)], check=True)
+    subprocess.run([binary], check=True, timeout=10)
+
+
+@pytest.mark.unit
 def test_recording_prefix_order_and_errors(tmp_path):
     cc = shutil.which("cc")
     if not cc:

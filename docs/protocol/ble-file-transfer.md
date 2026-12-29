@@ -104,19 +104,22 @@ Ends the transfer. After a complete download it follows the last file's
 | 0 | 1 | type | `0x12` |
 | 1 | 1 | sid_len | Session ID length |
 | 2 | N | session_id | Session ID string (e.g., `"20260326120000"`) |
-| 2+N | 4 | file_count | Files acknowledged when the transfer ended (uint32 LE) |
+| 2+N | 4 | file_count | Last completed transfer position (uint32 LE), zero if none |
 
-The frame carries **no status**. The device sends the same frame after
-`AT+CANCEL` and when a transfer stops on an error — a file it cannot read, a
-send that failed — with `file_count` set to the files acknowledged before
-that. A client therefore judges completeness by the files it verified itself
-against the file count the session lists (`AT+LIST=<session>`), never by the
-frame alone: a `TRANSFER_DONE` that arrives before the last listed file ended
-the transfer early, and the session is not whole. A client that deletes
-sessions after syncing them keeps such a session and resumes it later (the
-device records the acknowledged count as the session's `synced` files, a
-resume starts after them, and `AT+GC` keeps a session whose files are not all
-synced).
+The frame carries **no status**. Cancellation and errors can also produce
+`TRANSFER_DONE`. A resume from file 3 can end at position 3 even when the
+client never received files 1 and 2. Before deleting a session, check every
+expected filename, length and CRC against the files saved locally.
+
+For new transfers, the device advances `synced` only over a contiguous run
+starting at file 1 or extending the previously saved prefix. Downloading
+only file 3 of a new session leaves `synced` at 0. A replay of file 1
+preserves an existing prefix of 2. Recovery of an interrupted recording
+resets the prefix because rescanning can change the file set.
+
+BLE tracks successful sends of the file end frame. It cannot confirm that
+the client saved the file. Resume from the first missing local file when
+local data and device progress disagree.
 
 #### STREAM_START Frame
 

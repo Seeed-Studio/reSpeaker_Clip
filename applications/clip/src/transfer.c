@@ -480,7 +480,7 @@ int transfer_resume_from(const char *session_id, const char *start_file, struct 
         current_transfer.file_index = start_num - 1;
         LOG_DBG("Starting from file %s (index=%u)", start_file, current_transfer.file_index);
     } else if (start_num > (int)current_transfer.total_files) {
-        current_transfer.file_index = current_transfer.total_files - 1;
+        current_transfer.file_index = current_transfer.total_files ? current_transfer.total_files - 1 : 0;
         LOG_DBG("start file %s absent, waiting", start_file);
         if (current_transfer.total_files > 0) {
             generate_filename(current_transfer.total_files, last_transferred_file);
@@ -572,7 +572,79 @@ uint32_t transfer_get_total_files(void)
     return current_transfer.total_files;
 }
 
-int transfer_set_synced_files(const char *session_id, uint32_t count)
+/* File numbers may jump after a resume, a missing file or an empty
+ * segment. Only a contiguous run can extend the persisted prefix. */
+static void note_completed_file(uint32_t *first, uint32_t *last, uint32_t number)
+{
+    if (!number || number > 9999) {
+        return;
+    }
+    if (!*first) {
+        *first = *last = number;
+    } else if (number == *last + 1) {
+        *last = number;
+    }
+}
+
+/* session.json is a flat object. Preserve unknown fields and don't shrink
+ * the file, as the write below deliberately opens without truncating. */
+static int update_sync_count(char *json, size_t capacity, uint32_t first, uint32_t count)
+{
+    const char *ws = " \t\r\n";
+    char *key = strstr(json, "\"synced\"");
+    char *close = strrchr(json, '}');
+    char value[32];
+
+    if (!close || close[1 + strspn(close + 1, ws)] != '\0') {
+        return -EINVAL;
+    }
+    if (!key) {
+        key = strstr(json, "\"files\"");
+        if (!key) {
+            return -EINVAL;
+        }
+    }
+    bool insert = !strncmp(key, "\"files\"", 7);
+    char *p = key + (insert ? 7 : 8);
+    p += strspn(p, ws);
+    if (*p != ':') {
+        return -EINVAL;
+    }
+    p++;
+    p += strspn(p, ws);
+    char *end = p + strspn(p, "0123456789");
+    char *sep = end + strspn(end, ws);
+    if (end == p || (*sep != ',' && sep != close)) {
+        return -EINVAL;
+    }
+    if (!first || first > count || count > 9999 || (!insert && end - p > 4)) {
+        return -EINVAL;
+    }
+    unsigned long previous = insert ? 0 : strtoul(p, NULL, 10);
+    if (first > previous + 1 || count <= previous) {
+        return 1; /* Gap or replay. Leave the card untouched. */
+    }
+    if (insert) {
+        p = end;
+        snprintf(value, sizeof(value), ",\n  \"synced\": %u", count);
+    } else {
+        snprintf(value, sizeof(value), "%u", count);
+    }
+    size_t old_len = end - p;
+    size_t len = strlen(value);
+    if (strlen(json) - old_len + len >= capacity) {
+        return -ENOMEM;
+    }
+    if (len > old_len) {
+        memmove(p + len, end, strlen(end) + 1);
+    } else {
+        memset(p + len, ' ', old_len - len);
+    }
+    memcpy(p, value, len);
+    return 0;
+}
+
+static int transfer_set_synced_files(const char *session_id, uint32_t first, uint32_t count)
 {
     /* This updates the synced field in session.json */
     char filepath[STORAGE_PATH_MAX];
@@ -622,56 +694,10 @@ int transfer_set_synced_files(const char *session_id, uint32_t count)
     }
     json_buf[bytes_read] = '\0';
 
-    /* Update synced field */
-    char *p = strstr(json_buf, "\"synced\"");
-    if (!p) {
-        /* Add synced field after "files" field */
-        p = strstr(json_buf, "\"files\"");
-        if (p) {
-            p = strstr(p, ",");
-            if (p) {
-                char new_synced[32];
-                snprintf(new_synced, sizeof(new_synced), ",\n  \"synced\": %u", count);
-                size_t insert_len = strlen(new_synced);
-                /* Check if there's room for the insertion */
-                size_t tail_len = strlen(p + 1);
-                if ((size_t)(p - json_buf) + 1 + insert_len + tail_len + 1 > sizeof(json_buf)) {
-                    LOG_ERR("session.json: no room for synced field");
-                    storage_session_json_unlock();
-                    return -ENOMEM;
-                }
-                /* Insert after comma */
-                memmove(p + insert_len + 1, p + 1, tail_len + 1);
-                memcpy(p + 1, new_synced, insert_len);
-            }
-        }
-    } else {
-        /* Update existing synced field */
-        p = strstr(p, ":");
-        if (p) {
-            p++; /* Skip ':' */
-            while (*p == ' ') p++; /* Skip whitespace */
-            char new_count[16];
-            snprintf(new_count, sizeof(new_count), "%u", count);
-            /* Find end of number */
-            char *end = p;
-            while (*end >= '0' && *end <= '9') end++;
-            /* Replace number */
-            size_t old_len = end - p;
-            size_t new_len = strlen(new_count);
-            if (new_len <= old_len) {
-                memcpy(p, new_count, new_len);
-                /* Pad with spaces if needed */
-                for (size_t i = new_len; i < old_len; i++) {
-                    p[i] = ' ';
-                }
-            } else {
-                /* New value is longer — shift remaining content */
-                size_t tail_len = strlen(end);
-                memmove(p + new_len, end, tail_len + 1);
-                memcpy(p, new_count, new_len);
-            }
-        }
+    ret = update_sync_count(json_buf, sizeof(json_buf), first, count);
+    if (ret) {
+        storage_session_json_unlock();
+        return ret < 0 ? ret : 0;
     }
 
     /* Write back to file */
@@ -688,13 +714,13 @@ int transfer_set_synced_files(const char *session_id, uint32_t count)
         return ret;
     }
 
-    ssize_t bytes_written = fs_write(&file, json_buf, strlen(json_buf));
-    fs_close(&file);
-
-    if (bytes_written < 0) {
-        LOG_ERR("write session.json: %zd", bytes_written);
+    size_t expected = strlen(json_buf);
+    ssize_t bytes_written = fs_write(&file, json_buf, expected);
+    ret = fs_close(&file);
+    if (bytes_written != (ssize_t)expected || ret != 0) {
+        LOG_ERR("sync metadata: %zd/%zu, close %d", bytes_written, expected, ret);
         storage_session_json_unlock();
-        return bytes_written;
+        return bytes_written < 0 ? (int)bytes_written : (ret ? ret : -EIO);
     }
 
     LOG_DBG("synced=%u (%s)", count, session_id);
@@ -958,7 +984,10 @@ process_next_file:
                         break;
                     }
 
-                    /* File ACKed OK — file_index is already 1-based */
+                    /* Keep the v1 DONE position independent of deletion eligibility. */
+                    note_completed_file(&current_transfer.completed_first,
+                                        &current_transfer.completed_last,
+                                        (uint32_t)atoi(last_transferred_file));
                     current_transfer.synced_files = current_transfer.file_index;
 
                     /* Close file */
@@ -1340,8 +1369,14 @@ static void send_transfer_complete_once(const char *session_id, int file_count)
 	}
 
 	/* Save synced count to session.json */
-	if (current_transfer.synced_files > 0) {
-		transfer_set_synced_files(session_id, current_transfer.synced_files);
+	if (current_transfer.completed_first) {
+		int rc = transfer_set_synced_files(session_id, current_transfer.completed_first,
+		                                   current_transfer.completed_last);
+		if (rc != 0) {
+			/* v1 DONE describes delivery only. Report persistence separately. */
+			LOG_ERR("Sync progress not saved: %d", rc);
+			ble_notify_event("storage", "sync_error");
+		}
 	}
 
 	if (current_transport && current_transport->ops && current_transport->ops->send_transfer_done) {

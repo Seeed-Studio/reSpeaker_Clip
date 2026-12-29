@@ -126,6 +126,29 @@ class TestDownload:
 
         assert first == second and len(first) == recording_session.size
 
+    async def test_tail_resume_cannot_sync_a_missing_prefix(self, device, commands):
+        from .test_combinations import recording
+
+        async with recording(commands) as sid:
+            data(await device.send_command("AT+PAUSE"))
+            await asyncio.sleep(0.5)
+            data(await device.send_command("AT+RESUME"))
+            await asyncio.sleep(1.5)
+
+        try:
+            before = await commands.get_session_info(sid)
+            assert before.files == 2 and before.synced_files == 0
+            await download(device, f"AT+DOWNLOAD={sid}:0002.opus")
+            assert set(device._session_files) == {"0002.opus"}
+            tail = device._session_files["0002.opus"]
+            assert tail and (await commands.get_session_info(sid)).synced_files == 0
+            await download(device, f"AT+DOWNLOAD={sid}")
+            assert set(device._session_files) == {"0001.opus", "0002.opus"}
+            assert device._session_files["0002.opus"] == tail
+            assert (await commands.get_session_info(sid)).synced_files == 2
+        finally:
+            await commands.delete_session(sid)
+
     async def test_resume_from_a_file(self, device: ClipDevice, recording_session):
         """``AT+DOWNLOAD=<session>:<file>`` sends that file and the rest."""
         session_id, size = recording_session.id, recording_session.size

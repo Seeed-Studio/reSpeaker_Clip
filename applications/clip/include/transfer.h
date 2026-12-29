@@ -40,7 +40,9 @@ struct transfer_info {
     char current_file[64];         /* Current file being transferred */
     uint32_t file_index;           /* Current file index in session */
     uint32_t total_files;          /* Total files to transfer */
-    uint32_t synced_files;         /* Number of files successfully synced */
+    uint32_t synced_files;         /* Legacy DONE position */
+    uint32_t completed_first;      /* Contiguous completed range this run */
+    uint32_t completed_last;
     uint64_t bytes_transferred;    /* Bytes transferred so far */
     uint64_t total_bytes;          /* Total bytes to transfer */
     uint8_t progress_percent;      /* 0-100 */
@@ -126,16 +128,5 @@ int transfer_get_current_session(char *session_id, size_t len, char *filename, s
  * @return Total files count, or 0 if no active transfer
  */
 uint32_t transfer_get_total_files(void);
-
-/**
- * @brief Set synced files count for a session
- *
- * Updates the synced field in session.json
- *
- * @param session_id Session ID
- * @param count Number of synced files
- * @return 0 on success, negative error code on failure
- */
-int transfer_set_synced_files(const char *session_id, uint32_t count);
 
 #endif /* CLIP_TRANSFER_H */

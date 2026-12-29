@@ -1,0 +1,159 @@
+/* Test doubles for Zephyr storage calls. No device or SD card access. */
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define STORAGE_PATH_MAX 128
+#define CONFIG_CLIP_STORAGE_FILES_PER_GROUP 100
+#define LOG_ERR(...)
+#define LOG_DBG(...)
+#define storage_path_format(p,n,...) (snprintf(p,n,__VA_ARGS__) < (int)(n) ? 0 : -ENAMETOOLONG)
+#define storage_set_writing_file(a,b) ((void)0)
+#define storage_note_sd_result(x) ((void)0)
+#define FS_DIR_ENTRY_DIR 1
+#define FS_DIR_ENTRY_FILE 2
+struct fs_dir_t { int group, pos; };
+struct fs_dirent { int type, size; char name[32]; };
+struct storage_file { bool is_open; int internal_file; };
+static int *current_file_ptr, pending_write_error, file_closed_sem;
+static int writes, closes, sync_rc, close_rc, write_rc;
+static unsigned buffer_pos;
+static char write_buffer[32];
+static bool segment_failed, sd_full, sd_mounted = true;
+static int fs_write(int *f, char *b, unsigned n) { writes++; return write_rc; }
+static int fs_sync(int *f) { return sync_rc; }
+static int fs_close(int *f) { closes++; return close_rc; }
+static void k_sem_give(int *s) { ++*s; }
+static int build_bucket_session_dir(const char *s, char *p, size_t n)
+{
+    strcpy(p, "d");
+    return 0;
+}
+static void fs_dir_t_init(struct fs_dir_t *d) { d->pos = 0; }
+static int fs_opendir(struct fs_dir_t *d, char *p)
+{
+    d->group = strchr(p, '/') != NULL;
+    return 0;
+}
+static void fs_closedir(struct fs_dir_t *d) {}
+static const char *chunk;
+static int fail_level = -1;
+static int fs_readdir(struct fs_dir_t *d, struct fs_dirent *e)
+{
+    if (d->pos++) {
+        e->name[0] = 0;
+        return d->group == fail_level ? -EIO : 0;
+    }
+    e->type = d->group ? FS_DIR_ENTRY_FILE : FS_DIR_ENTRY_DIR;
+    e->size = 42;
+    strcpy(e->name, d->group ? chunk : "0");
+    return 0;
+}
+static int scan_session_ids(char ids[][16], int cap, int *total, const char *before);
+#include "storage.inc"
+
+static int rows;
+static int scan_session_ids(char ids[][16], int cap, int *total, const char *before)
+{
+    int stored = 0;
+    *total = 0;
+    /* Even IDs first, to force replacement of entries in a full window. */
+    for (int parity = 0; parity < 2; parity++) {
+        for (int i = parity; i < rows; i += 2) {
+            char id[16];
+            snprintf(id, sizeof(id), "%014d", i);
+            if (!before || strcmp(id, before) < 0)
+                add_session_id(ids, cap, &stored, total, id);
+        }
+    }
+    return stored;
+}
+
+static void check_close(int written, int sync_error, int close_error, int expected)
+{
+    struct storage_file file = { .is_open = true };
+    current_file_ptr = &file.internal_file;
+    buffer_pos = 12;
+    writes = closes = file_closed_sem = pending_write_error = 0;
+    segment_failed = false;
+    write_rc = written;
+    sync_rc = sync_error;
+    close_rc = close_error;
+    if (written != 12)
+        assert(flush_write_buffer() == expected);
+    assert(storage_close_file(&file) == expected);
+    assert(!file.is_open && !current_file_ptr && writes == 1 && closes == 1);
+    assert(segment_failed == !!expected);
+    assert(file_closed_sem == !expected);
+}
+
+int main(void)
+{
+    assert(transfer_read_valid(0, 5000, 4096));
+    assert(transfer_read_valid(4096, 5000, 900));
+    assert(!transfer_read_valid(4996, 5000, 0));
+    assert(!transfer_read_valid(4996, 5000, 5));
+    assert(transfer_read_valid(4996, 5000, 4));
+    assert(transfer_read_valid(5000, 5000, 0));
+    assert(!transfer_read_valid(UINT64_MAX, 5000, 1));
+    check_close(5, 0, -EIO, -ENOSPC);
+    check_close(-EIO, 0, 0, -EIO);
+    check_close(12, -EIO, 0, -EIO);
+    check_close(12, 0, -EIO, -EIO);
+    check_close(12, 0, 0, 0);
+    char legacy[96] = "{\"files\":12,\"mode\":\"normal\"}";
+    uint32_t first = 0, last_num = 0;
+    note_completed_file(&first, &last_num, 3);
+    assert(update_sync_count(legacy, sizeof(legacy), first, last_num) == 1);
+    assert(!strstr(legacy, "synced"));
+    first = last_num = 0;
+    note_completed_file(&first, &last_num, 1);
+    note_completed_file(&first, &last_num, 2);
+    note_completed_file(&first, &last_num, 4);
+    assert(first == 1 && last_num == 2);
+    assert(update_sync_count(legacy, sizeof(legacy), first, last_num) == 0);
+    assert(update_sync_count(legacy, sizeof(legacy), 4, 12) == 1);
+    assert(update_sync_count(legacy, sizeof(legacy), 1, 1) == 1);
+    assert(strstr(legacy, "\"synced\": 2,"));
+    assert(update_sync_count(legacy, sizeof(legacy), 3, 12) == 0);
+    assert(!strcmp(legacy, "{\"files\":12,\n  \"synced\": 12,\"mode\":\"normal\"}"));
+    char last[64] = "{\"files\":1}";
+    assert(update_sync_count(last, strlen(last) + 1, 1, 1) == -ENOMEM);
+    assert(update_sync_count(last, sizeof(last), 1, 1) == 0);
+    assert(!strcmp(last, "{\"files\":1,\n  \"synced\": 1}"));
+    char bad[] = "{\"synced\":1x}";
+    assert(update_sync_count(bad, sizeof(bad), 1, 1) == -EINVAL);
+    assert(metadata_recording("{\"recording\": true}"));
+    assert(metadata_recording("{\"recording\":true}"));
+    assert(!metadata_recording("{\"recording\": false}"));
+    chunk = "0001.opus";
+    assert(!session_reclaimable("s", 0) && session_reclaimable("s", 1));
+    for (fail_level = 0; fail_level <= 1; fail_level++)
+        assert(!session_reclaimable("s", 1));
+    chunk = "unrecognized.dat";
+    assert(!session_reclaimable("s", 0));
+    chunk = ".hidden";
+    assert(!session_reclaimable("s", 0));
+
+    int sizes[] = {0, 199, 200, 201, 1000};
+    int offsets[] = {0, 195, 199, 200, 398, 999, 1000};
+    char ids[200][16];
+    int total;
+    for (unsigned s = 0; s < sizeof(sizes)/sizeof(int); s++) {
+        rows = sizes[s];
+        for (unsigned j = 0; j < sizeof(offsets)/sizeof(int); j++) {
+            int off = offsets[j];
+            int n = storage_list_id_page(ids, 200, off, 15, &total);
+            assert(total == rows && n == (rows > off ? MIN(15, rows-off) : 0));
+            for (int i = 0; i < n; i++)
+                assert(atoi(ids[i]) == rows - off - i - 1);
+        }
+    }
+    assert(storage_list_id_page(ids, 200, INT64_MAX, 15, &total) == 0);
+    return 0;
+}
