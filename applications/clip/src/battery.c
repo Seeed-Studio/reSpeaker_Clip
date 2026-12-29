@@ -196,6 +196,40 @@ static atomic_t rec_lockout = ATOMIC_INIT(0);
  * at/below the threshold for CONFIRM_MS of wall time. */
 static int64_t shutdown_low_since_ms;
 static bool shutdown_requested;
+static atomic_t shutdown_failed;
+#endif
+
+void battery_shutdown_failed(void)
+{
+#if CONFIG_CLIP_BATTERY_SHUTDOWN_ENABLE
+	/* Only the battery reader updates the confirmation window. */
+	atomic_set(&shutdown_failed, 1);
+#endif
+}
+
+#if CONFIG_CLIP_BATTERY_SHUTDOWN_ENABLE
+static bool shutdown_due(int mv, bool external_power, int64_t now)
+{
+	if (atomic_clear(&shutdown_failed)) {
+		/* Require a fresh low-voltage interval after a failed attempt. */
+		shutdown_requested = false;
+		shutdown_low_since_ms = 0;
+	}
+	if (external_power || mv > CONFIG_CLIP_BATTERY_SHUTDOWN_MV) {
+		shutdown_low_since_ms = 0;
+		shutdown_requested = false;
+		return false;
+	}
+	if (!shutdown_low_since_ms) {
+		shutdown_low_since_ms = now;
+	}
+	if (shutdown_requested ||
+	    now - shutdown_low_since_ms < CONFIG_CLIP_BATTERY_SHUTDOWN_CONFIRM_MS) {
+		return false;
+	}
+	shutdown_requested = true;
+	return true;
+}
 #endif
 
 static uint32_t fg_model_crc(void)
@@ -801,27 +835,13 @@ static void read_and_update_locked(void)
 	int shutdown_mv = (int)(voltage * 1000.0f);
 	int64_t shutdown_now_ms = k_uptime_get();
 
-	if (vbus_connected || charging ||
-	    shutdown_mv > CONFIG_CLIP_BATTERY_SHUTDOWN_MV) {
-		shutdown_low_since_ms = 0;
-		shutdown_requested = false;
-	} else if (shutdown_mv <= CONFIG_CLIP_BATTERY_SHUTDOWN_MV) {
-		if (shutdown_low_since_ms == 0) {
-			shutdown_low_since_ms = shutdown_now_ms;
-		}
-		if (!shutdown_requested &&
-		    shutdown_now_ms - shutdown_low_since_ms >=
-			    CONFIG_CLIP_BATTERY_SHUTDOWN_CONFIRM_MS) {
-			LOG_WRN("battery shutdown: %dmV sustained %us",
-				shutdown_mv,
-				(unsigned int)((shutdown_now_ms - shutdown_low_since_ms) / 1000));
-			display_post_notice("Powering Off", "Battery Empty");
-			ble_notify_event("battery", "critical");
-			shutdown_requested = true;
-			/* Full graceful chain: stop recording, close files,
-			 * cancel transfer, save fg/time, then ship mode. */
-			clip_request_shutdown();
-		}
+	if (shutdown_due(shutdown_mv, vbus_connected || charging, shutdown_now_ms)) {
+		LOG_WRN("battery shutdown: %dmV sustained %us",
+			shutdown_mv,
+			(unsigned int)((shutdown_now_ms - shutdown_low_since_ms) / 1000));
+		display_post_notice("Powering Off", "Battery Empty");
+		ble_notify_event("battery", "critical");
+		clip_request_shutdown();
 	}
 #endif
 

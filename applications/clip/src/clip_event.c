@@ -881,6 +881,7 @@ static void shutdown_thread_fn(void)
         transfer_cancel_poweroff();
         audio_cancel_poweroff();
         atomic_clear(&shutdown_active);
+        battery_shutdown_failed();
         button_shutdown_unlock();
         display_post_event(UI_EVENT_STATUS_SHOW);
         ble_notify_event("poweroff", "failed");
