@@ -109,3 +109,32 @@ def test_sd_packet_writer(tmp_path):
                     str(Path(__file__).with_name("packet_writer.c")), "-o", str(binary)],
                    check=True)
     subprocess.run([binary], check=True, timeout=5)
+
+
+@pytest.mark.unit
+def test_fat32_work_buffer(tmp_path):
+    """Use the NCS FatFs implementation with only an in-memory disk."""
+    import os
+
+    cc = shutil.which("cc")
+    base = os.environ.get("ZEPHYR_BASE")
+    if not cc or not base:
+        pytest.skip("requires a host C compiler and ZEPHYR_BASE")
+    fat = Path(base).parent / "modules/fs/fatfs"
+    if not (fat / "ff.c").is_file():
+        pytest.skip("FatFs module unavailable")
+    src = (Path(__file__).parents[2] / "src/storage.c").read_text()
+    start = src.index("static int format_fat32(void)")
+    (tmp_path / "format.inc").write_text(src[start:src.index("\n}", start) + 2])
+    for name in ("ff.h", "diskio.h", "ffconf.h"):
+        shutil.copyfile(fat / "include" / name, tmp_path / name)
+    shutil.copyfile(fat / "ff.c", tmp_path / "ff.c")
+    with (tmp_path / "ffconf.h").open("a") as conf:
+        for key, value in (("FF_USE_MKFS", 1), ("FF_FS_NORTC", 1),
+                           ("FF_STR_VOLUME_ID", 1), ("FF_VOLUME_STRS", '"SD"')):
+            conf.write(f"\n#undef {key}\n#define {key} {value}\n")
+    binary = tmp_path / "fat32"
+    subprocess.run([cc, "-std=gnu11", "-DFS_FATFS_WINDOW_ALIGNMENT=4", "-I", str(tmp_path),
+                    str(Path(__file__).with_name("format_ramdisk.c")), str(tmp_path / "ff.c"),
+                    "-o", str(binary)], check=True)
+    subprocess.run([binary], check=True, timeout=10)

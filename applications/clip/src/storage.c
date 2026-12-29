@@ -2530,6 +2530,29 @@ int storage_abort_session(const char *session_id)
     return storage_delete_session(session_id);
 }
 
+/* FatFs needs at least one sector. Keep that fallback available even
+ * under heap pressure, and use the usual multi-sector buffer when possible.
+ * The lifecycle mutex serializes users of the fallback. */
+static int format_fat32(void)
+{
+    static uint8_t sector[FF_MAX_SS] __aligned(4);
+    const size_t bytes = 4096;
+    MKFS_PARM opt = {
+        .fmt = FM_FAT32,
+        .n_fat = 1,
+        .align = 0,
+        .n_root = 0,
+        .au_size = 0};
+
+    uint8_t *work = k_malloc(bytes);
+    if (!work) {
+        return f_mkfs("SD:", &opt, sector, sizeof(sector));
+    }
+    int rc = f_mkfs("SD:", &opt, work, bytes);
+    k_free(work);
+    return rc;
+}
+
 int storage_format_card(void)
 {
     int rc;
@@ -2562,18 +2585,8 @@ int storage_format_card(void)
     }
     sd_mounted = false;
 
-    /* 2. Format */
-    static uint8_t workbuf[4096];
-
-    MKFS_PARM opt = {
-        .fmt = FM_FAT32,
-        .n_fat = 1,
-        .align = 0,
-        .n_root = 0,
-        .au_size = 0};
-
-    rc = f_mkfs("SD:", &opt, workbuf, sizeof(workbuf));
-
+    /* 2. Format while holding sd_lifecycle_mutex. */
+    rc = format_fat32();
     if (rc != FR_OK)
     {
         LOG_ERR("f_mkfs failed: %d", rc);
