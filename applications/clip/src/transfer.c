@@ -85,7 +85,7 @@ static bool link_ready(struct transport *tp, atomic_val_t generation)
            tp->ops->is_connected() && atomic_get(&tp->generation) == generation;
 }
 
-static bool transfer_link_ready(void)
+bool transfer_link_ready(void)
 {
     return link_ready(current_transport, current_generation);
 }

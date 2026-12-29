@@ -103,6 +103,8 @@ int transfer_get_progress(struct transfer_info *info);
  * @return true if transferring, false otherwise
  */
 bool transfer_is_active(void);
+/* Transfer worker only, including transport retries. */
+bool transfer_link_ready(void);
 
 /**
  * @brief Get current transfer state

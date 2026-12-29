@@ -34,6 +34,18 @@ static struct ble_context ble_ctx = {
     .device_name = "Clip",
 };
 
+/* Only hold the lock while acquiring or detaching the context reference.
+ * Notification retries can sleep across a disconnect. */
+static struct k_spinlock conn_lock;
+
+static struct bt_conn *active_conn_ref(void)
+{
+    k_spinlock_key_t key = k_spin_lock(&conn_lock);
+    struct bt_conn *conn = ble_ctx.conn ? bt_conn_ref(ble_ctx.conn) : NULL;
+    k_spin_unlock(&conn_lock, key);
+    return conn;
+}
+
 /* Command callback */
 static ble_cmd_callback_t cmd_callback = NULL;
 
@@ -113,12 +125,13 @@ static struct k_work_delayable security_request_work;
 /* Security request handler - called from work queue */
 static void security_request_handler(struct k_work *work)
 {
-    if (ble_ctx.conn) {
+    struct bt_conn *conn = active_conn_ref();
+    if (conn) {
         char addr[BT_ADDR_LE_STR_LEN];
-        bt_addr_le_to_str(bt_conn_get_dst(ble_ctx.conn), addr, sizeof(addr));
+        bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
         LOG_INF("sec req: %s", addr);
 
-        int sec_err = bt_conn_set_security(ble_ctx.conn, BT_SECURITY_L2);
+        int sec_err = bt_conn_set_security(conn, BT_SECURITY_L2);
         if (sec_err) {
             LOG_ERR("Security request failed: %d", sec_err);
             if (sec_err == -ENOMEM) {
@@ -136,7 +149,7 @@ static void security_request_handler(struct k_work *work)
                  * Clear them and disconnect so the peer re-pairs fresh. */
                 LOG_WRN("bond pool full, clearing stale");
                 (void)ble_clear_bonds();
-                (void)bt_conn_disconnect(ble_ctx.conn,
+                (void)bt_conn_disconnect(conn,
                                          BT_HCI_ERR_REMOTE_USER_TERM_CONN);
             }
         } else {
@@ -144,6 +157,7 @@ static void security_request_handler(struct k_work *work)
             /* Start 10 second timeout for security establishment */
             k_work_schedule(&security_timeout_work, K_SECONDS(10));
         }
+        bt_conn_unref(conn);
     }
 }
 
@@ -188,8 +202,10 @@ static void ble_mtu_exchange_try(struct bt_conn *conn)
 /* Delayed MTU exchange handler */
 static void mtu_work_handler(struct k_work *work)
 {
-    if (ble_ctx.conn) {
-        ble_mtu_exchange_try(ble_ctx.conn);
+    struct bt_conn *conn = active_conn_ref();
+    if (conn) {
+        ble_mtu_exchange_try(conn);
+        bt_conn_unref(conn);
     }
 }
 
@@ -296,8 +312,12 @@ void ble_set_wifi_busy(bool busy)
     }
 
     k_sem_reset(&param_updated_sem);
-    int err = bt_conn_le_param_update(ble_ctx.conn,
-                    busy ? &conn_params_wifi_busy : &conn_params_default);
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
+        return;
+    }
+    int err = bt_conn_le_param_update(conn, busy ? &conn_params_wifi_busy : &conn_params_default);
+    bt_conn_unref(conn);
     if (err) {
         if (err != -EALREADY) {
             LOG_DBG("wifi-busy param update (%d) failed: %d", busy, err);
@@ -343,8 +363,12 @@ void ble_request_rtc_conn_params(bool rtc)
         return;
     }
 
-    int err = bt_conn_le_param_update(ble_ctx.conn,
-                                      rtc ? &conn_params_rtc : &conn_params_default);
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
+        return;
+    }
+    int err = bt_conn_le_param_update(conn, rtc ? &conn_params_rtc : &conn_params_default);
+    bt_conn_unref(conn);
     if (err && err != -EALREADY) {
         LOG_DBG("conn param update (%s) failed: %d", rtc ? "rtc" : "default", err);
     } else {
@@ -375,11 +399,13 @@ static bool le_param_req(struct bt_conn *conn, struct bt_le_conn_param *param)
 /* Security timeout handler */
 static void security_timeout_handler(struct k_work *work)
 {
-    if (ble_ctx.conn) {
+    struct bt_conn *conn = active_conn_ref();
+    if (conn) {
         char addr[BT_ADDR_LE_STR_LEN];
-        bt_addr_le_to_str(bt_conn_get_dst(ble_ctx.conn), addr, sizeof(addr));
+        bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
         LOG_WRN("sec timeout: %s", addr);
-        bt_conn_disconnect(ble_ctx.conn, BT_HCI_ERR_AUTH_FAIL);
+        bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
+        bt_conn_unref(conn);
     }
 }
 
@@ -501,10 +527,12 @@ static void adv_timeout_handler(struct k_work *work)
 /* BLE inactivity timeout handler - disconnect after 5 minutes idle */
 static void inactivity_timeout_handler(struct k_work *work)
 {
-	if (ble_ctx.conn) {
-		bt_conn_disconnect(ble_ctx.conn,
-				   BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-	}
+    struct bt_conn *conn = active_conn_ref();
+    if (conn) {
+        bt_conn_disconnect(conn,
+                   BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        bt_conn_unref(conn);
+    }
 }
 
 /* Advertising (re)start: after a disconnect, and every ADV_ENSURE_PERIOD
@@ -558,7 +586,9 @@ static void connected(struct bt_conn *conn, uint8_t err)
     }
 
     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+    k_spinlock_key_t key = k_spin_lock(&conn_lock);
     ble_ctx.conn = bt_conn_ref(conn);
+    k_spin_unlock(&conn_lock, key);
     mtu_exchanged = false;
 
     /* Update transport layer with new connection */
@@ -606,12 +636,21 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
-    if (ble_ctx.conn == conn) {
+    k_spinlock_key_t key = k_spin_lock(&conn_lock);
+    bool active = ble_ctx.conn == conn;
+    if (active) {
+        ble_ctx.conn = NULL;
+    }
+    k_spin_unlock(&conn_lock, key);
+    if (active) {
         char addr[BT_ADDR_LE_STR_LEN];
 
         bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-        bt_conn_unref(ble_ctx.conn);
-        ble_ctx.conn = NULL;
+        bt_conn_unref(conn);
+        conn_interval_units = 0;
+        k_sem_give(&param_updated_sem);
+        k_work_cancel_delayable(&security_request_work);
+        k_work_cancel_delayable(&mtu_work);
         ble_ctx.notify_enabled = false;
         ble_ctx.file_data_notify_enabled = false;
         ble_ctx.audio_vis_notify_enabled = false;
@@ -894,14 +933,14 @@ int ble_register_cmd_callback(ble_cmd_callback_t callback)
  * ble_send_file_data() steps aside while this is non-zero. */
 static atomic_t g_replies_waiting;
 
-int ble_send(const uint8_t *data, uint16_t len)
+static int ble_send_on_conn(struct bt_conn *conn, const uint8_t *data, uint16_t len)
 {
     int err;
     uint16_t max_len;
     size_t offset = 0;
     int chunk_count = 0;
 
-    if (!ble_ctx.conn || !ble_ctx.notify_enabled) {
+    if (!ble_ctx.notify_enabled) {
         return -ENOTCONN;
     }
 
@@ -909,7 +948,11 @@ int ble_send(const uint8_t *data, uint16_t len)
     ble_activity_refresh();
 
     /* MTU - 3 bytes ATT header = max notify payload */
-    max_len = bt_gatt_get_mtu(ble_ctx.conn) - 3;
+    max_len = bt_gatt_get_mtu(conn);
+    if (max_len <= 3) {
+        return -ENOTCONN;
+    }
+    max_len -= 3;
 
     /* Split into chunks if needed */
     atomic_inc(&g_replies_waiting);
@@ -921,7 +964,7 @@ int ble_send(const uint8_t *data, uint16_t len)
         }
 
         /* Response Send characteristic value is at attrs[4] */
-        err = bt_gatt_notify(ble_ctx.conn, &clip_svc.attrs[4],
+        err = bt_gatt_notify(conn, &clip_svc.attrs[4],
                              data + offset, chunk_len);
         if (err) {
             atomic_dec(&g_replies_waiting);
@@ -943,6 +986,17 @@ int ble_send(const uint8_t *data, uint16_t len)
     LOG_DBG("Sent %d chunks, total %u bytes", chunk_count, (uint32_t)len);
 
     return 0;
+}
+
+int ble_send(const uint8_t *data, uint16_t len)
+{
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
+        return -ENOTCONN;
+    }
+    int err = ble_send_on_conn(conn, data, len);
+    bt_conn_unref(conn);
+    return err;
 }
 
 int ble_notify_state_change(const char *state, const char *session_id, int duration)
@@ -1003,7 +1057,7 @@ int ble_notify_event(const char *name, const char *status)
     return ble_send(buf, len);
 }
 
-int ble_send_file_data(const uint8_t *data, uint16_t len)
+static int ble_send_file_data_on_conn(struct bt_conn *conn, const uint8_t *data, uint16_t len)
 {
     int err;
     int retry_count = 0;
@@ -1011,10 +1065,6 @@ int ble_send_file_data(const uint8_t *data, uint16_t len)
     static uint32_t total_sent = 0;
     static int64_t last_log_time = 0;
 
-    if (!ble_ctx.conn) {
-        LOG_ERR("BLE file: no conn");
-        return -ENOTCONN;
-    }
     if (!ble_ctx.file_data_notify_enabled) {
         LOG_ERR("BLE file: notify off");
         return -ENOTCONN;
@@ -1042,8 +1092,11 @@ int ble_send_file_data(const uint8_t *data, uint16_t len)
     retry_count = 0;
     do
     {
+        if (!transfer_link_ready() || !ble_ctx.file_data_notify_enabled) {
+            return -ENOTCONN;
+        }
         /* File Data characteristic value is at attrs[7] */
-        err = bt_gatt_notify(ble_ctx.conn, &clip_svc.attrs[7],
+        err = bt_gatt_notify(conn, &clip_svc.attrs[7],
                              data, len);
 
         if (err == 0) {
@@ -1071,11 +1124,19 @@ int ble_send_file_data(const uint8_t *data, uint16_t len)
     return 0;
 }
 
-int ble_send_stream_data(const uint8_t *data, uint16_t len)
+int ble_send_file_data(const uint8_t *data, uint16_t len)
 {
-    if (!ble_ctx.conn) {
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
         return -ENOTCONN;
     }
+    int err = ble_send_file_data_on_conn(conn, data, len);
+    bt_conn_unref(conn);
+    return err;
+}
+
+static int ble_send_stream_data_on_conn(struct bt_conn *conn, const uint8_t *data, uint16_t len)
+{
     if (!ble_ctx.file_data_notify_enabled) {
         return -ENOTCONN;
     }
@@ -1086,7 +1147,18 @@ int ble_send_stream_data(const uint8_t *data, uint16_t len)
     /* Single notification, no retry: RTC drops frames on TX backpressure
      * instead of blocking the realtime pipeline. File Data characteristic
      * value is at attrs[7]. */
-    return bt_gatt_notify(ble_ctx.conn, &clip_svc.attrs[7], data, len);
+    return bt_gatt_notify(conn, &clip_svc.attrs[7], data, len);
+}
+
+int ble_send_stream_data(const uint8_t *data, uint16_t len)
+{
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
+        return -ENOTCONN;
+    }
+    int err = ble_send_stream_data_on_conn(conn, data, len);
+    bt_conn_unref(conn);
+    return err;
 }
 
 bool ble_is_connected(void)
@@ -1168,10 +1240,13 @@ struct bt_conn *ble_get_connection(void)
 
 uint16_t ble_get_mtu(struct bt_conn *conn)
 {
-    if (!conn) {
-        return 23;  /* Default BLE ATT MTU */
+    struct bt_conn *active = active_conn_ref();
+    if (!active) {
+        return 23;
     }
-    return bt_gatt_get_mtu(conn);
+    uint16_t mtu = conn == active ? bt_gatt_get_mtu(active) : 23;
+    bt_conn_unref(active);
+    return mtu;
 }
 
 const char *ble_get_device_name(void)
@@ -1201,14 +1276,11 @@ int ble_send_response_buffer(size_t len)
     return ble_send((uint8_t *)response_buffer, len);
 }
 
-int ble_send_audio_vis(const uint8_t *data, uint16_t len)
+static int ble_send_audio_vis_on_conn(struct bt_conn *conn, const uint8_t *data, uint16_t len)
 {
     int err;
     uint16_t max_len;
 
-    if (!ble_ctx.conn) {
-        return -ENOTCONN;
-    }
     if (!ble_ctx.audio_vis_notify_enabled) {
         return -ENOTCONN;
     }
@@ -1217,19 +1289,34 @@ int ble_send_audio_vis(const uint8_t *data, uint16_t len)
     ble_activity_refresh();
 
     /* MTU - 3 bytes ATT header = max notify payload */
-    max_len = bt_gatt_get_mtu(ble_ctx.conn) - 3;
+    max_len = bt_gatt_get_mtu(conn);
+    if (max_len <= 3) {
+        return -ENOTCONN;
+    }
+    max_len -= 3;
 
     if (len > max_len) {
         len = max_len;
     }
 
     /* Audio Visualization characteristic value is at attrs[10] */
-    err = bt_gatt_notify(ble_ctx.conn, &clip_svc.attrs[10], data, len);
+    err = bt_gatt_notify(conn, &clip_svc.attrs[10], data, len);
     if (err) {
         return err;
     }
 
     return 0;
+}
+
+int ble_send_audio_vis(const uint8_t *data, uint16_t len)
+{
+    struct bt_conn *conn = active_conn_ref();
+    if (!conn) {
+        return -ENOTCONN;
+    }
+    int err = ble_send_audio_vis_on_conn(conn, data, len);
+    bt_conn_unref(conn);
+    return err;
 }
 
 void ble_adv_restart_fast(void)
