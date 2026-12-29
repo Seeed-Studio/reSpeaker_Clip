@@ -164,6 +164,14 @@ class UdpTransport(BaseTransport):
         timestamp = int(time.monotonic() * 1000) & 0xFFFFFFFF
         self._datagram_transport.sendto(struct.pack("<BI", FRAME_HEARTBEAT, timestamp))
 
+    def send_missing(self, total: int, bitmap: bytes) -> None:
+        """Request the missing DATA sequences using the firmware's extended NACK."""
+        if not 1 <= total <= 4096 or len(bitmap) != (total + 7) // 8:
+            raise ValueError("invalid missing sequence bitmap")
+        if self.is_connected:
+            assert self._datagram_transport is not None
+            self._datagram_transport.sendto(struct.pack("<BBH", FRAME_FILE_ACK, 1, total) + bitmap)
+
     def send_file_ack(self, success: bool) -> None:
         if self.is_connected:
             assert self._datagram_transport is not None

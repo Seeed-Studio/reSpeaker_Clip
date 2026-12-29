@@ -387,3 +387,67 @@ def test_udp_unrelated_end_is_not_acknowledged(tmp_path: Path) -> None:
     _file(transport, receiver, "0001.opus", b"abc")
     receiver.feed(_end(b"xyz"))
     assert receiver.error and transport.acks == [True]
+
+
+class _RepairTransport(_AckTransport):
+    def __init__(self) -> None:
+        super().__init__()
+        self.requests: list[tuple[int, bytes]] = []
+
+    def send_missing(self, total: int, bitmap: bytes) -> None:
+        self.requests.append((total, bitmap))
+
+
+@pytest.mark.asyncio
+async def test_udp_repairs_gaps_and_ignores_duplicate_sequences(tmp_path: Path) -> None:
+    transport = _RepairTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=1)
+    chunks = [bytes([i]) * 1024 for i in range(9)] + [b"end"]
+    original = b"".join(chunks)
+    receiver.feed(_start("0001.opus", len(original)))
+    for seq in [3, 1, 4, 5, 1, 6, 7, 8]:
+        receiver.feed(_data(seq, chunks[seq], udp=True))
+    receiver.feed(_end(original))
+    assert transport.requests == [(10, b"\x05\x02")]
+    assert not receiver.files and not transport.acks
+    receiver.feed(_data(0, chunks[0], udp=True))
+    receiver.feed(_data(9, chunks[9], udp=True))
+    receiver.feed(_end(original))
+    assert transport.requests[-1] == (10, b"\x04\x00")
+    receiver.feed(_data(2, chunks[2], udp=True))
+    receiver.feed(_end(original))
+    receiver.feed(_done(1))
+    await receiver.wait(1)
+    assert transport.acks == [True]
+    assert (tmp_path / "0001.opus").read_bytes() == original
+
+
+@pytest.mark.asyncio
+async def test_udp_legacy_sender_restarts_after_bitmap(tmp_path: Path) -> None:
+    transport = _RepairTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=1)
+    original = b"x" * 1025
+    receiver.feed(_start("0001.opus", len(original)))
+    receiver.feed(_data(1, b"x", udp=True))
+    receiver.feed(_end(original))
+    assert transport.requests == [(2, b"\x01")]
+    receiver.feed(_start("0001.opus", len(original)))
+    for seq, chunk in enumerate((original[:512], original[512:])):
+        receiver.feed(_data(seq, chunk, udp=True))
+    receiver.feed(_end(original))
+    receiver.feed(_done(1))
+    await receiver.wait(1)
+    assert transport.acks == [True]
+    assert (tmp_path / "0001.opus").read_bytes() == original
+
+
+def test_udp_repair_still_requires_whole_file_crc(tmp_path: Path) -> None:
+    transport = _RepairTransport()
+    receiver = FileReceiver(transport, SID, tmp_path, udp=True, expected_files=1)
+    receiver.feed(_start("0001.opus", 1025))
+    receiver.feed(_data(0, b"a" * 1024, udp=True))
+    receiver.feed(_end(b"a" * 1025))
+    receiver.feed(_data(1, b"b", udp=True))
+    receiver.feed(_end(b"a" * 1025))
+    assert transport.acks == [False]
+    assert not receiver.files and not list(tmp_path.iterdir())

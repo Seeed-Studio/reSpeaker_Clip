@@ -24,6 +24,8 @@ ProgressCallback = Callable[[str, int, int], None]
 # transfer in which every expected file arrived and passed its CRC32 is
 # complete without it: wait this long for it, then finish.
 TRANSFER_DONE_GRACE_S = 3.0
+UDP_PACKET_BYTES = 1024
+UDP_MAX_SEQUENCES = 4096
 
 
 class FileReceiver:
@@ -72,6 +74,8 @@ class FileReceiver:
         self._files: list[DownloadedFile] = []
         self._verified_names: set[str] = set()
         self.transferred_file_count = 0
+        self._udp_blocks: set[int] | None = None
+        self._repair_pending = False
         self._udp_end_reply: tuple[int, bool] | None = None
 
     @property
@@ -96,7 +100,8 @@ class FileReceiver:
             # state, discard this DATA frame, and NACK once the full-file CRC
             # arrives so firmware retransmits the file.
             if self.udp and raw_frame and raw_frame[0] == 0x01 and self._handle is not None:
-                self._file_invalid = True
+                if self._udp_blocks is None:
+                    self._file_invalid = True
                 return
             self._fail(TransferError(str(exc)))
         except Exception as exc:
@@ -143,7 +148,10 @@ class FileReceiver:
 
     def _on_file_start(self, frame: FileStartFrame) -> None:
         if self._handle is not None:
-            raise TransferError("received FILE_START before previous file ended")
+            # Older firmware may answer a selective NACK with a full restart.
+            if not self._repair_pending or frame.filename != self._filename:
+                raise TransferError("received FILE_START before previous file ended")
+            self._close_current(remove_part=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         # `decode_file_frame` validated the logical name.  Resolve anyway so a
         # future protocol extension cannot turn a filename into path traversal.
@@ -154,10 +162,14 @@ class FileReceiver:
         part_path = final_path.with_name(final_path.name + ".part")
         try:
             part_path.unlink(missing_ok=True)
-            handle = part_path.open("wb")
+            handle = part_path.open("w+b")
         except OSError as exc:
             raise TransferError(f"cannot open {part_path}: {exc}") from exc
         self._udp_end_reply = None
+        self._repair_pending = False
+        selective = (self.udp and callable(getattr(self.transport, "send_missing", None))
+                     and 0 < frame.size <= UDP_PACKET_BYTES * UDP_MAX_SEQUENCES)
+        self._udp_blocks = set() if selective else None
         self._handle = handle
         self._part_path = part_path
         self._final_path = final_path
@@ -174,6 +186,23 @@ class FileReceiver:
     def _on_data(self, frame: DataFrame) -> None:
         if self._handle is None or self._filename is None:
             raise TransferError("received DATA without FILE_START")
+        if self._udp_blocks is not None:
+            offset = frame.sequence * UDP_PACKET_BYTES
+            length = min(UDP_PACKET_BYTES, self._expected_size - offset)
+            if length > 0 and len(frame.payload) == length:
+                if frame.sequence in self._udp_blocks:
+                    return
+                self._handle.seek(offset)
+                self._handle.write(frame.payload)
+                self._udp_blocks.add(frame.sequence)
+                self._received += length
+                if self.progress is not None:
+                    self.progress(self._filename, self._received, self._expected_size)
+                return
+            # A legacy sender may use smaller chunks. Keep its sequential path.
+            if self._udp_blocks or frame.sequence:
+                return
+            self._udp_blocks = None
         if frame.sequence != self._expected_sequence:
             self._file_invalid = True
         sequence_mask = 0x0FFF if self.udp else 0xFFFF
@@ -192,6 +221,21 @@ class FileReceiver:
                 self.transport.send_file_ack(self._udp_end_reply[1])
                 return
             raise TransferError("received FILE_END without FILE_START")
+        if self._udp_blocks is not None:
+            count = (self._expected_size + UDP_PACKET_BYTES - 1) // UDP_PACKET_BYTES
+            if len(self._udp_blocks) < count:
+                missing = bytearray((count + 7) // 8)
+                for seq in range(count):
+                    if seq not in self._udp_blocks:
+                        missing[seq // 8] |= 1 << (seq % 8)
+                self._repair_pending = True
+                getattr(self.transport, "send_missing")(count, bytes(missing))
+                return
+            # Check the final assembled order, including repaired bytes.
+            self._handle.seek(0)
+            self._crc32 = 0
+            while block := self._handle.read(65536):
+                self._crc32 = zlib.crc32(block, self._crc32) & 0xFFFFFFFF
         success = (
             not self._file_invalid
             and self._received == self._expected_size

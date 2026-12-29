@@ -106,10 +106,11 @@ received seqs sends `result=0x01` + `total_seqs` + a bitmap of the missing frame
 server re-reads and retransmits only those seqs (at their original seq), then re-sends
 FILE_END — converging even when each round loses different frames. A legacy server reads
 only `result` (byte 1) and ignores the trailing fields → whole-file retransmit. A legacy
-client sends the 2-byte NACK → server retransmits the whole file — **the shipped
-reference Python client sends only the 2-byte legacy NACK**, so in practice repair
-against the reference client is always whole-file; the bitmap path exists in the
-firmware for future/alternate clients. Retransmitted frames
+client such as the one in `applications/clip/tests` sends a two-byte NACK.
+The Python SDK in `sdk/` requests only missing sequences for 1024-byte
+DATA packets in files up to 4 MiB. It accepts a full restart from older
+firmware and requests a full retry when the assembled file fails CRC32.
+Retransmitted frames
 are paced (inter-frame delay halving each repair round, configurable via
 `CONFIG_CLIP_UDP_REPAIR_PACE_US`).
 
@@ -291,11 +292,13 @@ Client                              Server
 ### Client Side
 
 - **Discard corrupted frames**: Frames with per-frame CRC mismatch are silently dropped
-- **Accumulate data**: Valid DATA payloads are appended in arrival order — the reference
-  Python client does **not** buffer out-of-order frames by seq. Loss or misordering is
-  detected only via the full-file CRC at FILE_END (which then triggers repair)
-- **Full-file verification**: On FILE_END, client compares its accumulated CRC32 with server's CRC32
-- **FILE_ACK response**: 0x00 = CRC OK (file saved); 0x01 = NACK — with a missing-seq bitmap if the client tracks seqs (selective repair), or a bare 2-byte NACK (whole-file retransmit). **The shipped reference client sends only the bare 2-byte NACK.**
+- **Packet order** — The Python SDK writes validated packets at their sequence
+  offsets in a temporary file and ignores duplicates. The legacy Python
+  client appends in arrival order.
+- **File verification** — Before acknowledging success, the SDK checks the
+  complete file length and CRC32 and saves the file.
+- **Lost acknowledgements** — If the same FILE_END arrives again before
+  another FILE_START, the SDK repeats its response without creating a second copy.
 
 ### Retransmission
 
