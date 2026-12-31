@@ -73,6 +73,16 @@
 #define AMP_SCALE_1 1000.f
 
 #define NB_BANDS 24
+
+/* Clip has no playback reference. Preserve both gain-floor formulas with
+   exactly the same zero echo power as the unconnected preprocessor. */
+#ifdef CLIP_SPEEX_NO_ECHO
+#define ECHO_POWER(buf, i) ((spx_word32_t)0)
+#define ECHO_BANDS(st, n) NULL
+#else
+#define ECHO_POWER(buf, i) ((buf)[i])
+#define ECHO_BANDS(st, n) ((st)->echo_noise + (n))
+#endif
 #if NB_BANDS > FILTERBANK_MAX_BANDS
 #error "Speex band index storage too narrow"
 #endif
@@ -196,7 +206,9 @@ struct SpeexPreprocessState_ {
    int    noise_suppress;
    int    echo_suppress;
    int    echo_suppress_active;
+#ifndef CLIP_SPEEX_NO_ECHO
    SpeexEchoState *echo_state;
+#endif
 
    spx_word16_t	speech_prob;  /**< Probability last frame was speech */
 
@@ -220,8 +232,10 @@ struct SpeexPreprocessState_ {
    unsigned char *update_prob;         /**< Probability of speech presence for noise update */
 
    spx_word16_t *zeta;       /**< Smoothed a priori SNR */
+#ifndef CLIP_SPEEX_NO_ECHO
    spx_word32_t *echo_noise;
    spx_word32_t *residual_echo;
+#endif
 
    /* Misc */
    spx_word16_t *inbuf;      /**< Input buffer (overlapped analysis) */
@@ -330,8 +344,8 @@ static void compute_gain_floor(int noise_suppress, int effective_echo_suppress, 
       /* gain_floor = sqrt [ (noise*noise_floor + echo*echo_floor) / (noise+echo) ] */
       for (i=0;i<len;i++)
          gain_floor[i] = MULT16_16_Q15(noise_gain,
-                                       spx_sqrt(SHL32(EXTEND32(DIV32_16_Q15(PSHR32(noise[i],NOISE_SHIFT) + MULT16_32_Q15(gain_ratio,echo[i]),
-                                             (1+PSHR32(noise[i],NOISE_SHIFT) + echo[i]) )),15)));
+                                       spx_sqrt(SHL32(EXTEND32(DIV32_16_Q15(PSHR32(noise[i],NOISE_SHIFT) + MULT16_32_Q15(gain_ratio,ECHO_POWER(echo, i)),
+                                             (1+PSHR32(noise[i],NOISE_SHIFT) + ECHO_POWER(echo, i)) )),15)));
    } else {
       spx_word16_t echo_gain, gain_ratio;
       echo_gain = EXTRACT16(MIN32(Q15_ONE,SHR32(spx_exp(MULT16_16(QCONST16(0.11513,11),effective_echo_suppress)),1)));
@@ -340,8 +354,8 @@ static void compute_gain_floor(int noise_suppress, int effective_echo_suppress, 
       /* gain_floor = sqrt [ (noise*noise_floor + echo*echo_floor) / (noise+echo) ] */
       for (i=0;i<len;i++)
          gain_floor[i] = MULT16_16_Q15(echo_gain,
-                                       spx_sqrt(SHL32(EXTEND32(DIV32_16_Q15(MULT16_32_Q15(gain_ratio,PSHR32(noise[i],NOISE_SHIFT)) + echo[i],
-                                             (1+PSHR32(noise[i],NOISE_SHIFT) + echo[i]) )),15)));
+                                       spx_sqrt(SHL32(EXTEND32(DIV32_16_Q15(MULT16_32_Q15(gain_ratio,PSHR32(noise[i],NOISE_SHIFT)) + ECHO_POWER(echo, i),
+                                             (1+PSHR32(noise[i],NOISE_SHIFT) + ECHO_POWER(echo, i)) )),15)));
    }
 }
 
@@ -387,7 +401,7 @@ static void compute_gain_floor(int noise_suppress, int effective_echo_suppress, 
 
    /* Compute the gain floor based on different floors for the background noise and residual echo */
    for (i=0;i<len;i++)
-      gain_floor[i] = FRAC_SCALING*sqrt(noise_floor*PSHR32(noise[i],NOISE_SHIFT) + echo_floor*echo[i])/sqrt(1+PSHR32(noise[i],NOISE_SHIFT) + echo[i]);
+      gain_floor[i] = FRAC_SCALING*sqrt(noise_floor*PSHR32(noise[i],NOISE_SHIFT) + echo_floor*ECHO_POWER(echo, i))/sqrt(1+PSHR32(noise[i],NOISE_SHIFT) + ECHO_POWER(echo, i));
 }
 
 #endif
@@ -442,7 +456,9 @@ EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sam
    st->speech_prob_start = SPEECH_PROB_START_DEFAULT;
    st->speech_prob_continue = SPEECH_PROB_CONTINUE_DEFAULT;
 
+#ifndef CLIP_SPEEX_NO_ECHO
    st->echo_state = NULL;
+#endif
 
    st->nbands = NB_BANDS;
    M = st->nbands;
@@ -454,8 +470,10 @@ EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sam
 
    st->ps = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->noise = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
+#ifndef CLIP_SPEEX_NO_ECHO
    st->echo_noise = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->residual_echo = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
+#endif
    st->reverb_estimate = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->old_ps = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->prior = (spx_word16_t*)speex_alloc((N+M)*sizeof(spx_word16_t));
@@ -550,8 +568,10 @@ EXPORT void speex_preprocess_state_destroy(SpeexPreprocessState *st)
 #ifndef FIXED_POINT
    speex_free(st->loudness_weight);
 #endif
+#ifndef CLIP_SPEEX_NO_ECHO
    speex_free(st->echo_noise);
    speex_free(st->residual_echo);
+#endif
 
    speex_free(st->S);
    speex_free(st->Smin);
@@ -747,6 +767,7 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
    beta = MAX16(QCONST16(.03,15),DIV32_16(Q15_ONE,st->nb_adapt));
    beta_1 = Q15_ONE-beta;
    M = st->nbands;
+#ifndef CLIP_SPEEX_NO_ECHO
    /* Deal with residual echo if provided */
    if (st->echo_state)
    {
@@ -766,6 +787,7 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
       for (i=0;i<N+M;i++)
          st->echo_noise[i] = 0;
    }
+#endif
    preprocess_analysis(st, x);
 
    update_noise_prob(st);
@@ -797,7 +819,7 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
       spx_word16_t gamma;
 
       /* Total noise estimate including residual echo and reverberation */
-      spx_word32_t tot_noise = ADD32(ADD32(ADD32(EXTEND32(1), PSHR32(st->noise[i],NOISE_SHIFT)) , st->echo_noise[i]) , st->reverb_estimate[i]);
+      spx_word32_t tot_noise = ADD32(ADD32(ADD32(EXTEND32(1), PSHR32(st->noise[i],NOISE_SHIFT)) , ECHO_POWER(st->echo_noise, i)) , st->reverb_estimate[i]);
 
       /* A posteriori SNR = ps/noise - 1*/
       st->post[i] = SUB16(DIV32_16_Q8(ps[i],tot_noise), QCONST16(1.f,SNR_SHIFT));
@@ -829,7 +851,7 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
 
    effective_echo_suppress = EXTRACT16(PSHR32(ADD32(MULT16_16(SUB16(Q15_ONE,Pframe), st->echo_suppress), MULT16_16(Pframe, st->echo_suppress_active)),15));
 
-   compute_gain_floor(st->noise_suppress, effective_echo_suppress, st->noise+N, st->echo_noise+N, st->gain_floor+N, M);
+   compute_gain_floor(st->noise_suppress, effective_echo_suppress, st->noise+N, ECHO_BANDS(st, N), st->gain_floor+N, M);
 
    /* Compute Ephraim & Malah gain speech probability of presence for each critical band (Bark scale)
       Technically this is actually wrong because the EM gaim assumes a slightly different probability
@@ -1169,10 +1191,19 @@ EXPORT int speex_preprocess_ctl(SpeexPreprocessState *state, int request, void *
       (*(spx_int32_t*)ptr) = st->echo_suppress_active;
       break;
    case SPEEX_PREPROCESS_SET_ECHO_STATE:
+#ifdef CLIP_SPEEX_NO_ECHO
+      if (ptr != NULL)
+         return -1;
+#else
       st->echo_state = (SpeexEchoState*)ptr;
+#endif
       break;
    case SPEEX_PREPROCESS_GET_ECHO_STATE:
+#ifdef CLIP_SPEEX_NO_ECHO
+      (*(SpeexEchoState**)ptr) = NULL;
+#else
       (*(SpeexEchoState**)ptr) = (SpeexEchoState*)st->echo_state;
+#endif
       break;
 #ifndef FIXED_POINT
    case SPEEX_PREPROCESS_GET_AGC_LOUDNESS:

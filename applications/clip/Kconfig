@@ -26,11 +26,12 @@ config CLIP_NORMAL_BITRATE
 	default 32000
 
 config CLIP_COMPACT_SPEEXDSP
-	bool "Limit SpeexDSP FFT to Clip's 320-sample preprocessor"
+	bool "Compact SpeexDSP for Clip's microphone-only input"
 	depends on SPEEXDSP
 	default y
 	help
-	  Keep only radix 4 and 5 for the 640-point real FFT.
+	  Keep only radix 4 and 5 for the 640-point real FFT and skip
+	  residual echo processing since Clip has no playback reference.
 	  Disable before using other frame lengths or adding echo cancellation.
 
 config CLIP_COMPACT_OPUS
