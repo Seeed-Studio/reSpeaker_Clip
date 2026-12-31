@@ -270,14 +270,14 @@ class BleTransport(BaseTransport):
             return await self._exchange(command.encode("utf-8"), command, timeout)
 
     async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, timeout: float = 10.0,
-                          write_size: int = 182) -> None:
+                          write_size: int = 182, priority: bool = False) -> None:
         """Send an 88x48 frame over the encrypted command characteristic."""
         pixels = bytes(pixels)
         async with self._command_lock:
             previous, self._oled_base = self._oled_base, None
             for base in (previous, None):
                 packets = oled_packets(pixels, seconds, secrets.randbelow(256),
-                                       write_size=write_size, previous=base)
+                                       write_size=write_size, previous=base, priority=priority)
                 for packet in packets:
                     reply = await self._exchange(packet, "OLED", timeout)
                     if reply.get("ok") is True:

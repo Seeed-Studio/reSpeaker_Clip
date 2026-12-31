@@ -79,3 +79,7 @@ async def test_client_recovers_and_clears():
     assert len(t.sent) == 11
     await client.show_text("One\nTwo", 12)
     assert t.sent[-1] == b"AT+TEXTFOR=12,One|Two"
+    await client.show_text("Live", 8, priority=True)
+    assert t.sent[-1] == b"AT+TEXTFOR=8:1,Live"
+    await client.show_bitmap(frame, 8, priority=True)
+    assert all(packet[5] == 136 for packet in t.sent[-3:])

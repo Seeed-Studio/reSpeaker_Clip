@@ -414,3 +414,8 @@ on the host with examples/oled_bitmap.py. To light a pixel set bit y % 8
 in byte (y // 8) * 88 + x. BLE chooses raw, RLE or a checked delta per
 frame and retries a missing base once. Set write_size to the smaller of
 182 and the negotiated MTU minus three. Other transports use six AT pages.
+
+Pass `priority=True` to the text or bitmap method to take over the entire
+recording page for the specified duration. Default priority is idle only.
+Draw your own recording indicator when using high priority. Clearing
+the message or letting it expire restores the recording dot.

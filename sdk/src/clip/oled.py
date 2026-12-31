@@ -48,7 +48,7 @@ def _delta(previous: bytes, pixels: bytes) -> bytes:
 
 
 def oled_packets(pixels: bytes, seconds: int, frame_id: int, *, write_size: int = 182,
-                 previous: bytes | None = None) -> list[bytes]:
+                 previous: bytes | None = None, priority: bool = False) -> list[bytes]:
     """Use the shorter encoding. write_size is the ATT payload limit (MTU minus 3)."""
     if len(pixels) != 528 or not 1 <= seconds <= 60 or not 20 <= write_size <= 182:
         raise ValueError("expected 528 bytes, 1-60 seconds and write_size 20-182")
@@ -63,6 +63,6 @@ def oled_packets(pixels: bytes, seconds: int, frame_id: int, *, write_size: int 
     for seq, offset in enumerate(range(0, len(data), step)):
         final = offset + step >= len(data)
         header = bytes((0x89, 0x4F, mode, frame_id,
-                        seq | (0x80 if final else 0), seconds))
+                        seq | (0x80 if final else 0), seconds | (128 if priority else 0)))
         packets.append(header + data[offset:offset + step])
     return packets

@@ -115,7 +115,7 @@ class ClipClient:
             raise CommandError(str(message), command=command, response=response)
         return response
 
-    async def show_text(self, text: str, seconds: int = 5) -> None:
+    async def show_text(self, text: str, seconds: int = 5, *, priority: bool = False) -> None:
         """Use | or a newline for a second line. Long lines scroll independently."""
         text = text.replace("\n", "|")
         lines = text.split("|")
@@ -124,22 +124,24 @@ class ClipClient:
             for line in lines
         ):
             raise ValueError("expected 1-2 printable ASCII lines of 1-64 characters and 1-60 seconds")
-        await self.request(f"AT+TEXTFOR={seconds},{text}")
+        duration = f"{seconds}:1" if priority else str(seconds)
+        await self.request(f"AT+TEXTFOR={duration},{text}")
 
     async def clear_display(self) -> None:
         await self.request("AT+CLEAR")
 
-    async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, write_size: int = 182) -> None:
+    async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, write_size: int = 182, priority: bool = False) -> None:
         """Send a page-ordered 88x48 monochrome frame. BLE automatically selects deltas."""
         pixels = bytes(pixels)
         if len(pixels) != 528 or not 1 <= seconds <= 60:
             raise ValueError("expected 528 bytes and 1-60 seconds")
         async with self._command_lock:
             if isinstance(self.transport, BleTransport):
-                await self.transport.show_bitmap(pixels, seconds, timeout=self.command_timeout, write_size=write_size)
+                await self.transport.show_bitmap(pixels, seconds, timeout=self.command_timeout, write_size=write_size, priority=priority)
                 return
+            duration = f"{seconds}:1" if priority else str(seconds)
             for i in range(6):
-                command = f"AT+BITMAP={seconds},{i},{pixels[i * 88:(i + 1) * 88].hex()}"
+                command = f"AT+BITMAP={duration},{i},{pixels[i * 88:(i + 1) * 88].hex()}"
                 await self._request_unlocked(command, self.command_timeout)
 
     # Device status ---------------------------------------------------------
