@@ -42,6 +42,7 @@ Format: `AT+XX=<value>`
 
 Set configuration or execute with parameters:
 - `AT+MODE=<normal|enhanced>` - Set recording mode (`AT+START=<mode>` additionally accepts the legacy alias `merge`)
+- `AT+TEXT=Hello Clip` - Show a temporary OLED message
 - `AT+BRIGHTNESS=<0-255>` - Set OLED brightness
 - `AT+TIME=<unix_ts>` - Set system time
 - `AT+PAIR=<reset>` - Reset BLE pairing (clears bonds, erases the card, reboots)
@@ -1075,6 +1076,24 @@ Both presets are mono, and the encoder always builds with `CONFIG_CLIP_ENHANCED_
 **Error Cases:**
 - `{"ok":false,"msg":"Missing mode value"}` (bare `AT+MODE=`)
 - `{"ok":false,"msg":"Mode must be normal or enhanced"}`
+
+### AT+TEXT - Temporary OLED message
+
+Send one or two centered lines while Clip is idle. Separate lines with
+`|`. Each line must contain 1–13 printable ASCII characters including
+at least one non-space character. The AT parser reserves a leading
+`?` for queries. The built-in font does not support Chinese characters.
+
+```text
+AT+TEXT=Hello Clip
+AT+TEXT=Seeed Studio|Hello Clip
+```
+
+`{"ok":true}` means the display request was queued. A new message
+replaces the previous one and restarts the five-second timer. The screen
+turns off when the timer expires. Recording, updates and alerts take
+priority and can interrupt a message. Retry a busy response when idle.
+Messages do not change brightness or saved settings.
 
 ### AT+BRIGHTNESS - OLED Brightness
 
@@ -2133,6 +2152,7 @@ Every command links to its section on this page.
 | [AT+FORMAT](#atformat---format-sd-card) | EXEC | Format the SD card |
 | [AT+AUTODEL](#atautodel---auto-delete-policy) | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) |
 | [AT+MODE](#atmode---recording-mode) | SET/QUERY/EXEC | Recording mode |
+| [AT+TEXT](#attext---temporary-oled-message) | SET | Temporary OLED message |
 | [AT+BRIGHTNESS](#atbrightness---oled-brightness) | SET/QUERY/EXEC | OLED brightness |
 | [AT+DEVICE](#atdevice---device-name) | QUERY/EXEC | Advertised device name |
 | [AT+NAME](#atname---user-defined-device-name) | SET/QUERY | User-defined device name |

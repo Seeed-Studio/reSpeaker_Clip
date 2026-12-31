@@ -40,6 +40,7 @@ enum ui_state {
 	UI_STATE_ERROR,                /**< Error message display */
 	UI_STATE_LOW_BATTERY,          /**< Low battery warning */
 	UI_STATE_WIFI_BLOCKED,         /**< WiFi active, cannot record */
+	UI_STATE_TEXT,
 	UI_STATE_USB_BLOCKED,          /**< USB MSC active, cannot record */
 };
 
@@ -78,6 +79,7 @@ enum ui_event {
 	UI_EVENT_USB_BLOCKED,          /**< USB MSC active, cannot record */
 	UI_EVENT_WIFI_ON,              /**< WiFi AP or STA came up */
 	UI_EVENT_WIFI_OFF,             /**< WiFi AP or STA went down */
+	UI_EVENT_TEXT,
 	UI_EVENT_ANIM_TICK,            /**< Animation frame tick (internal) */
 };
 
@@ -126,6 +128,9 @@ bool display_is_ready(void);
  * @return 0 on success, negative errno on failure
  */
 int display_post_event(enum ui_event event);
+
+/** Queue one or two printable ASCII lines separated by | while idle. */
+int display_post_text(const char *text);
 
 /**
  * @brief Update display status

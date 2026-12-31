@@ -51,6 +51,7 @@ COMMANDS = {
     "VERSION": "E",
     "TIME": "SQE",
     "MODE": "SQE",
+    "TEXT": "S",
     "BRIGHTNESS": "SQE",
     "POWEROFF": "E",
     "FACTORY": "SE",
@@ -485,6 +486,16 @@ class TestMode:
     async def test_gstat_agrees(self, device: ClipDevice, settings):
         ok(await device.send_command("AT+MODE=enhanced"))
         assert data(await device.send_command("AT+GSTAT"))["mode"] == "enhanced"
+
+
+class TestText:
+    async def test_idle_text(self, device: ClipDevice):
+        for text in ("Hello Clip", "1234567890123|ABCDEFGHIJKLM"):
+            ok(await device.send_command(f"AT+TEXT={text}"))
+
+    async def test_bad_arguments(self, device: ClipDevice):
+        for text in ("", "12345678901234", "a|b|c", "a|", "|b", "a|  ", "你好"):
+            refused(await device.send_command(f"AT+TEXT={text}"), "ASCII")
 
 
 class TestBrightness:

@@ -152,6 +152,14 @@ static bool g_ota_active = false;
 #define PROMPT_LEN 13
 static char g_prompt_l1[PROMPT_LEN + 1];
 static char g_prompt_l2[PROMPT_LEN + 1];
+struct text_lines {
+	char line[2][PROMPT_LEN + 1];
+};
+
+static struct text_lines pending_text, active_text;
+static atomic_t text_pending;
+static int64_t text_until;
+
 static bool g_error_active = false;
 
 /* =============================================================================
@@ -1106,6 +1114,49 @@ static void set_ui_state(enum ui_state new_state)
 	}
 }
 
+static bool can_show_text(void)
+{
+	return !g_recording && !g_ota_active &&
+	       (g_ui_state == UI_STATE_OFF || g_ui_state == UI_STATE_STATUS_BAR ||
+		g_ui_state == UI_STATE_TEXT);
+}
+
+int display_post_text(const char *text)
+{
+	struct text_lines msg = {0};
+	size_t row = 0, col = 0;
+	bool visible = false;
+
+	for (; text && *text; text++) {
+		if (*text == '|') {
+			if (row || !visible) {
+				return -EINVAL;
+			}
+			row++;
+			col = 0;
+			visible = false;
+		} else {
+			if (*text < ' ' || *text > '~' || col == PROMPT_LEN) {
+				return -EINVAL;
+			}
+			msg.line[row][col++] = *text;
+			visible |= *text != ' ';
+		}
+	}
+	if (!visible) {
+		return -EINVAL;
+	}
+	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
+		return -EBUSY;
+	}
+	pending_text = msg;
+	int err = display_post_event(UI_EVENT_TEXT);
+	if (err) {
+		atomic_clear(&text_pending);
+	}
+	return err;
+}
+
 static void handle_event(enum ui_event event)
 {
 	switch (event) {
@@ -1287,6 +1338,17 @@ static void handle_event(enum ui_event event)
 				set_ui_state(UI_STATE_OFF);
 			}
 		}
+		break;
+
+	case UI_EVENT_TEXT:
+		/* A higher priority page may have opened while this was queued. */
+		if (can_show_text()) {
+			active_text = pending_text;
+			text_until = k_uptime_get() + 5000;
+			k_work_cancel_delayable(&display_timeout_work);
+			set_ui_state(UI_STATE_TEXT);
+		}
+		atomic_clear(&text_pending);
 		break;
 
 	case UI_EVENT_ERROR_SHOW:
@@ -1540,6 +1602,19 @@ static void render_current_state(void)
 		break;
 	}
 
+	case UI_STATE_TEXT: {
+		int lines = active_text.line[1][0] ? 2 : 1;
+
+		clear_screen(display_buffer);
+		for (int i = 0; i < lines; i++) {
+			const char *line = active_text.line[i];
+			int x = (OLED_WIDTH - (int)strlen(line) * 6) / 2;
+			draw_string_6x12(display_buffer, line, x, lines == 1 ? 18 : 10 + i * 16);
+		}
+		flush_display();
+		break;
+	}
+
 	case UI_STATE_ERROR: /* Prompt */
 		render_prompt(display_buffer);
 		flush_display();
@@ -1591,7 +1666,9 @@ static void display_thread_fn(void *p1, void *p2, void *p3)
 
 	while (true) {
 		k_timeout_t wait;
-		if (g_ui_state == UI_STATE_REC_WAVE) {
+		if (g_ui_state == UI_STATE_TEXT) {
+			wait = K_TIMEOUT_ABS_MS(text_until);
+		} else if (g_ui_state == UI_STATE_REC_WAVE) {
 			wait = K_MSEC(100);
 		} else if (g_ui_state == UI_STATE_STATUS_BAR ||
 			   g_ui_state == UI_STATE_PAIRING_GUIDE) {
@@ -1615,10 +1692,11 @@ static void display_thread_fn(void *p1, void *p2, void *p3)
 				}
 			}
 
-			render_current_state();
-		} else {
-			render_current_state();
 		}
+		if (g_ui_state == UI_STATE_TEXT && k_uptime_get() >= text_until) {
+			set_ui_state(UI_STATE_OFF);
+		}
+		render_current_state();
 
 		/* Start/stop animation work */
 		if (g_ui_state == UI_STATE_REC_WAVE) {

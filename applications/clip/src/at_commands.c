@@ -798,6 +798,17 @@ void clip_log_fs_disable(void)
     k_sleep(K_MSEC(100));
 }
 
+static int cmd_text_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    int err = display_post_text(ctx->args);
+    if (err) {
+        const char *reason = err == -EINVAL ? "Expected 1-2 ASCII lines, 1-13 chars each, separated by |"
+                                            : "Display busy";
+        return create_json_response(false, reason, NULL, response, len);
+    }
+    return create_json_response(true, NULL, NULL, response, len);
+}
+
 /* BRIGHTNESS Command Handler - Get/Set OLED brightness */
 static int cmd_brightness_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
@@ -3233,6 +3244,14 @@ int at_commands_register(void)
     if (err) return err;
 
 
+
+    static const struct at_command text_cmd = {
+        .name = "TEXT",
+        .flags = AT_CMD_SET,
+        .handler = cmd_text_handler,
+    };
+    err = at_server_register_cmd(&text_cmd);
+    if (err) return err;
 
     /* BRIGHTNESS - Get/Set OLED brightness */
     static const struct at_command brightness_cmd = {
