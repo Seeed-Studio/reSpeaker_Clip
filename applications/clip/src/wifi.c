@@ -558,7 +558,7 @@ static void wifi_sta_event_handler(struct net_mgmt_event_callback *cb,
 		const struct wifi_status *status = (const struct wifi_status *)cb->info;
 
 		if (status && status->status == 0) {
-			LOG_WRN("STA associated");
+			LOG_DBG("STA associated");
 			sta_link_up = true;
 		} else {
 			sta_assoc_status = status ? status->status : -999;
@@ -638,7 +638,7 @@ static void wifi_sta_ipv4_event_handler(struct net_mgmt_event_callback *cb,
 			}
 		}
 		net_addr_ntop(AF_INET, addr, sta_ip, sizeof(sta_ip));
-		LOG_WRN("STA IPv4: %s", sta_ip);
+		LOG_DBG("STA IPv4: %s", sta_ip);
 		sta_ev_addr++;
 		ap_running = true;   /* the "WiFi is up" flag the rest of the app reads */
 		ap_run_mark = 1;
@@ -839,7 +839,7 @@ static int wifi_enable_ap(struct net_if *iface)
 			continue;
 		}
 
-		LOG_WRN("AP enabled (attempt %d, %d ms)",
+		LOG_DBG("AP enabled (attempt %d, %d ms)",
 			attempt, (int)(k_uptime_get() - t0));
 		wifi_note("ok ap@%dms", (int)(k_uptime_get() - t0));
 		return 0;
@@ -998,7 +998,7 @@ static int wifi_sta_connect(struct net_if *iface)
 			wifi_note("sta:req=%d@%d", ret, attempt);
 			continue;
 		}
-		LOG_WRN("STA connecting to \"%s\" (try %d)", ssid, attempt);
+		LOG_DBG("STA connecting to \"%s\" (try %d)", ssid, attempt);
 
 		bool assoc = false;
 		int wait_rc = -EAGAIN;
@@ -1056,7 +1056,7 @@ static int wifi_sta_connect(struct net_if *iface)
 
 				if (ifaddr) {
 					net_if_ipv4_addr_rm(iface, &ap_addr);
-					LOG_WRN("STA: released AP addr %s for DHCP",
+					LOG_DBG("STA: released AP addr %s for DHCP",
 						CONFIG_NET_CONFIG_MY_IPV4_ADDR);
 				}
 			}
@@ -1090,7 +1090,7 @@ static int wifi_sta_connect(struct net_if *iface)
 		 * wifi_sta_power_save). Re-applied after a transfer ends. */
 		wifi_sta_power_save(iface, true);
 
-		LOG_WRN("STA up: ssid=%s ip=%s", ssid, sta_ip);
+		LOG_DBG("STA up: ssid=%s ip=%s", ssid, sta_ip);
 		wifi_note("ok sta %s@%dms ev=%u", sta_ip,
 			  (int)(k_uptime_get() - sta_t_req), sta_ev_conn);
 		return 0;
@@ -1234,7 +1234,9 @@ static int wifi_on(void)
 		return -ENODEV;
 	}
 
+#if CONFIG_LOG_MAX_LEVEL >= LOG_LEVEL_DBG
 	int64_t t_start = k_uptime_get();
+#endif
 
 	/* WiFi bring-up holds the radio for seconds. Relax the BLE link
 	 * parameters for the duration so coexistence doesn't supervise the
@@ -1285,8 +1287,10 @@ static int wifi_on(void)
 		}
 	}
 
-	LOG_WRN("wifi_on: iface ready in %d ms (rpu_suspect=%d)",
+#if CONFIG_LOG_MAX_LEVEL >= LOG_LEVEL_DBG
+	LOG_DBG("wifi_on: iface ready in %d ms (rpu_suspect=%d)",
 		(int)(k_uptime_get() - t_start), rpu_state_suspect);
+#endif
 
 	/* Set regulatory domain */
 	wifi_set_reg_domain(iface);
