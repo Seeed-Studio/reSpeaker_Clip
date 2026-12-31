@@ -41,3 +41,12 @@ target_sources(app PRIVATE
     src/battery.c
     src/usb_cdc.c
 )
+
+# audio.c asserts a 20 ms frame. Keep these restrictions private to Clip.
+if(CONFIG_CLIP_COMPACT_OPUS)
+    target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SINGLE_FRAME)
+    # silk/control_codec.c selects one unwarped NSQ state at levels 0 and 1.
+    if(CONFIG_CLIP_NORMAL_COMPLEXITY LESS 2 AND CONFIG_CLIP_ENHANCED_COMPLEXITY LESS 2)
+        target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SIMPLE_NSQ)
+    endif()
+endif()

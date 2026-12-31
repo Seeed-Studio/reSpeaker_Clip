@@ -1221,6 +1221,14 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
     max_data_bytes = IMIN(packet_size_cap*6, out_data_bytes);
 
     st->rangeFinal = 0;
+#ifdef CLIP_OPUS_SIMPLE_NSQ
+    /* The Clip build omits delayed-decision NSQ only at complexity 0/1. */
+    if (st->silk_mode.complexity > 1)
+    {
+       RESTORE_STACK;
+       return OPUS_BAD_ARG;
+    }
+#endif
     if (frame_size <= 0 || max_data_bytes <= 0)
     {
        RESTORE_STACK;
@@ -1697,6 +1705,11 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
     /* Can't support higher than >60 ms frames, and >20 ms when in Hybrid or CELT-only modes */
     if ((frame_size > st->Fs/50 && (st->mode != MODE_SILK_ONLY)) || frame_size > 3*st->Fs/50)
     {
+#ifdef CLIP_OPUS_SINGLE_FRAME
+       /* Clip always passes 20 ms. Do not silently split a longer input. */
+       RESTORE_STACK;
+       return OPUS_BAD_ARG;
+#else
        int enc_frame_size;
        int nb_frames;
        VARDECL(unsigned char, tmp_data);
@@ -1836,6 +1849,7 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
        st->silk_mode.toMono = bak_to_mono;
        RESTORE_STACK;
        return ret;
+#endif
     } else {
       ret = opus_encode_frame_native(st, pcm, frame_size, data, max_data_bytes, float_api, 1,
 #ifdef ENABLE_DRED

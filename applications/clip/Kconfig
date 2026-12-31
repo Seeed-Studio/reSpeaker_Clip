@@ -25,6 +25,15 @@ config CLIP_NORMAL_BITRATE
 	int "Normal mode Opus bitrate (bps)"
 	default 32000
 
+config CLIP_COMPACT_OPUS
+	bool "Specialize Opus for Clip's 20 ms encoder"
+	depends on OPUS_CODEC
+	default y
+	help
+	  Remove multi-frame packet assembly and, if both presets use
+	  complexity 0 or 1, delayed-decision noise shaping quantization.
+	  Disable for a reference build or to use other Opus frame sizes.
+
 config CLIP_NORMAL_COMPLEXITY
 	int "Normal mode Opus complexity (0-10)"
 	range 0 10
