@@ -1094,8 +1094,7 @@ AT+TEXTFOR=10,Hello|Clip
 
 `{"ok":true}` means the display request was queued. A new message
 replaces the previous one and restarts the timer. Use `AT+TEXTFOR=<seconds>,<text>`
-for 1–60 seconds. Plain `AT+TEXT` always uses five seconds. The screen
-turns off when the timer expires. Recording, updates and alerts take
+for 1–60 seconds. Plain `AT+TEXT` always uses five seconds. When the timer expires, a still-current status page returns for the rest of its original timeout. Otherwise the screen turns off. A status request during a message takes priority over subsequent animation frames. Recording, updates and alerts take
 priority and can interrupt a message. Retry a busy response when idle.
 Messages do not change brightness or saved settings. Send `AT+CLEAR` to dismiss
 custom content early. Other screens are unaffected.

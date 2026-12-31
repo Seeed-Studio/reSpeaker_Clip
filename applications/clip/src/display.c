@@ -172,6 +172,8 @@ struct text_lines {
 static struct text_lines pending_text, active_text;
 static atomic_t text_pending;
 static int64_t text_until;
+static int64_t saved_status_until;
+static bool saved_brief, status_requested;
 
 static bool g_error_active = false;
 
@@ -1110,6 +1112,7 @@ static void set_ui_state(enum ui_state new_state)
 		k_work_cancel_delayable(&display_anim_work);
 
 		bitmap_drawn = false;
+		status_requested = false;
 		g_ui_state = new_state;
 
 		/* Reset animation counters */
@@ -1130,7 +1133,7 @@ static void set_ui_state(enum ui_state new_state)
 
 static bool can_show_text(void)
 {
-	return !g_recording && !g_ota_active &&
+	return !g_recording && !g_ota_active && !status_requested &&
 	       (g_ui_state == UI_STATE_OFF || g_ui_state == UI_STATE_STATUS_BAR ||
 		g_ui_state == UI_STATE_TEXT);
 }
@@ -1259,6 +1262,24 @@ int display_post_text(const char *text, uint8_t seconds)
 	return queue_content(&msg, NULL, 0, DISPLAY_RAW);
 }
 
+static void dismiss_content(void)
+{
+	if (g_ui_state != UI_STATE_TEXT) {
+		return;
+	}
+	int64_t remaining = saved_status_until - k_uptime_get();
+
+	if (remaining > 0) {
+		set_ui_state(UI_STATE_STATUS_BAR);
+		g_brief_show = saved_brief;
+		g_status_bar_start_ms = saved_status_until -
+			(saved_brief ? DISPLAY_CONNECT_TIMEOUT_MS : DISPLAY_STATUS_TIMEOUT_MS);
+		k_work_reschedule(&display_timeout_work, K_MSEC(remaining));
+	} else {
+		set_ui_state(UI_STATE_OFF);
+	}
+}
+
 static void handle_event(enum ui_event event)
 {
 	switch (event) {
@@ -1293,6 +1314,14 @@ static void handle_event(enum ui_event event)
 		break;
 
 	case UI_EVENT_STATUS_SHOW:
+		if (g_ui_state == UI_STATE_TEXT) {
+			/* A continuing host animation must not immediately cover the status page. */
+			set_ui_state(UI_STATE_STATUS_BAR);
+			status_requested = true;
+			k_work_reschedule(&display_timeout_work, K_MSEC(DISPLAY_STATUS_TIMEOUT_MS));
+			battery_poll();
+			break;
+		}
 		battery_poll();
 		if (!g_recording) {
 			if (g_ui_state == UI_STATE_OFF && !ble_is_bonded()) {
@@ -1443,14 +1472,19 @@ static void handle_event(enum ui_event event)
 		break;
 
 	case UI_EVENT_TEXT_CLEAR:
-		if (g_ui_state == UI_STATE_TEXT) {
-			set_ui_state(UI_STATE_OFF);
-		}
+		dismiss_content();
 		break;
 
 	case UI_EVENT_TEXT:
 		/* A higher priority page may have opened while this was queued. */
 		if (can_show_text()) {
+			if (g_ui_state != UI_STATE_TEXT) {
+				saved_brief = g_brief_show;
+				saved_status_until = g_ui_state == UI_STATE_STATUS_BAR ?
+					g_status_bar_start_ms + (saved_brief ? DISPLAY_CONNECT_TIMEOUT_MS :
+								 DISPLAY_STATUS_TIMEOUT_MS) : 0;
+				g_brief_show = false;
+			}
 			active_text = pending_text;
 			if (active_text.bitmap) {
 				memcpy(active_pixels, pending_pixels, OLED_BUF_SIZE);
@@ -1863,7 +1897,7 @@ static void display_thread_fn(void *p1, void *p2, void *p3)
 
 		}
 		if (g_ui_state == UI_STATE_TEXT && k_uptime_get() >= text_until) {
-			set_ui_state(UI_STATE_OFF);
+			dismiss_content();
 		}
 		render_current_state();
 
