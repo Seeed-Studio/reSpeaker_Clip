@@ -49,7 +49,7 @@ if(CONFIG_CLIP_COMPACT_SPEEXDSP)
 endif()
 
 if(CONFIG_CLIP_COMPACT_OPUS)
-    target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SINGLE_FRAME)
+    target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SINGLE_FRAME CLIP_OPUS_VBR_ONLY)
     # silk/control_codec.c selects one unwarped NSQ state at levels 0 and 1.
     if(CONFIG_CLIP_NORMAL_COMPLEXITY LESS 2 AND CONFIG_CLIP_ENHANCED_COMPLEXITY LESS 2)
         target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SIMPLE_NSQ)

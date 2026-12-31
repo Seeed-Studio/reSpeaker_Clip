@@ -12,6 +12,9 @@ int main(void) {
             if (opus_encoder_get_size(ch) > sizeof(state) ||
                 opus_encoder_init(s, 16000, ch, OPUS_APPLICATION_AUDIO))
                 return 1;
+            /* CBR requires padding that is absent from the compact build. */
+            if (opus_encoder_ctl(s, OPUS_SET_VBR(0)) != (TEST_COMPACT ? OPUS_BAD_ARG : OPUS_OK))
+                return 4;
             if (opus_encoder_ctl(s, OPUS_SET_BITRATE(32000 * ch)) ||
                 opus_encoder_ctl(s, OPUS_SET_VBR(1)) ||
                 opus_encoder_ctl(s, OPUS_SET_VBR_CONSTRAINT(0)) ||
@@ -40,6 +43,12 @@ int main(void) {
                 pkt[1] = n >> 8;
                 emit(pkt, n + 2);
             }
+            /* Exercise the one-byte fallback, the other CBR padding site. */
+            short silence[640] = {0};
+            unsigned char toc;
+            if (opus_encode(s, silence, 320, &toc, 1) != 1)
+                return 5;
+            emit(&toc, 1);
         }
     return 0;
 }

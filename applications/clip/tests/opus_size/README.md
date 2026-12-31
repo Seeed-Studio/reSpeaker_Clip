@@ -24,6 +24,8 @@ The check links the two ARM Opus libraries into separate Cortex-M33
 semihosting programs and runs them with qemu-system-arm. It compares
 packet lengths and bytes for silence, a square wave, impulses, noise
 and a ramp at 16 kHz, 20 ms, mono/stereo, complexity 0 and 1.
+It also checks the one-byte packet fallback and verifies that only the
+compact build rejects disabling VBR.
 The stereo cases exercise the codec independently of Clip's mono presets.
 This test does not exercise the microphone, SpeexDSP, radio or real-time
 deadlines. Also run both normal and enhanced modes on a board.

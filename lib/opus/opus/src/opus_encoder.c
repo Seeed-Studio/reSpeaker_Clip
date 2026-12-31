@@ -1401,6 +1401,7 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
        if (packet_code==3)
           data[1] = num_multiframes;
 
+#ifndef CLIP_OPUS_VBR_ONLY
        if (!st->use_vbr)
        {
           ret = opus_packet_pad(data, ret, max_data_bytes);
@@ -1409,6 +1410,7 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
           else
              ret = OPUS_INTERNAL_ERROR;
        }
+#endif
        RESTORE_STACK;
        return ret;
     }
@@ -2613,7 +2615,12 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     }
     /* Count ToC and redundancy */
     ret += 1+redundancy_bytes;
+#ifdef CLIP_OPUS_VBR_ONLY
+    /* Clip never pads a packet to a constant bitrate. */
+    apply_padding = 0;
+#else
     apply_padding = !st->use_vbr;
+#endif
 #ifdef ENABLE_DRED
     if (st->dred_duration > 0 && st->dred_encoder.loaded && first_frame) {
        opus_extension_data extension;
@@ -3019,6 +3026,10 @@ int opus_encoder_ctl(OpusEncoder *st, int request, ...)
             {
                goto bad_arg;
             }
+#ifdef CLIP_OPUS_VBR_ONLY
+            if (!value)
+               goto bad_arg;
+#endif
             st->use_vbr = value;
             st->silk_mode.useCBR = 1-value;
         }
