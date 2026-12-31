@@ -302,31 +302,21 @@ static int ch1115_clear_and_enable(const struct device *dev)
 {
     const struct ch1115_config *config = dev->config;
 
-    /*
-     * Clear ALL activated COM lines to prevent random RAM display on startup.
-     *
-     * Hardware context:
-     * - multiplex_ratio activates all (ratio+1) COM lines
-     * - OLED panel may have fewer physical rows than activated COM lines
-     * - Unclear rows show random RAM content (garbage)
-     */
-    {
-        const int total_com_lines = config->multiplex_ratio + 1;
-        const size_t full_clear_size = config->width * total_com_lines / 8U;
+    /* Clear physical pages 0..7 on Clip. Logical writes add page_offset
+     * (one on Clip), which would skip page 0 and address page 8 here. */
+    const unsigned int pages = DIV_ROUND_UP(config->multiplex_ratio + 1, 8);
 
-        memset(config->clear_buf, 0x00, full_clear_size);
-        struct display_buffer_descriptor full_desc = {
-            .buf_size = full_clear_size,
-            .width = config->width,
-            .height = total_com_lines,
-            .pitch = config->width,
-        };
-        int ret = ch1115_write(dev, 0, 0, &full_desc, config->clear_buf);
+    memset(config->clear_buf, 0, config->width);
+    for (unsigned int page = 0; page < pages; page++) {
+        int ret = ch1115_set_pos(dev, config->segment_offset, page);
+        if (ret < 0) {
+            return ret;
+        }
+        ret = ch1115_write_data(dev, config->clear_buf, config->width);
         if (ret < 0) {
             return ret;
         }
     }
-
     return ch1115_blanking_off(dev);
 }
 
