@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 import sys
 from typing import Any
 
-from ..exceptions import CommandTimeoutError, ConnectionError, ProtocolError
+from ..exceptions import CommandError, CommandTimeoutError, ConnectionError, ProtocolError
+from ..oled import oled_packets
 from ..protocol import (
     AUDIO_VIS_UUID,
     COMMAND_UUID,
@@ -261,23 +263,36 @@ class BleTransport(BaseTransport):
 
     async def send_command(self, command: str, *, timeout: float) -> dict[str, Any]:
         async with self._command_lock:
-            if not self.is_connected:
-                raise ConnectionError("BLE transport is not connected")
-            if self._desynchronized:
-                raise ConnectionError("a previous BLE command timed out; disconnect and reconnect before retrying")
-            self._drain_responses()
-            assert self._client is not None
-            try:
-                await self._client.write_gatt_char(COMMAND_UUID, command.encode("utf-8"), response=False)
-                return await asyncio.wait_for(self._responses.get(), timeout=timeout)
-            except asyncio.TimeoutError as exc:
-                self._desynchronized = True
-                raise CommandTimeoutError(f"no response to {command}") from exc
-            except CommandTimeoutError:
-                self._desynchronized = True
-                raise
-            except Exception as exc:
-                raise ConnectionError(f"BLE command write failed: {exc}") from exc
+            return await self._exchange(command.encode("utf-8"), command, timeout)
+
+    async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, timeout: float = 10.0,
+                          write_size: int = 182) -> None:
+        """Send an 88x48 frame over the encrypted command characteristic."""
+        packets = oled_packets(pixels, seconds, secrets.randbelow(256), write_size=write_size)
+        async with self._command_lock:
+            for packet in packets:
+                reply = await self._exchange(packet, "OLED", timeout)
+                if reply.get("ok") is not True:
+                    raise CommandError(str(reply.get("msg", "OLED rejected")), command="OLED", response=reply)
+
+    async def _exchange(self, payload: bytes, command: str, timeout: float) -> dict[str, Any]:
+        if not self.is_connected:
+            raise ConnectionError("BLE transport is not connected")
+        if self._desynchronized:
+            raise ConnectionError("a previous BLE command timed out; disconnect and reconnect before retrying")
+        self._drain_responses()
+        assert self._client is not None
+        try:
+            await self._client.write_gatt_char(COMMAND_UUID, payload, response=False)
+            return await asyncio.wait_for(self._responses.get(), timeout=timeout)
+        except asyncio.TimeoutError as exc:
+            self._desynchronized = True
+            raise CommandTimeoutError(f"no response to {command}") from exc
+        except CommandTimeoutError:
+            self._desynchronized = True
+            raise
+        except Exception as exc:
+            raise ConnectionError(f"BLE command write failed: {exc}") from exc
 
     def _on_response_notification(self, _sender: Any, data: bytearray) -> None:
         try:

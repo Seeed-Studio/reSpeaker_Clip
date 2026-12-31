@@ -1131,14 +1131,46 @@ static bool can_show_text(void)
 		g_ui_state == UI_STATE_TEXT);
 }
 
-static int queue_content(const struct text_lines *msg, const uint8_t *pixels)
+/* RLE blocks: low seven bits + 1 bytes, high bit selects repeat vs literal. */
+static bool unpack_pixels(const uint8_t *src, size_t size)
+{
+	size_t out = 0;
+
+	while (size) {
+		uint8_t token = *src++;
+		size_t count = (token & 0x7f) + 1;
+		size_t take = (token & 0x80) ? 1 : count;
+
+		size--;
+		if (take > size || count > OLED_BUF_SIZE - out) {
+			return false;
+		}
+		if (token & 0x80) {
+			memset(pending_pixels + out, *src, count);
+		} else {
+			memcpy(pending_pixels + out, src, count);
+		}
+		out += count;
+		src += take;
+		size -= take;
+	}
+	return out == OLED_BUF_SIZE;
+}
+
+static int queue_content(const struct text_lines *msg, const uint8_t *pixels, size_t size, bool rle)
 {
 	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
 		return -EBUSY;
 	}
 	pending_text = *msg;
 	if (pixels) {
-		memcpy(pending_pixels, pixels, OLED_BUF_SIZE);
+		if (rle ? !unpack_pixels(pixels, size) : size != OLED_BUF_SIZE) {
+			atomic_clear(&text_pending);
+			return -EINVAL;
+		}
+		if (!rle) {
+			memcpy(pending_pixels, pixels, OLED_BUF_SIZE);
+		}
 	}
 	int err = display_post_event(UI_EVENT_TEXT);
 	if (err) {
@@ -1147,11 +1179,11 @@ static int queue_content(const struct text_lines *msg, const uint8_t *pixels)
 	return err;
 }
 
-int display_post_bitmap(const uint8_t *pixels, uint8_t seconds)
+int display_post_frame(const uint8_t *pixels, size_t size, bool rle, uint8_t seconds)
 {
 	const struct text_lines msg = {.bitmap = true, .seconds = seconds};
 
-	return queue_content(&msg, pixels);
+	return queue_content(&msg, pixels, size, rle);
 }
 
 int display_post_text(const char *text, uint8_t seconds)
@@ -1180,7 +1212,7 @@ int display_post_text(const char *text, uint8_t seconds)
 	if (!visible) {
 		return -EINVAL;
 	}
-	return queue_content(&msg, NULL);
+	return queue_content(&msg, NULL, 0, false);
 }
 
 static void handle_event(enum ui_event event)

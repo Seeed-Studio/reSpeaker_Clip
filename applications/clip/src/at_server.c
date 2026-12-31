@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include "at_server.h"
+#include "at_commands.h"
 #include "storage.h"
 #include "transport.h"
 #include "transport_udp.h"
@@ -225,6 +226,14 @@ static void process_command(struct at_queue_item *item)
 
     /* Clear response buffer */
     memset(at_ctx.response_buffer, 0, sizeof(at_ctx.response_buffer));
+
+    /* Binary OLED frames use the encrypted BLE command endpoint only. */
+    if (item->transport_type == TRANSPORT_TYPE_BLE && item->len >= 2 &&
+        item->data[0] == 0x89 && item->data[1] == 'O') {
+        at_bitmap_packet(item->data, item->len, at_ctx.response_buffer, sizeof(at_ctx.response_buffer));
+        SEND_RESPONSE();
+        return;
+    }
 
     /* Parse command */
     ret = parse_command((const char *)item->data, item->len, cmd_name, args, &cmd_type);

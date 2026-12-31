@@ -819,10 +819,61 @@ static uint8_t display_seconds(const char **args)
 
 /* The AT worker serializes uploads. Only a complete frame reaches the UI. */
 static struct {
-    uint8_t pixels[DISPLAY_PAGE_COUNT][DISPLAY_PAGE_BYTES];
+    uint8_t pixels[DISPLAY_PAGE_COUNT * DISPLAY_PAGE_BYTES];
+    uint8_t format, frame;
+    uint16_t used;
     uint8_t next, transport, seconds;
     int64_t deadline;
 } bitmap_upload;
+
+/* Header: 89 4f, version/encoding, frame ID, final flag + sequence, seconds.
+ * The shared staging area holds either six AT pages or one binary frame. */
+int at_bitmap_packet(const uint8_t *p, size_t size, char *response, size_t len)
+{
+    if (size <= 6 || size > 182 || (p[2] != 0x10 && p[2] != 0x11) ||
+        !p[5] || p[5] > 60) {
+        goto invalid;
+    }
+    unsigned int seq = p[4] & 0x7f;
+    bool final = (p[4] & 0x80) != 0;
+    if (!seq) {
+        bitmap_upload.used = 0;
+        bitmap_upload.frame = p[3];
+        bitmap_upload.format = p[2];
+        bitmap_upload.seconds = p[5];
+    } else if (seq != bitmap_upload.next || p[2] != bitmap_upload.format ||
+               p[3] != bitmap_upload.frame || p[5] != bitmap_upload.seconds ||
+               k_uptime_get() >= bitmap_upload.deadline) {
+        goto invalid;
+    }
+    if (size - 6 > sizeof(bitmap_upload.pixels) - bitmap_upload.used) {
+        goto invalid;
+    }
+    memcpy(bitmap_upload.pixels + bitmap_upload.used, p + 6, size - 6);
+    bitmap_upload.used += size - 6;
+    if (final) {
+        bitmap_upload.next = 0;
+        int err = display_post_frame(bitmap_upload.pixels, bitmap_upload.used,
+                                     p[2] == 0x11, p[5]);
+        if (err == -EINVAL) {
+            goto invalid;
+        }
+        if (err) {
+            return create_json_response(false, "Display busy", NULL, response, len);
+        }
+    } else {
+        if (seq == 127 || bitmap_upload.used == sizeof(bitmap_upload.pixels)) {
+            goto invalid;
+        }
+        bitmap_upload.next = seq + 1;
+        bitmap_upload.deadline = k_uptime_get() + 10000;
+    }
+    return create_json_response(true, NULL, NULL, response, len);
+
+invalid:
+    bitmap_upload.next = 0;
+    return create_json_response(false, "Invalid OLED frame", NULL, response, len);
+}
 
 static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
@@ -834,18 +885,19 @@ static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len
         strlen(p + 2) != DISPLAY_PAGE_BYTES * 2) {
         return create_json_response(false, "Expected seconds 1-60,page 0-5,176 hex digits", NULL, response, len);
     }
-    if (page && (page != bitmap_upload.next || seconds != bitmap_upload.seconds ||
+    if (page && (bitmap_upload.format || page != bitmap_upload.next || seconds != bitmap_upload.seconds ||
                  ctx->transport_type != bitmap_upload.transport ||
                  k_uptime_get() >= bitmap_upload.deadline)) {
         return create_json_response(false, "Restart bitmap at page 0", NULL, response, len);
     }
     bitmap_upload.next = 0;
-    if (hex2bin(p + 2, DISPLAY_PAGE_BYTES * 2, bitmap_upload.pixels[page],
+    bitmap_upload.format = 0;
+    if (hex2bin(p + 2, DISPLAY_PAGE_BYTES * 2, bitmap_upload.pixels + page * DISPLAY_PAGE_BYTES,
                 DISPLAY_PAGE_BYTES) != DISPLAY_PAGE_BYTES) {
         return create_json_response(false, "Invalid hex", NULL, response, len);
     }
     if (page + 1 == DISPLAY_PAGE_COUNT) {
-        if (display_post_bitmap(&bitmap_upload.pixels[0][0], seconds)) {
+        if (display_post_frame(bitmap_upload.pixels, sizeof(bitmap_upload.pixels), false, seconds)) {
             return create_json_response(false, "Display busy", NULL, response, len);
         }
     } else {

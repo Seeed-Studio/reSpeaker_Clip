@@ -29,20 +29,18 @@ def render(args):
     return frame
 
 
-def commands(frame, seconds):
-    for page in range(6):
-        data = bytes(sum((frame.getpixel((x, page * 8 + bit)) >= 128) << bit
-                         for bit in range(8)) for x in range(88))
-        yield f"AT+BITMAP={seconds},{page},{data.hex()}"
+def pixels(frame):
+    return bytes(sum((frame.getpixel((x, page * 8 + bit)) >= 128) << bit
+                     for bit in range(8)) for page in range(6) for x in range(88))
 
 
-async def send(address, lines):
+async def send(address, data, seconds):
     from _bootstrap import SDK_ROOT  # noqa: F401
     from clip import BleTransport, ClipClient
 
-    async with ClipClient(BleTransport(address=address)) as device:
-        for line in lines:
-            await device.request(line)
+    transport = BleTransport(address=address)
+    async with ClipClient(transport):
+        await transport.show_bitmap(data, seconds)
 
 
 def main():
@@ -58,11 +56,12 @@ def main():
         parser.error("--text requires --font")
     if not 1 <= args.seconds <= 60:
         parser.error("--seconds must be 1 to 60")
-    lines = list(commands(render(args), args.seconds))
+    data = pixels(render(args))
     if args.address:
-        asyncio.run(send(args.address, lines))
+        asyncio.run(send(args.address, data, args.seconds))
     else:
-        print(*lines, sep="\n")
+        for i in range(6):
+            print(f"AT+BITMAP={args.seconds},{i},{data[i * 88:(i + 1) * 88].hex()}")
 
 
 if __name__ == "__main__":

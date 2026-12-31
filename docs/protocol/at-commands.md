@@ -1122,6 +1122,38 @@ python sdk/examples/oled_bitmap.py --image icon.png
 
 Add `--address <BLE-address>` with the BLE SDK installed to send directly.
 
+#### Compact BLE frames
+
+The SDK example uses `BleTransport.show_bitmap(pixels, seconds)` when an
+address is supplied. It chooses raw or run-length encoded (RLE) bytes
+for each frame. The encrypted command characteristic and JSON response
+notifications are the same as for AT commands. No new GATT service is
+needed. This extension requires firmware with binary OLED support.
+
+Write a six-byte header followed by 1–176 bytes. Keep the total write
+within the negotiated ATT MTU minus three bytes. The SDK defaults to
+182 bytes per write (MTU 185 or larger). Pass `write_size=20` for MTU 23.
+
+| Byte | Meaning |
+| --- | --- |
+| 0–1 | Magic bytes `89 4F` in hex |
+| 2 | `10` hex for raw, `11` hex for RLE |
+| 3 | Frame ID, constant across all fragments |
+| 4 | Sequence from zero in bits 0–6, bit 7 set on the last fragment |
+| 5 | Display time in seconds, 1–60 |
+
+Concatenate fragment payloads in sequence. Each RLE token encodes
+`(token & 127) + 1` output bytes. If bit 7 is set, repeat the next byte.
+Otherwise copy that many following bytes literally. Runs may cross
+fragment boundaries. Both formats must decode to exactly 528 bytes.
+Keep the encoded payload at or below 528 bytes. Use raw when RLE is
+not smaller.
+
+Wait for each JSON success response before writing the next fragment.
+Do not interleave uploads. Sequence zero starts a new upload. Keep the
+encoding, ID and duration fixed and gaps below ten seconds. Restart from
+zero after a rejection. After a timeout, reconnect before retrying.
+
 ### AT+BRIGHTNESS - OLED Brightness
 
 Get or set the OLED display brightness (contrast). The value is saved to NVS and applied automatically on every boot.
