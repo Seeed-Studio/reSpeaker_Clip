@@ -73,6 +73,11 @@ public final class SenseCraftVoiceConnection {
         }
     }
 
+    func writeOled(_ packet: Data) async throws {
+        try Task.checkCancellation()
+        try await write(packet, type: .withoutResponse)
+    }
+
     func writeCommand(
         _ command: String,
         withoutResponse: Bool = false,

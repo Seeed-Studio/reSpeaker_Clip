@@ -188,3 +188,28 @@ the router's LAN is the UDP client pointed at the leased address.
 ## License
 
 Apache License 2.0 — see [`LICENSE`](LICENSE).
+
+## Clip OLED
+
+Use one AtTransport per connection. Check the returned JSON `ok` flag.
+Use `showText` for one or two printable ASCII lines (1–64 characters
+each, separated by a newline or |). Long lines scroll automatically.
+Use `showBitmap` for text rendered in any font or custom monochrome
+images, and `clearDisplay()` to dismiss custom content. Duration defaults
+to five seconds and accepts 1–60. Recording and device alerts take priority.
+
+Pass 528 bytes in page order. Pixel (x, y) uses bit y % 8 of byte
+(y / 8 rounded down) × 88 + x. Set the bit to light the pixel. Subsequent
+frames automatically use a checked delta when smaller than raw or RLE.
+Wait for each call before sending another frame. After reconnecting create
+a new transport. Requires Clip firmware with binary OLED support.
+
+```swift
+_ = try await at.showText("Hello\nClip", seconds: 10)
+var pixels = Data(repeating: 0, count: 528)
+pixels[0] = 1
+_ = try await at.showBitmap(pixels, seconds: 10)
+pixels[1] = 2
+_ = try await at.showBitmap(pixels, seconds: 10)
+_ = try await at.clearDisplay()
+```

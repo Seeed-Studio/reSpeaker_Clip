@@ -35,6 +35,46 @@ public final class AtTransport {
         messageHub.stream()
     }
 
+    private var oledBase: [UInt8]?
+    private var oledID: UInt8 = 0
+
+    public func showText(_ text: String, seconds: Int = 5) async throws -> JSONObject {
+        try await send(Oled.text(text, seconds: seconds))
+    }
+
+    public func clearDisplay() async throws -> JSONObject {
+        try await send("AT+CLEAR")
+    }
+
+    public func showBitmap(_ pixels: Data, seconds: Int = 5) async throws -> JSONObject {
+        try await sendQueue.run {
+            try await self.sendBitmap(Array(pixels), seconds: seconds)
+        }
+    }
+
+    private func sendBitmap(_ frame: [UInt8], seconds: Int) async throws -> JSONObject {
+        let previous = oledBase
+        oledBase = nil
+        var reply = JSONObject()
+        let limit = connection.peripheral.maximumWriteValueLength(for: .withoutResponse)
+        for base in [previous, nil] {
+            oledID &+= 1
+            let packets = try Oled.packets(frame, base: base, seconds: seconds, id: oledID, limit: limit)
+            for packet in packets {
+                reply = try await sendOnce("OLED", timeout: 5, withoutResponse: true,
+                                           interChunkDelay: 0, packet: packet)
+                if reply["ok"] as? Bool != true { break }
+            }
+            if reply["ok"] as? Bool == true {
+                oledBase = frame
+                break
+            }
+            guard packets.first?[2] == 18, let message = reply["msg"] as? String,
+                  ["OLED base mismatch", "Invalid OLED frame"].contains(message) else { break }
+        }
+        return reply
+    }
+
     public func send(
         _ atCommand: String,
         timeout: TimeInterval = 5,
@@ -67,8 +107,12 @@ public final class AtTransport {
         _ atCommand: String,
         timeout: TimeInterval,
         withoutResponse: Bool,
-        interChunkDelay: TimeInterval
+        interChunkDelay: TimeInterval,
+        packet: Data? = nil
     ) async throws -> JSONObject {
+        if atCommand.hasPrefix("AT+TEXT") || atCommand.hasPrefix("AT+CLEAR") || atCommand.hasPrefix("AT+BITMAP") {
+            oledBase = nil
+        }
         let stream = messageHub.stream()
         return try await withCheckedThrowingContinuation { continuation in
             var completed = false
@@ -102,11 +146,15 @@ public final class AtTransport {
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    try await self.connection.writeCommand(
-                        atCommand,
-                        withoutResponse: withoutResponse,
-                        interChunkDelay: interChunkDelay
-                    )
+                    if let packet {
+                        try await self.connection.writeOled(packet)
+                    } else {
+                        try await self.connection.writeCommand(
+                            atCommand,
+                            withoutResponse: withoutResponse,
+                            interChunkDelay: interChunkDelay
+                        )
+                    }
                 } catch {
                     guard !completed else { return }
                     completed = true
