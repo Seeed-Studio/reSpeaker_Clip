@@ -51,6 +51,7 @@ COMMANDS = {
     "VERSION": "E",
     "TIME": "SQE",
     "MODE": "SQE",
+    "CLEAR": "E",
     "TEXTFOR": "S",
     "TEXT": "S",
     "BRIGHTNESS": "SQE",
@@ -490,6 +491,11 @@ class TestMode:
 
 
 class TestText:
+    async def test_clear(self, device: ClipDevice):
+        ok(await device.send_command("AT+TEXTFOR=60,Clear me"))
+        for _ in range(2):
+            ok(await device.send_command("AT+CLEAR"))
+
     async def test_duration(self, device: ClipDevice):
         for duration in ("0", "61", "-1", "2x", "9999999999"):
             refused(await device.send_command(f"AT+TEXTFOR={duration},Clip"), "1-60")

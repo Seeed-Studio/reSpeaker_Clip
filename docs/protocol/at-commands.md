@@ -1095,7 +1095,8 @@ replaces the previous one and restarts the timer. Use `AT+TEXTFOR=<seconds>,<tex
 for 1–60 seconds. Plain `AT+TEXT` always uses five seconds. The screen
 turns off when the timer expires. Recording, updates and alerts take
 priority and can interrupt a message. Retry a busy response when idle.
-Messages do not change brightness or saved settings.
+Messages do not change brightness or saved settings. Send `AT+CLEAR` to dismiss
+custom content early. Other screens are unaffected.
 
 ### AT+BRIGHTNESS - OLED Brightness
 
@@ -2154,6 +2155,7 @@ Every command links to its section on this page.
 | [AT+FORMAT](#atformat---format-sd-card) | EXEC | Format the SD card |
 | [AT+AUTODEL](#atautodel---auto-delete-policy) | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) |
 | [AT+MODE](#atmode---recording-mode) | SET/QUERY/EXEC | Recording mode |
+| [AT+CLEAR](#attext---temporary-oled-message) | EXEC | Clear custom content |
 | [AT+TEXTFOR](#attext---temporary-oled-message) | SET | Timed OLED message |
 | [AT+TEXT](#attext---temporary-oled-message) | SET | Temporary OLED message |
 | [AT+BRIGHTNESS](#atbrightness---oled-brightness) | SET/QUERY/EXEC | OLED brightness |

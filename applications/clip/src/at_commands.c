@@ -817,6 +817,12 @@ static uint8_t display_seconds(const char **args)
     return value;
 }
 
+static int cmd_clear_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    int err = display_post_event(UI_EVENT_TEXT_CLEAR);
+    return create_json_response(!err, err ? "Display busy" : NULL, NULL, response, len);
+}
+
 static int cmd_text_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     const char *text = ctx->args;
@@ -3269,6 +3275,14 @@ int at_commands_register(void)
     if (err) return err;
 
 
+
+    static const struct at_command clear_cmd = {
+        .name = "CLEAR",
+        .flags = AT_CMD_EXEC,
+        .handler = cmd_clear_handler,
+    };
+    err = at_server_register_cmd(&clear_cmd);
+    if (err) return err;
 
     static const struct at_command textfor_cmd = {
         .name = "TEXTFOR",

@@ -1341,6 +1341,12 @@ static void handle_event(enum ui_event event)
 		}
 		break;
 
+	case UI_EVENT_TEXT_CLEAR:
+		if (g_ui_state == UI_STATE_TEXT) {
+			set_ui_state(UI_STATE_OFF);
+		}
+		break;
+
 	case UI_EVENT_TEXT:
 		/* A higher priority page may have opened while this was queued. */
 		if (can_show_text()) {

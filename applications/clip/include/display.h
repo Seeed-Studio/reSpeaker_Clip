@@ -80,6 +80,7 @@ enum ui_event {
 	UI_EVENT_WIFI_ON,              /**< WiFi AP or STA came up */
 	UI_EVENT_WIFI_OFF,             /**< WiFi AP or STA went down */
 	UI_EVENT_TEXT,
+	UI_EVENT_TEXT_CLEAR,
 	UI_EVENT_ANIM_TICK,            /**< Animation frame tick (internal) */
 };
 
