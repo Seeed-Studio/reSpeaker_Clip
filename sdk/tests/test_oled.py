@@ -41,3 +41,41 @@ def test_frame_roundtrip(limit, pixels, encoding):
 def test_invalid_frame(length, seconds, limit):
     with pytest.raises(ValueError):
         oled_packets(bytes(length), seconds, 0, write_size=limit)
+
+
+def test_delta_offsets_and_crc():
+    from zlib import crc32
+    base = Random(3).randbytes(528)
+    changed = bytearray(base)
+    changed[527] ^= 1
+    packet, = oled_packets(bytes(changed), 10, 1, previous=base)
+    assert packet == (b"\x89O\x12\x01\x80\x0a" + crc32(base).to_bytes(4, "little")
+                      + b"\x0f\x02\x01" + changed[-1:])
+    assert len(oled_packets(base, 10, 1, previous=base)[0]) == 10
+
+
+@pytest.mark.asyncio
+async def test_client_recovers_and_clears():
+    from clip import ClipClient, BleTransport
+
+    class TestTransport(BleTransport):
+        sent = []
+
+        async def _exchange(self, payload, command, timeout):
+            self.sent.append(payload)
+            if payload[2] == 0x12:
+                return {"ok": False, "msg": "OLED base mismatch"}
+            return {"ok": True}
+
+    t = TestTransport()
+    client = ClipClient(t)
+    frame = Random(1).randbytes(528)
+    await client.show_bitmap(frame)
+    await client.show_bitmap(frame)
+    assert [p[2] for p in t.sent] == [16, 16, 16, 18, 16, 16, 16]
+    await client.clear_display()
+    await client.show_bitmap(frame)
+    assert t.sent[-4] == b"AT+CLEAR"
+    assert len(t.sent) == 11
+    await client.show_text("One\nTwo", 12)
+    assert t.sent[-1] == b"AT+TEXTFOR=12,One|Two"

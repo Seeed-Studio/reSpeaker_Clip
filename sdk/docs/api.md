@@ -393,3 +393,24 @@ the same package API.
 Opus packets through the public streaming API.
 `clip.web` adds a local browser panel when installed with the `web` extra;
 use the typed methods for production code.
+
+### OLED messages and bitmaps
+
+Use one connected ClipClient for consecutive updates.
+
+```python
+await client.show_text("Seeed Studio\nHello Clip", seconds=10)
+frame = bytearray(528)
+frame[0] = 1
+await client.show_bitmap(frame, seconds=15)
+frame[1] = 2
+await client.show_bitmap(frame, seconds=15)
+await client.clear_display()
+```
+
+Each line accepts 1–64 printable ASCII characters. Long lines scroll.
+Use one or two lines and 1–60 seconds. For other scripts render a font
+on the host with examples/oled_bitmap.py. To light a pixel set bit y % 8
+in byte (y // 8) * 88 + x. BLE chooses raw, RLE or a checked delta per
+frame and retries a missing base once. Set write_size to the smaller of
+182 and the negotiated MTU minus three. Other transports use six AT pages.

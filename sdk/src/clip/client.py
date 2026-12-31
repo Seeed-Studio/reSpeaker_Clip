@@ -30,6 +30,7 @@ from .models import (
 from .stream import StreamReceiver, stream_session as _stream_session
 from .transfer import ProgressCallback, download_session as _download_session
 from .transports.base import BaseTransport
+from .transports.ble import BleTransport
 from .validation import (
     chunk_name,
     ipv4_address,
@@ -103,13 +104,43 @@ class ClipClient:
         if wait <= 0:
             raise ValueError("timeout must be positive")
         async with self._command_lock:
-            response = await self.transport.send_command(command, timeout=wait)
+            return await self._request_unlocked(command, wait)
+
+    async def _request_unlocked(self, command: str, wait: float) -> dict[str, Any]:
+        response = await self.transport.send_command(command, timeout=wait)
         if not isinstance(response, dict):
             raise ProtocolError("transport returned a non-object command response")
         if response.get("ok") is not True:
             message = response.get("msg", "device rejected command")
             raise CommandError(str(message), command=command, response=response)
         return response
+
+    async def show_text(self, text: str, seconds: int = 5) -> None:
+        """Use | or a newline for a second line. Long lines scroll independently."""
+        text = text.replace("\n", "|")
+        lines = text.split("|")
+        if not 1 <= seconds <= 60 or len(lines) > 2 or any(
+            not line.strip() or len(line) > 64 or not line.isascii() or not line.isprintable()
+            for line in lines
+        ):
+            raise ValueError("expected 1-2 printable ASCII lines of 1-64 characters and 1-60 seconds")
+        await self.request(f"AT+TEXTFOR={seconds},{text}")
+
+    async def clear_display(self) -> None:
+        await self.request("AT+CLEAR")
+
+    async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, write_size: int = 182) -> None:
+        """Send a page-ordered 88x48 monochrome frame. BLE automatically selects deltas."""
+        pixels = bytes(pixels)
+        if len(pixels) != 528 or not 1 <= seconds <= 60:
+            raise ValueError("expected 528 bytes and 1-60 seconds")
+        async with self._command_lock:
+            if isinstance(self.transport, BleTransport):
+                await self.transport.show_bitmap(pixels, seconds, timeout=self.command_timeout, write_size=write_size)
+                return
+            for i in range(6):
+                command = f"AT+BITMAP={seconds},{i},{pixels[i * 88:(i + 1) * 88].hex()}"
+                await self._request_unlocked(command, self.command_timeout)
 
     # Device status ---------------------------------------------------------
 

@@ -135,6 +135,7 @@ class BleTransport(BaseTransport):
         self._responses: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._command_lock = asyncio.Lock()
         self._decoder = JsonNotificationDecoder()
+        self._oled_base: bytes | None = None
         self._connected = False
         self._desynchronized = False
 
@@ -242,6 +243,7 @@ class BleTransport(BaseTransport):
 
     async def disconnect(self) -> None:
         client = self._client
+        self._oled_base = None
         self._connected = False
         self._client = None
         self._desynchronized = False
@@ -263,17 +265,30 @@ class BleTransport(BaseTransport):
 
     async def send_command(self, command: str, *, timeout: float) -> dict[str, Any]:
         async with self._command_lock:
+            if command.upper().startswith(("AT+CLEAR", "AT+TEXT", "AT+BITMAP")):
+                self._oled_base = None
             return await self._exchange(command.encode("utf-8"), command, timeout)
 
     async def show_bitmap(self, pixels: bytes, seconds: int = 5, *, timeout: float = 10.0,
                           write_size: int = 182) -> None:
         """Send an 88x48 frame over the encrypted command characteristic."""
-        packets = oled_packets(pixels, seconds, secrets.randbelow(256), write_size=write_size)
+        pixels = bytes(pixels)
         async with self._command_lock:
-            for packet in packets:
-                reply = await self._exchange(packet, "OLED", timeout)
-                if reply.get("ok") is not True:
-                    raise CommandError(str(reply.get("msg", "OLED rejected")), command="OLED", response=reply)
+            previous, self._oled_base = self._oled_base, None
+            for base in (previous, None):
+                packets = oled_packets(pixels, seconds, secrets.randbelow(256),
+                                       write_size=write_size, previous=base)
+                for packet in packets:
+                    reply = await self._exchange(packet, "OLED", timeout)
+                    if reply.get("ok") is True:
+                        continue
+                    message = str(reply.get("msg", "OLED rejected"))
+                    if packet[2] == 0x12 and message in ("OLED base mismatch", "Invalid OLED frame"):
+                        break
+                    raise CommandError(message, command="OLED", response=reply)
+                else:
+                    self._oled_base = pixels
+                    return
 
     async def _exchange(self, payload: bytes, command: str, timeout: float) -> dict[str, Any]:
         if not self.is_connected:
