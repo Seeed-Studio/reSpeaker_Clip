@@ -77,20 +77,23 @@ class AtTransport {
   List<int>? _oledBase;
   int _frameId = 0;
 
-  Future<Map<String, dynamic>> showText(String text, {int seconds = 5}) =>
-      send(Oled.text(text, seconds));
+  Future<Map<String, dynamic>> showText(String text,
+          {int seconds = 5, bool priority = false}) =>
+      send(Oled.text(text, seconds, priority: priority));
 
   Future<Map<String, dynamic>> clearDisplay() => send('AT+CLEAR');
 
-  Future<Map<String, dynamic>> showBitmap(List<int> pixels, {int seconds = 5}) {
+  Future<Map<String, dynamic>> showBitmap(List<int> pixels,
+      {int seconds = 5, bool priority = false}) {
     final frame = List<int>.of(pixels);
     return _sendQueue.run(() async {
       final previous = _oledBase;
       _oledBase = null;
       late Map<String, dynamic> reply;
       for (final base in [previous, null]) {
-        final packets =
-            Oled.packets(frame, base, seconds, _frameId++, mtu.payloadSize);
+        final packets = Oled.packets(
+            frame, base, seconds, _frameId++, mtu.payloadSize,
+            priority: priority);
         for (final packet in packets) {
           reply = await _exchange('OLED', packet: packet);
           if (reply['ok'] != true) break;

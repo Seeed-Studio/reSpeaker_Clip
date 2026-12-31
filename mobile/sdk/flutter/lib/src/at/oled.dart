@@ -1,7 +1,7 @@
 import 'dart:math';
 
 class Oled {
-  static String text(String value, int seconds) {
+  static String text(String value, int seconds, {bool priority = false}) {
     final lines = value.replaceAll('\n', '|').split('|');
     if (seconds < 1 ||
         seconds > 60 ||
@@ -13,7 +13,8 @@ class Oled {
       throw ArgumentError(
           'Expected 1-2 ASCII lines of 1-64 characters and 1-60 seconds');
     }
-    return 'AT+TEXTFOR=$seconds,${lines.join('|')}';
+    final duration = priority ? '$seconds:1' : '$seconds';
+    return 'AT+TEXTFOR=$duration,${lines.join('|')}';
   }
 
   static List<int> _rle(List<int> p) {
@@ -75,7 +76,8 @@ class Oled {
   }
 
   static List<List<int>> packets(
-      List<int> p, List<int>? base, int seconds, int id, int limit) {
+      List<int> p, List<int>? base, int seconds, int id, int limit,
+      {bool priority = false}) {
     if (p.length != 528 ||
         seconds < 1 ||
         seconds > 60 ||
@@ -108,7 +110,7 @@ class Oled {
         mode,
         id & 255,
         packets.length | (end == data.length ? 128 : 0),
-        seconds,
+        seconds | (priority ? 128 : 0),
         ...data.getRange(i, end)
       ]);
     }

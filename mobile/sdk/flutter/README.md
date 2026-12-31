@@ -328,3 +328,8 @@ pixels[1] = 2;
 await at.showBitmap(pixels, seconds: 10);
 await at.clearDisplay();
 ```
+
+Pass `priority: true` to the text or bitmap method to take over the entire
+recording page for the specified duration. Default priority is idle only.
+Draw your own recording indicator when using high priority. Clearing
+the message or letting it expire restores the recording dot.
