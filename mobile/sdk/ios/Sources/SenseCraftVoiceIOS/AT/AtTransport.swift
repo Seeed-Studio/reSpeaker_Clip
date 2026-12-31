@@ -38,28 +38,28 @@ public final class AtTransport {
     private var oledBase: [UInt8]?
     private var oledID: UInt8 = 0
 
-    public func showText(_ text: String, seconds: Int = 5) async throws -> JSONObject {
-        try await send(Oled.text(text, seconds: seconds))
+    public func showText(_ text: String, seconds: Int = 5, priority: Bool = false) async throws -> JSONObject {
+        try await send(Oled.text(text, seconds: seconds, priority: priority))
     }
 
     public func clearDisplay() async throws -> JSONObject {
         try await send("AT+CLEAR")
     }
 
-    public func showBitmap(_ pixels: Data, seconds: Int = 5) async throws -> JSONObject {
+    public func showBitmap(_ pixels: Data, seconds: Int = 5, priority: Bool = false) async throws -> JSONObject {
         try await sendQueue.run {
-            try await self.sendBitmap(Array(pixels), seconds: seconds)
+            try await self.sendBitmap(Array(pixels), seconds: seconds, priority: priority)
         }
     }
 
-    private func sendBitmap(_ frame: [UInt8], seconds: Int) async throws -> JSONObject {
+    private func sendBitmap(_ frame: [UInt8], seconds: Int, priority: Bool) async throws -> JSONObject {
         let previous = oledBase
         oledBase = nil
         var reply = JSONObject()
         let limit = connection.peripheral.maximumWriteValueLength(for: .withoutResponse)
         for base in [previous, nil] {
             oledID &+= 1
-            let packets = try Oled.packets(frame, base: base, seconds: seconds, id: oledID, limit: limit)
+            let packets = try Oled.packets(frame, base: base, seconds: seconds, id: oledID, limit: limit, priority: priority)
             for packet in packets {
                 reply = try await sendOnce("OLED", timeout: 5, withoutResponse: true,
                                            interChunkDelay: 0, packet: packet)

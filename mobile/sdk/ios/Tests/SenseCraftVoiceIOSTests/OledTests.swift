@@ -3,6 +3,10 @@ import XCTest
 
 final class OledTests: XCTestCase {
     func testFrameEncoding() throws {
+        XCTAssertEqual(try Oled.text("Live", seconds: 8, priority: true), "AT+TEXTFOR=8:1,Live")
+        let frame = [UInt8](repeating: 0, count: 528)
+        let packet = try Oled.packets(frame, base: nil, seconds: 8, id: 0, limit: 182, priority: true)
+        XCTAssertEqual(packet.first?[5], 136)
         let base = (0..<528).map { UInt8(truncatingIfNeeded: $0) }
         var changed = base
         changed[527] = 42

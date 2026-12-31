@@ -1,7 +1,7 @@
 import Foundation
 
 enum Oled {
-    static func text(_ text: String, seconds: Int) throws -> String {
+    static func text(_ text: String, seconds: Int, priority: Bool = false) throws -> String {
         let value = text.replacingOccurrences(of: "\n", with: "|")
         let lines = value.components(separatedBy: "|")
         guard (1...60).contains(seconds), lines.count <= 2,
@@ -11,7 +11,8 @@ enum Oled {
               }) else {
             throw SenseCraftVoiceError.unsupported("Expected 1-2 printable ASCII lines and 1-60 seconds")
         }
-        return "AT+TEXTFOR=\(seconds),\(value)"
+        let duration = String(seconds) + (priority ? ":1" : "")
+        return "AT+TEXTFOR=\(duration),\(value)"
     }
 
     private static func rle(_ p: [UInt8]) -> [UInt8] {
@@ -71,7 +72,7 @@ enum Oled {
         return output
     }
 
-    static func packets(_ pixels: [UInt8], base: [UInt8]?, seconds: Int, id: UInt8, limit: Int) throws -> [Data] {
+    static func packets(_ pixels: [UInt8], base: [UInt8]?, seconds: Int, id: UInt8, limit: Int, priority: Bool = false) throws -> [Data] {
         guard pixels.count == 528, (1...60).contains(seconds), limit >= 20 else {
             throw SenseCraftVoiceError.unsupported("Expected 528 bytes, 1-60 seconds and at least 20 bytes per write")
         }
@@ -94,7 +95,7 @@ enum Oled {
         for i in stride(from: 0, to: data.count, by: step) {
             let end = min(data.count, i + step)
             let flags = UInt8(packets.count) | (end == data.count ? 128 : 0)
-            var packet = Data([137, 79, mode, id, flags, UInt8(seconds)])
+            var packet = Data([137, 79, mode, id, flags, UInt8(seconds) | (priority ? 128 : 0)])
             packet.append(contentsOf: data[i..<end])
             packets.append(packet)
         }
