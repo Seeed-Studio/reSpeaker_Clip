@@ -25,6 +25,14 @@ config CLIP_NORMAL_BITRATE
 	int "Normal mode Opus bitrate (bps)"
 	default 32000
 
+config CLIP_COMPACT_SPEEXDSP
+	bool "Limit SpeexDSP FFT to Clip's 320-sample preprocessor"
+	depends on SPEEXDSP
+	default y
+	help
+	  Keep only radix 4 and 5 for the 640-point real FFT.
+	  Disable before using other frame lengths or adding echo cancellation.
+
 config CLIP_COMPACT_OPUS
 	bool "Specialize Opus for Clip's 20 ms encoder"
 	depends on OPUS_CODEC

@@ -393,6 +393,10 @@ static void compute_gain_floor(int noise_suppress, int effective_echo_suppress, 
 #endif
 EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sampling_rate)
 {
+#ifdef CLIP_SPEEX_FFT_320
+   if (frame_size != 320)
+      return NULL;
+#endif
    int i;
    int N, N3, N4, M;
 

@@ -43,6 +43,10 @@ kiss_fftr_cfg kiss_fftr_alloc(int nfft,int inverse_fft,void * mem,size_t * lenme
     nfft >>= 1;
 
     kiss_fft_alloc (nfft, inverse_fft, NULL, &subsize);
+    if (!subsize) {
+        if (lenmem) *lenmem = 0;
+        return NULL;
+    }
     /* Both real transforms access super_twiddles[k] only through
      * k == nfft/2 inclusive. tmpbuf still needs all nfft entries. */
     twiddle_count = nfft / 2 + 1;

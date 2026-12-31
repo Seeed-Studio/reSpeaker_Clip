@@ -232,6 +232,9 @@ static void dmic_flush_initial(void);
 
 /* One 20 ms Opus frame. Keep AUDIO_MAX_PACKET_SIZE for legacy file reads. */
 BUILD_ASSERT(AUDIO_FRAME_MS == 20);
+#ifdef CONFIG_CLIP_COMPACT_SPEEXDSP
+BUILD_ASSERT(AUDIO_OPUS_FRAME_SIZE == 320);
+#endif
 static uint8_t opus_packet[1275];
 
 int audio_init(void)

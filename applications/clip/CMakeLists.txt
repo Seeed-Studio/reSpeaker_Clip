@@ -43,6 +43,10 @@ target_sources(app PRIVATE
 )
 
 # audio.c asserts a 20 ms frame. Keep these restrictions private to Clip.
+if(CONFIG_CLIP_COMPACT_SPEEXDSP)
+    target_compile_definitions(speexdsp PRIVATE CLIP_SPEEX_FFT_320)
+endif()
+
 if(CONFIG_CLIP_COMPACT_OPUS)
     target_compile_definitions(opus_codec PRIVATE CLIP_OPUS_SINGLE_FRAME)
     # silk/control_codec.c selects one unwarped NSQ state at levels 0 and 1.

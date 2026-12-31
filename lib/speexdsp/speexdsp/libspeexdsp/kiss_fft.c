@@ -26,6 +26,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
  fixed or floating point complex numbers.  It also delares the kf_ internal functions.
  */
 
+#ifndef CLIP_SPEEX_FFT_320
 static void kf_bfly2(
         kiss_fft_cpx * Fout,
         const size_t fstride,
@@ -82,6 +83,7 @@ static void kf_bfly2(
        }
     }
 }
+#endif
 
 static void kf_bfly4(
         kiss_fft_cpx * Fout,
@@ -165,6 +167,7 @@ static void kf_bfly4(
     }
 }
 
+#ifndef CLIP_SPEEX_FFT_320
 static void kf_bfly3(
          kiss_fft_cpx * Fout,
          const size_t fstride,
@@ -210,6 +213,7 @@ static void kf_bfly3(
          ++Fout;
      }while(--k);
 }
+#endif
 
 static void kf_bfly5(
         kiss_fft_cpx * Fout,
@@ -274,6 +278,7 @@ static void kf_bfly5(
     }
 }
 
+#ifndef CLIP_SPEEX_FFT_320
 /* perform the butterfly for one stage of a mixed radix FFT */
 static void kf_bfly_generic(
         kiss_fft_cpx * Fout,
@@ -317,6 +322,7 @@ static void kf_bfly_generic(
         }
     }
 }
+#endif
 
 static
 void kf_shuffle(
@@ -420,15 +426,20 @@ void kf_work(
 
 
        switch (p) {
+#ifndef CLIP_SPEEX_FFT_320
           case 2: kf_bfly2(Fout,fstride,st,m, N, m2); break;
           case 3: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly3(Fout,fstride,st,m);} break;
+#endif
           case 4: kf_bfly4(Fout,fstride,st,m, N, m2); break;
           case 5: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly5(Fout,fstride,st,m);} break;
+#ifndef CLIP_SPEEX_FFT_320
           default: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly_generic(Fout,fstride,st,m,p);} break;
+#endif
     }
 #endif
 }
 
+#ifndef CLIP_SPEEX_FFT_320
 /*  facbuf is populated by p1,m1,p2,m2, ...
     where
     p[i] * m[i] = m[i-1]
@@ -454,6 +465,7 @@ void kf_factor(int n,int * facbuf)
         *facbuf++ = n;
     } while (n > 1);
 }
+#endif
 /*
  *
  * User-callable function to allocate all necessary storage space for the fft.
@@ -463,6 +475,12 @@ void kf_factor(int n,int * facbuf)
  * */
 kiss_fft_cfg kiss_fft_alloc(int nfft,int inverse_fft,void * mem,size_t * lenmem )
 {
+#ifdef CLIP_SPEEX_FFT_320
+    if (nfft != 320) {
+        if (lenmem) *lenmem = 0;
+        return NULL;
+    }
+#endif
     kiss_fft_cfg st=NULL;
     size_t memneeded = sizeof(struct kiss_fft_state)
         + sizeof(kiss_fft_cpx)*(nfft-1); /* twiddle factors*/
@@ -494,7 +512,13 @@ kiss_fft_cfg kiss_fft_alloc(int nfft,int inverse_fft,void * mem,size_t * lenmem 
            kf_cexp(st->twiddles+i, phase );
         }
 #endif
+#ifdef CLIP_SPEEX_FFT_320
+        /* kiss_fftr halves the 640 real samples. Each pair is radix, remaining length. */
+        static const int factors[] = {4, 80, 4, 20, 4, 5, 5, 1};
+        memcpy(st->factors, factors, sizeof(factors));
+#else
         kf_factor(nfft,st->factors);
+#endif
     }
     return st;
 }
