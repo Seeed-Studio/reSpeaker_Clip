@@ -833,7 +833,7 @@ static int cmd_text_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
     }
     int err = display_post_text(text, seconds);
     if (err) {
-        const char *reason = err == -EINVAL ? "Expected 1-2 ASCII lines, 1-13 chars each, separated by |"
+        const char *reason = err == -EINVAL ? "Expected 1-2 ASCII lines, 1-64 chars each, separated by |"
                                             : "Display busy";
         return create_json_response(false, reason, NULL, response, len);
     }

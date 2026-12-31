@@ -503,11 +503,11 @@ class TestText:
             ok(await device.send_command(f"AT+TEXTFOR={seconds},Hello|Clip"))
 
     async def test_idle_text(self, device: ClipDevice):
-        for text in ("Hello Clip", "1234567890123|ABCDEFGHIJKLM"):
+        for text in ("Hello Clip", "1234567890123|ABCDEFGHIJKLM", "x" * 64 + "|Short"):
             ok(await device.send_command(f"AT+TEXT={text}"))
 
     async def test_bad_arguments(self, device: ClipDevice):
-        for text in ("", "12345678901234", "a|b|c", "a|", "|b", "a|  ", "你好"):
+        for text in ("", "x" * 65, "a|b|c", "a|", "|b", "a|  ", "你好"):
             refused(await device.send_command(f"AT+TEXT={text}"), "ASCII")
 
 

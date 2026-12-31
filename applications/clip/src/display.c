@@ -152,9 +152,13 @@ static bool g_ota_active = false;
 #define PROMPT_LEN 13
 static char g_prompt_l1[PROMPT_LEN + 1];
 static char g_prompt_l2[PROMPT_LEN + 1];
+#define TEXT_MAX 64
+#define SCROLL_STEP_MS 40
+
 struct text_lines {
+	bool scroll;
 	uint8_t seconds;
-	char line[2][PROMPT_LEN + 1];
+	char line[2][TEXT_MAX + 1];
 };
 
 static struct text_lines pending_text, active_text;
@@ -1137,10 +1141,11 @@ int display_post_text(const char *text, uint8_t seconds)
 			col = 0;
 			visible = false;
 		} else {
-			if (*text < ' ' || *text > '~' || col == PROMPT_LEN) {
+			if (*text < ' ' || *text > '~' || col == TEXT_MAX) {
 				return -EINVAL;
 			}
 			msg.line[row][col++] = *text;
+			msg.scroll |= col * 6 > OLED_WIDTH;
 			visible |= *text != ' ';
 		}
 	}
@@ -1428,6 +1433,26 @@ static void handle_event(enum ui_event event)
 	}
 }
 
+static void render_text_line(const char *line, int y)
+{
+	int width = (int)strlen(line) * 6;
+	int x = (OLED_WIDTH - width) / 2;
+
+	if (width > OLED_WIDTH) {
+		/* Derive position from elapsed time so extra UI events cannot speed it up. */
+		int elapsed = active_text.seconds * 1000 - (int)(text_until - k_uptime_get());
+		int overflow = width - OLED_WIDTH;
+		int phase = elapsed % (overflow * SCROLL_STEP_MS + 1500);
+
+		x = -CLAMP((phase - 600) / SCROLL_STEP_MS, 0, overflow);
+	}
+	for (; *line && x < OLED_WIDTH; line++, x += 6) {
+		if (x > -6) {
+			draw_char_6x12(display_buffer, *line, x, y);
+		}
+	}
+}
+
 static void render_current_state(void)
 {
 	switch (g_ui_state) {
@@ -1614,9 +1639,7 @@ static void render_current_state(void)
 
 		clear_screen(display_buffer);
 		for (int i = 0; i < lines; i++) {
-			const char *line = active_text.line[i];
-			int x = (OLED_WIDTH - (int)strlen(line) * 6) / 2;
-			draw_string_6x12(display_buffer, line, x, lines == 1 ? 18 : 10 + i * 16);
+			render_text_line(active_text.line[i], lines == 1 ? 18 : 10 + i * 16);
 		}
 		flush_display();
 		break;
@@ -1674,7 +1697,9 @@ static void display_thread_fn(void *p1, void *p2, void *p3)
 	while (true) {
 		k_timeout_t wait;
 		if (g_ui_state == UI_STATE_TEXT) {
-			wait = K_TIMEOUT_ABS_MS(text_until);
+			int64_t next = active_text.scroll ? k_uptime_get() + SCROLL_STEP_MS : text_until;
+
+			wait = K_TIMEOUT_ABS_MS(MIN(next, text_until));
 		} else if (g_ui_state == UI_STATE_REC_WAVE) {
 			wait = K_MSEC(100);
 		} else if (g_ui_state == UI_STATE_STATUS_BAR ||

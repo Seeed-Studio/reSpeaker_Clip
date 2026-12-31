@@ -1080,9 +1080,11 @@ Both presets are mono, and the encoder always builds with `CONFIG_CLIP_ENHANCED_
 ### AT+TEXT - Temporary OLED message
 
 Send one or two centered lines while Clip is idle. Separate lines with
-`|`. Each line must contain 1–13 printable ASCII characters including
+`|`. Each line must contain 1–64 printable ASCII characters including
 at least one non-space character. The AT parser reserves a leading
-`?` for queries. The built-in font does not support Chinese characters.
+`?` for queries. Lines longer than 14 characters scroll left independently at 25 pixels per second.
+The timer runs while scrolling. Allow at least 14 seconds for a full 64-character line.
+The built-in font does not support Chinese characters.
 
 ```text
 AT+TEXT=Hello Clip
