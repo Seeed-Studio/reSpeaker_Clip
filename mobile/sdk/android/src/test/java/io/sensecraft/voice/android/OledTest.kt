@@ -5,6 +5,8 @@ import org.junit.Test
 
 class OledTest {
     @Test fun displayFrames() {
+        assertEquals("AT+TEXTFOR=8:1,Live", Oled.text("Live", 8, true))
+        assertEquals(136, Oled.packets(ByteArray(528), null, 8, 0, 182, true).single()[5].toInt() and 255)
         val base = ByteArray(528) { it.toByte() }
         val changed = base.copyOf()
         changed[527] = 42

@@ -35,17 +35,17 @@ class AtTransport(
     private var oledBase: ByteArray? = null
     private var frameId = 0
 
-    suspend fun showText(text: String, seconds: Int = 5) = send(Oled.text(text, seconds))
+    suspend fun showText(text: String, seconds: Int = 5, priority: Boolean = false) = send(Oled.text(text, seconds, priority))
     suspend fun clearDisplay() = send("AT+CLEAR")
 
-    suspend fun showBitmap(pixels: ByteArray, seconds: Int = 5): JsonObject {
+    suspend fun showBitmap(pixels: ByteArray, seconds: Int = 5, priority: Boolean = false): JsonObject {
         val frame = pixels.copyOf()
         return sendMutex.withLock {
             val previous = oledBase
             oledBase = null
             var reply = JSONObject()
             for (base in listOf(previous, null)) {
-                val packets = Oled.packets(frame, base, seconds, frameId++, connection.mtu.writePayloadSize(false))
+                val packets = Oled.packets(frame, base, seconds, frameId++, connection.mtu.writePayloadSize(false), priority)
                 for (packet in packets) {
                     reply = exchange("OLED", 5000, true, 0, packet)
                     if (!reply.optBoolean("ok")) break
