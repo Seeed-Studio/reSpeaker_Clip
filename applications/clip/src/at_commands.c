@@ -799,7 +799,7 @@ void clip_log_fs_disable(void)
 }
 
 /* Keep AT+TEXT literal, including numeric prefixes and commas. */
-static uint8_t display_seconds(const char **args)
+static uint8_t display_seconds(const char **args, bool *priority)
 {
     const char *p = *args;
     unsigned int value = 0;
@@ -809,6 +809,10 @@ static uint8_t display_seconds(const char **args)
         if (value > 60) {
             return 0;
         }
+    }
+    if (p[0] == ':' && (p[1] == '0' || p[1] == '1')) {
+        *priority = p[1] == '1';
+        p += 2;
     }
     if (!value || *p != ',') {
         return 0;
@@ -823,6 +827,7 @@ static struct {
     uint8_t format, frame;
     uint16_t used;
     uint8_t next, transport, seconds;
+    bool priority;
     int64_t deadline;
 } bitmap_upload;
 
@@ -830,8 +835,10 @@ static struct {
  * The shared staging area holds either six AT pages or one binary frame. */
 int at_bitmap_packet(const uint8_t *p, size_t size, char *response, size_t len)
 {
+    /* Bit 7 of the duration byte opts into replacing the recording page.
+     * Old firmware rejects it as an out-of-range duration. */
     if (size <= 6 || size > 182 || (p[2] < DISPLAY_RAW || p[2] > DISPLAY_DELTA) ||
-        !p[5] || p[5] > 60) {
+        !(p[5] & 0x7f) || (p[5] & 0x7f) > 60) {
         goto invalid;
     }
     unsigned int seq = p[4] & 0x7f;
@@ -854,7 +861,7 @@ int at_bitmap_packet(const uint8_t *p, size_t size, char *response, size_t len)
     if (final) {
         bitmap_upload.next = 0;
         int err = display_post_frame(bitmap_upload.pixels, bitmap_upload.used,
-                                     p[2], p[5]);
+                                     p[2], p[5] & 0x7f, (p[5] & 0x80) != 0);
         if (err == -ESTALE) {
             return create_json_response(false, "OLED base mismatch", NULL, response, len);
         }
@@ -881,14 +888,15 @@ invalid:
 static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     const char *p = ctx->args;
-    uint8_t seconds = display_seconds(&p);
+    bool priority = false;
+    uint8_t seconds = display_seconds(&p, &priority);
     int page = p[0] - '0';
 
     if (!seconds || page < 0 || page >= DISPLAY_PAGE_COUNT || p[1] != ',' ||
         strlen(p + 2) != DISPLAY_PAGE_BYTES * 2) {
         return create_json_response(false, "Expected seconds 1-60,page 0-5,176 hex digits", NULL, response, len);
     }
-    if (page && (bitmap_upload.format || page != bitmap_upload.next || seconds != bitmap_upload.seconds ||
+    if (page && (priority != bitmap_upload.priority || bitmap_upload.format || page != bitmap_upload.next || seconds != bitmap_upload.seconds ||
                  ctx->transport_type != bitmap_upload.transport ||
                  k_uptime_get() >= bitmap_upload.deadline)) {
         return create_json_response(false, "Restart bitmap at page 0", NULL, response, len);
@@ -900,11 +908,12 @@ static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len
         return create_json_response(false, "Invalid hex", NULL, response, len);
     }
     if (page + 1 == DISPLAY_PAGE_COUNT) {
-        if (display_post_frame(bitmap_upload.pixels, sizeof(bitmap_upload.pixels), DISPLAY_RAW, seconds)) {
+        if (display_post_frame(bitmap_upload.pixels, sizeof(bitmap_upload.pixels), DISPLAY_RAW, seconds, priority)) {
             return create_json_response(false, "Display busy", NULL, response, len);
         }
     } else {
         bitmap_upload.next = page + 1;
+        bitmap_upload.priority = priority;
         bitmap_upload.seconds = seconds;
         bitmap_upload.transport = ctx->transport_type;
         bitmap_upload.deadline = k_uptime_get() + 10000;
@@ -922,12 +931,13 @@ static int cmd_clear_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 static int cmd_text_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
     const char *text = ctx->args;
-    uint8_t seconds = strcmp(ctx->name, "TEXT") == 0 ? 5 : display_seconds(&text);
+    bool priority = false;
+    uint8_t seconds = strcmp(ctx->name, "TEXT") == 0 ? 5 : display_seconds(&text, &priority);
 
     if (!seconds) {
         return create_json_response(false, "Expected seconds 1-60,text", NULL, response, len);
     }
-    int err = display_post_text(text, seconds);
+    int err = display_post_text(text, seconds, priority);
     if (err) {
         const char *reason = err == -EINVAL ? "Expected 1-2 ASCII lines, 1-64 chars each, separated by |"
                                             : "Display busy";

@@ -25,6 +25,7 @@ Execute an operation or retrieve status:
 - `AT+MARK` - Add bookmark
 - `AT+PAUSE` - Pause recording
 - `AT+RESUME` - Resume recording
+- `AT+CLEAR` - Dismiss custom OLED content and cancel a partial bitmap
 - `AT+CANCEL` - Cancel transfer
 - `AT+LIST` - List sessions (the default page)
 - `AT+FORMAT` - Format SD card
@@ -42,6 +43,8 @@ Format: `AT+XX=<value>`
 
 Set configuration or execute with parameters:
 - `AT+MODE=<normal|enhanced>` - Set recording mode (`AT+START=<mode>` additionally accepts the legacy alias `merge`)
+- `AT+TEXTFOR=8:1,Hello` - Timed text with optional recording-page priority
+- `AT+BITMAP=<seconds>[:priority],<page>,<hex>` - Upload one OLED page
 - `AT+TEXT=Hello Clip` - Show a temporary OLED message
 - `AT+BRIGHTNESS=<0-255>` - Set OLED brightness
 - `AT+TIME=<unix_ts>` - Set system time
@@ -1079,7 +1082,7 @@ Both presets are mono, and the encoder always builds with `CONFIG_CLIP_ENHANCED_
 
 ### AT+TEXT - Temporary OLED message
 
-Send one or two centered lines while Clip is idle. Separate lines with
+By default, send one or two centered lines while Clip is idle. Separate lines with
 `|`. Each line must contain 1–64 printable ASCII characters including
 at least one non-space character. The AT parser reserves a leading
 `?` for queries. Lines longer than 14 characters scroll left independently at 25 pixels per second.
@@ -1092,18 +1095,34 @@ AT+TEXT=Seeed Studio|Hello Clip
 AT+TEXTFOR=10,Hello|Clip
 ```
 
-`{"ok":true}` means the display request was queued. A new message
-replaces the previous one and restarts the timer. Use `AT+TEXTFOR=<seconds>,<text>`
-for 1–60 seconds. Plain `AT+TEXT` always uses five seconds. When the timer expires, a still-current status page returns for the rest of its original timeout. Otherwise the screen turns off. A status request during a message takes priority over subsequent animation frames. Recording, updates and alerts take
-priority and can interrupt a message. Retry a busy response when idle.
-Messages do not change brightness or saved settings. Send `AT+CLEAR` to dismiss
-custom content early. Other screens are unaffected.
+A success reply means the request was queued. Plain `AT+TEXT` uses five
+seconds. Use `AT+TEXTFOR=<seconds>[:priority],<text>` for 1–60 seconds.
+Omit the brackets in actual commands. Each update restarts the timer.
+
+| Example | Effect |
+| --- | --- |
+| `AT+TEXTFOR=8,Hello` | Normal priority, equivalent to `AT+TEXTFOR=8:0,Hello` |
+| `AT+TEXTFOR=8:1,Hello` | High priority, can replace the waveform or recording dot |
+| `AT+CLEAR` | Dismiss the message or bitmap and cancel any partial upload |
+
+High priority uses **the entire screen**. The sender is responsible for
+any visible recording indicator. It does not start or stop recording.
+Send the message after recording begins. Clearing it or letting it expire
+restores the recording dot. The pause, bookmark, alert, update and power
+screens can interrupt it. An interrupted message does not replay.
+
+Normal content cannot replace a high-priority message. When an idle message
+ends, a still-current status page returns for the rest of its original timeout.
+Otherwise the screen turns off. A status request during an idle message
+takes precedence over subsequent animation frames. If you receive
+`Display busy`, wait for the display to become available.
 
 ### AT+BITMAP - Custom OLED image
 
-Use `AT+BITMAP=<seconds>,<page>,<hex>` for an 88 × 48 monochrome image.
+Use `AT+BITMAP=<seconds>[:priority],<page>,<hex>` for an 88 × 48 monochrome image.
 Send pages 0 through 5 in order on the same transport with the same
-duration (1–60 seconds). Wait for a successful reply to each page.
+duration (1–60 seconds) and priority. For example, prefix each page with
+`AT+BITMAP=8:1,` to replace the recording page. See the [complete example](../developers/oled.md). Wait for a successful reply to each page.
 Each page is 88 bytes encoded as 176 hex digits. Page 0 starts a new
 upload. Allow less than ten seconds between pages. Restart at page 0 on
 failure. The last page queues the entire frame. `AT+CLEAR` cancels a
@@ -1139,18 +1158,18 @@ within the negotiated ATT MTU minus three bytes. The SDK defaults to
 | 2 | `10` hex for raw, `11` hex for RLE, `12` hex for delta |
 | 3 | Frame ID, constant across all fragments |
 | 4 | Sequence from zero in bits 0–6, bit 7 set on the last fragment |
-| 5 | Display time in seconds, 1–60 |
+| 5 | Bits 0–6 hold 1–60 seconds. Set bit 7 for high priority. |
 
 Concatenate fragment payloads in sequence. Each RLE token encodes
 `(token & 127) + 1` output bytes. If bit 7 is set, repeat the next byte.
 Otherwise copy that many following bytes literally. Runs may cross
-fragment boundaries. Both formats must decode to exactly 528 bytes.
+fragment boundaries. Raw and RLE must decode to exactly 528 bytes.
 Keep the encoded payload at or below 528 bytes. Use raw when RLE is
 not smaller.
 
 Wait for each JSON success response before writing the next fragment.
 Do not interleave uploads. Sequence zero starts a new upload. Keep the
-encoding, ID and duration fixed and gaps below ten seconds. Restart from
+encoding, ID, priority and duration fixed and gaps below ten seconds. Restart from
 zero after a rejection. After a timeout, reconnect before retrying.
 
 #### Differential updates

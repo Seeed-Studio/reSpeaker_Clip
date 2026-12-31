@@ -163,6 +163,7 @@ static bool bitmap_drawn;
 static uint8_t pending_pixels[OLED_BUF_SIZE], active_pixels[OLED_BUF_SIZE];
 
 struct text_lines {
+	bool priority;
 	bool bitmap;
 	bool scroll;
 	uint8_t seconds;
@@ -1131,9 +1132,17 @@ static void set_ui_state(enum ui_state new_state)
 	}
 }
 
-static bool can_show_text(void)
+static bool can_show_text(bool priority)
 {
-	return !g_recording && !g_ota_active && !status_requested &&
+	if (g_ui_state == UI_STATE_TEXT && active_text.priority && !priority) {
+		return false;
+	}
+	if (g_recording) {
+		return priority && !g_ota_active &&
+		       (g_ui_state == UI_STATE_REC_WAVE || g_ui_state == UI_STATE_REC_DOT ||
+			g_ui_state == UI_STATE_TEXT);
+	}
+	return !g_ota_active && !status_requested &&
 	       (g_ui_state == UI_STATE_OFF || g_ui_state == UI_STATE_STATUS_BAR ||
 		g_ui_state == UI_STATE_TEXT);
 }
@@ -1208,7 +1217,7 @@ static int prepare_pixels(const uint8_t *pixels, size_t size, enum display_encod
 static int queue_content(const struct text_lines *msg, const uint8_t *pixels, size_t size,
 			 enum display_encoding encoding)
 {
-	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
+	if (!can_show_text(msg->priority) || !atomic_cas(&text_pending, 0, 1)) {
 		return -EBUSY;
 	}
 	pending_text = *msg;
@@ -1226,16 +1235,17 @@ static int queue_content(const struct text_lines *msg, const uint8_t *pixels, si
 	return err;
 }
 
-int display_post_frame(const uint8_t *pixels, size_t size, enum display_encoding encoding, uint8_t seconds)
+int display_post_frame(const uint8_t *pixels, size_t size, enum display_encoding encoding,
+		       uint8_t seconds, bool priority)
 {
-	const struct text_lines msg = {.bitmap = true, .seconds = seconds};
+	const struct text_lines msg = {.bitmap = true, .seconds = seconds, .priority = priority};
 
 	return queue_content(&msg, pixels, size, encoding);
 }
 
-int display_post_text(const char *text, uint8_t seconds)
+int display_post_text(const char *text, uint8_t seconds, bool priority)
 {
-	struct text_lines msg = {.seconds = seconds};
+	struct text_lines msg = {.seconds = seconds, .priority = priority};
 	size_t row = 0, col = 0;
 	bool visible = false;
 
@@ -1265,6 +1275,11 @@ int display_post_text(const char *text, uint8_t seconds)
 static void dismiss_content(void)
 {
 	if (g_ui_state != UI_STATE_TEXT) {
+		return;
+	}
+	if (g_recording) {
+		/* Resume the recording indicator, never leave a running session blank. */
+		set_ui_state(UI_STATE_REC_DOT);
 		return;
 	}
 	int64_t remaining = saved_status_until - k_uptime_get();
@@ -1314,7 +1329,7 @@ static void handle_event(enum ui_event event)
 		break;
 
 	case UI_EVENT_STATUS_SHOW:
-		if (g_ui_state == UI_STATE_TEXT) {
+		if (!g_recording && g_ui_state == UI_STATE_TEXT) {
 			/* A continuing host animation must not immediately cover the status page. */
 			set_ui_state(UI_STATE_STATUS_BAR);
 			status_requested = true;
@@ -1477,7 +1492,7 @@ static void handle_event(enum ui_event event)
 
 	case UI_EVENT_TEXT:
 		/* A higher priority page may have opened while this was queued. */
-		if (can_show_text()) {
+		if (can_show_text(pending_text.priority)) {
 			if (g_ui_state != UI_STATE_TEXT) {
 				saved_brief = g_brief_show;
 				saved_status_until = g_ui_state == UI_STATE_STATUS_BAR ?

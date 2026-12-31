@@ -492,6 +492,15 @@ class TestMode:
 
 
 class TestText:
+    async def test_priority(self, device: ClipDevice):
+        refused(await device.send_command("AT+TEXTFOR=5:2,Invalid"), "1-60")
+        ok(await device.send_command("AT+TEXTFOR=5:1,High"))
+        try:
+            refused(await device.send_command("AT+TEXT=Normal"), "busy")
+            ok(await device.send_command("AT+TEXTFOR=5:1,Updated"))
+        finally:
+            ok(await device.send_command("AT+CLEAR"))
+
     async def test_bitmap(self, device: ClipDevice):
         page = "aa55" * 44
         refused(await device.send_command("AT+BITMAP=5,0,00"), "176")

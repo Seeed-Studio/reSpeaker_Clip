@@ -137,9 +137,10 @@ enum display_encoding {
 	DISPLAY_RLE = 0x11,
 	DISPLAY_DELTA = 0x12,
 };
-int display_post_frame(const uint8_t *pixels, size_t size, enum display_encoding encoding, uint8_t seconds);
+int display_post_frame(const uint8_t *pixels, size_t size, enum display_encoding encoding,
+		       uint8_t seconds, bool priority);
 
-int display_post_text(const char *text, uint8_t seconds);
+int display_post_text(const char *text, uint8_t seconds, bool priority);
 
 /**
  * @brief Update display status
