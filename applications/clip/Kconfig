@@ -32,6 +32,7 @@ config CLIP_COMPACT_SPEEXDSP
 	help
 	  Keep only radix 4 and 5 for the 640-point real FFT and skip
 	  residual echo processing since Clip has no playback reference.
+	  Omit the zero estimate buffer for the disabled reverb model.
 	  Disable before using other frame lengths or adding echo cancellation.
 
 config CLIP_COMPACT_OPUS

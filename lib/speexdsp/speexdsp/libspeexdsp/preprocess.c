@@ -199,8 +199,10 @@ struct SpeexPreprocessState_ {
    int    denoise_enabled;
    int    vad_enabled;
    int    dereverb_enabled;
+#ifndef CLIP_SPEEX_ZERO_REVERB
    spx_word16_t  reverb_decay;
    spx_word16_t  reverb_level;
+#endif
    spx_word16_t speech_prob_start;
    spx_word16_t speech_prob_continue;
    int    noise_suppress;
@@ -220,7 +222,11 @@ struct SpeexPreprocessState_ {
    spx_word16_t *gain_floor; /**< Minimum gain allowed */
    spx_word16_t *window;     /**< Analysis/Synthesis window */
    spx_word32_t *noise;      /**< Noise estimate */
+   /* The decay model below is disabled upstream. Its zero-initialized
+      estimate stays zero even when the dereverb control is enabled. */
+#ifndef CLIP_SPEEX_ZERO_REVERB
    spx_word32_t *reverb_estimate; /**< Estimate of reverb energy */
+#endif
    spx_word32_t *old_ps;     /**< Power spectrum for last frame */
    spx_word16_t *gain;       /**< Ephraim Malah gain */
    spx_word16_t *prior;      /**< A-priori SNR */
@@ -447,8 +453,10 @@ EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sam
    st->denoise_enabled = 1;
    st->vad_enabled = 0;
    st->dereverb_enabled = 0;
+#ifndef CLIP_SPEEX_ZERO_REVERB
    st->reverb_decay = 0;
    st->reverb_level = 0;
+#endif
    st->noise_suppress = NOISE_SUPPRESS_DEFAULT;
    st->echo_suppress = ECHO_SUPPRESS_DEFAULT;
    st->echo_suppress_active = ECHO_SUPPRESS_ACTIVE_DEFAULT;
@@ -474,7 +482,9 @@ EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sam
    st->echo_noise = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->residual_echo = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
 #endif
+#ifndef CLIP_SPEEX_ZERO_REVERB
    st->reverb_estimate = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
+#endif
    st->old_ps = (spx_word32_t*)speex_alloc((N+M)*sizeof(spx_word32_t));
    st->prior = (spx_word16_t*)speex_alloc((N+M)*sizeof(spx_word16_t));
    st->post = (spx_word16_t*)speex_alloc((N+M)*sizeof(spx_word16_t));
@@ -506,7 +516,9 @@ EXPORT SpeexPreprocessState *speex_preprocess_state_init(int frame_size, int sam
    for (i=0;i<N+M;i++)
    {
       st->noise[i]=QCONST32(1.f,NOISE_SHIFT);
+#ifndef CLIP_SPEEX_ZERO_REVERB
       st->reverb_estimate[i]=0;
+#endif
       st->old_ps[i]=1;
       st->gain[i]=Q15_ONE;
       st->post[i]=SHL16(1, SNR_SHIFT);
@@ -560,7 +572,9 @@ EXPORT void speex_preprocess_state_destroy(SpeexPreprocessState *st)
    speex_free(st->gain_floor);
    speex_free(st->window);
    speex_free(st->noise);
+#ifndef CLIP_SPEEX_ZERO_REVERB
    speex_free(st->reverb_estimate);
+#endif
    speex_free(st->old_ps);
    speex_free(st->gain);
    speex_free(st->prior);
@@ -819,7 +833,11 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
       spx_word16_t gamma;
 
       /* Total noise estimate including residual echo and reverberation */
-      spx_word32_t tot_noise = ADD32(ADD32(ADD32(EXTEND32(1), PSHR32(st->noise[i],NOISE_SHIFT)) , ECHO_POWER(st->echo_noise, i)) , st->reverb_estimate[i]);
+      spx_word32_t tot_noise = ADD32(ADD32(EXTEND32(1), PSHR32(st->noise[i],NOISE_SHIFT)),
+                                     ECHO_POWER(st->echo_noise, i));
+#ifndef CLIP_SPEEX_ZERO_REVERB
+      tot_noise = ADD32(tot_noise, st->reverb_estimate[i]);
+#endif
 
       /* A posteriori SNR = ps/noise - 1*/
       st->post[i] = SUB16(DIV32_16_Q8(ps[i],tot_noise), QCONST16(1.f,SNR_SHIFT));
@@ -1065,8 +1083,10 @@ EXPORT void speex_preprocess_estimate_update(SpeexPreprocessState *st, spx_int16
    for (i=0;i<N+M;i++)
       st->old_ps[i] = ps[i];
 
+#ifndef CLIP_SPEEX_ZERO_REVERB
    for (i=0;i<N;i++)
       st->reverb_estimate[i] = MULT16_32_Q15(st->reverb_decay, st->reverb_estimate[i]);
+#endif
 }
 
 
@@ -1131,8 +1151,10 @@ EXPORT int speex_preprocess_ctl(SpeexPreprocessState *state, int request, void *
 
    case SPEEX_PREPROCESS_SET_DEREVERB:
       st->dereverb_enabled = (*(spx_int32_t*)ptr);
+#ifndef CLIP_SPEEX_ZERO_REVERB
       for (i=0;i<st->ps_size;i++)
          st->reverb_estimate[i]=0;
+#endif
       break;
    case SPEEX_PREPROCESS_GET_DEREVERB:
       (*(spx_int32_t*)ptr) = st->dereverb_enabled;

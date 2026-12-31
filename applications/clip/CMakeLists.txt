@@ -44,7 +44,8 @@ target_sources(app PRIVATE
 
 # audio.c asserts a 20 ms frame. Keep these restrictions private to Clip.
 if(CONFIG_CLIP_COMPACT_SPEEXDSP)
-    target_compile_definitions(speexdsp PRIVATE CLIP_SPEEX_FFT_320 CLIP_SPEEX_NO_ECHO)
+    target_compile_definitions(speexdsp PRIVATE
+        CLIP_SPEEX_FFT_320 CLIP_SPEEX_NO_ECHO CLIP_SPEEX_ZERO_REVERB)
 endif()
 
 if(CONFIG_CLIP_COMPACT_OPUS)
