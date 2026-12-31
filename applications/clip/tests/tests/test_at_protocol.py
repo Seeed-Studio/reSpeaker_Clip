@@ -51,6 +51,7 @@ COMMANDS = {
     "VERSION": "E",
     "TIME": "SQE",
     "MODE": "SQE",
+    "TEXTFOR": "S",
     "TEXT": "S",
     "BRIGHTNESS": "SQE",
     "POWEROFF": "E",
@@ -489,6 +490,12 @@ class TestMode:
 
 
 class TestText:
+    async def test_duration(self, device: ClipDevice):
+        for duration in ("0", "61", "-1", "2x", "9999999999"):
+            refused(await device.send_command(f"AT+TEXTFOR={duration},Clip"), "1-60")
+        for seconds in (60, 1):
+            ok(await device.send_command(f"AT+TEXTFOR={seconds},Hello|Clip"))
+
     async def test_idle_text(self, device: ClipDevice):
         for text in ("Hello Clip", "1234567890123|ABCDEFGHIJKLM"):
             ok(await device.send_command(f"AT+TEXT={text}"))

@@ -798,9 +798,34 @@ void clip_log_fs_disable(void)
     k_sleep(K_MSEC(100));
 }
 
+/* Keep AT+TEXT literal, including numeric prefixes and commas. */
+static uint8_t display_seconds(const char **args)
+{
+    const char *p = *args;
+    unsigned int value = 0;
+
+    while (*p >= '0' && *p <= '9') {
+        value = value * 10 + (*p++ - '0');
+        if (value > 60) {
+            return 0;
+        }
+    }
+    if (!value || *p != ',') {
+        return 0;
+    }
+    *args = p + 1;
+    return value;
+}
+
 static int cmd_text_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
-    int err = display_post_text(ctx->args);
+    const char *text = ctx->args;
+    uint8_t seconds = strcmp(ctx->name, "TEXT") == 0 ? 5 : display_seconds(&text);
+
+    if (!seconds) {
+        return create_json_response(false, "Expected seconds 1-60,text", NULL, response, len);
+    }
+    int err = display_post_text(text, seconds);
     if (err) {
         const char *reason = err == -EINVAL ? "Expected 1-2 ASCII lines, 1-13 chars each, separated by |"
                                             : "Display busy";
@@ -3244,6 +3269,14 @@ int at_commands_register(void)
     if (err) return err;
 
 
+
+    static const struct at_command textfor_cmd = {
+        .name = "TEXTFOR",
+        .flags = AT_CMD_SET,
+        .handler = cmd_text_handler,
+    };
+    err = at_server_register_cmd(&textfor_cmd);
+    if (err) return err;
 
     static const struct at_command text_cmd = {
         .name = "TEXT",

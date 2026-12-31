@@ -153,6 +153,7 @@ static bool g_ota_active = false;
 static char g_prompt_l1[PROMPT_LEN + 1];
 static char g_prompt_l2[PROMPT_LEN + 1];
 struct text_lines {
+	uint8_t seconds;
 	char line[2][PROMPT_LEN + 1];
 };
 
@@ -1121,9 +1122,9 @@ static bool can_show_text(void)
 		g_ui_state == UI_STATE_TEXT);
 }
 
-int display_post_text(const char *text)
+int display_post_text(const char *text, uint8_t seconds)
 {
-	struct text_lines msg = {0};
+	struct text_lines msg = {.seconds = seconds};
 	size_t row = 0, col = 0;
 	bool visible = false;
 
@@ -1344,7 +1345,7 @@ static void handle_event(enum ui_event event)
 		/* A higher priority page may have opened while this was queued. */
 		if (can_show_text()) {
 			active_text = pending_text;
-			text_until = k_uptime_get() + 5000;
+			text_until = k_uptime_get() + active_text.seconds * 1000;
 			k_work_cancel_delayable(&display_timeout_work);
 			set_ui_state(UI_STATE_TEXT);
 		}
