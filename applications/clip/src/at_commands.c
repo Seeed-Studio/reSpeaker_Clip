@@ -817,8 +817,49 @@ static uint8_t display_seconds(const char **args)
     return value;
 }
 
+/* The AT worker serializes uploads. Only a complete frame reaches the UI. */
+static struct {
+    uint8_t pixels[DISPLAY_PAGE_COUNT][DISPLAY_PAGE_BYTES];
+    uint8_t next, transport, seconds;
+    int64_t deadline;
+} bitmap_upload;
+
+static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
+{
+    const char *p = ctx->args;
+    uint8_t seconds = display_seconds(&p);
+    int page = p[0] - '0';
+
+    if (!seconds || page < 0 || page >= DISPLAY_PAGE_COUNT || p[1] != ',' ||
+        strlen(p + 2) != DISPLAY_PAGE_BYTES * 2) {
+        return create_json_response(false, "Expected seconds 1-60,page 0-5,176 hex digits", NULL, response, len);
+    }
+    if (page && (page != bitmap_upload.next || seconds != bitmap_upload.seconds ||
+                 ctx->transport_type != bitmap_upload.transport ||
+                 k_uptime_get() >= bitmap_upload.deadline)) {
+        return create_json_response(false, "Restart bitmap at page 0", NULL, response, len);
+    }
+    bitmap_upload.next = 0;
+    if (hex2bin(p + 2, DISPLAY_PAGE_BYTES * 2, bitmap_upload.pixels[page],
+                DISPLAY_PAGE_BYTES) != DISPLAY_PAGE_BYTES) {
+        return create_json_response(false, "Invalid hex", NULL, response, len);
+    }
+    if (page + 1 == DISPLAY_PAGE_COUNT) {
+        if (display_post_bitmap(&bitmap_upload.pixels[0][0], seconds)) {
+            return create_json_response(false, "Display busy", NULL, response, len);
+        }
+    } else {
+        bitmap_upload.next = page + 1;
+        bitmap_upload.seconds = seconds;
+        bitmap_upload.transport = ctx->transport_type;
+        bitmap_upload.deadline = k_uptime_get() + 10000;
+    }
+    return create_json_response(true, NULL, NULL, response, len);
+}
+
 static int cmd_clear_handler(struct at_cmd_ctx *ctx, char *response, size_t len)
 {
+    bitmap_upload.next = 0;
     int err = display_post_event(UI_EVENT_TEXT_CLEAR);
     return create_json_response(!err, err ? "Display busy" : NULL, NULL, response, len);
 }
@@ -3275,6 +3316,14 @@ int at_commands_register(void)
     if (err) return err;
 
 
+
+    static const struct at_command bitmap_cmd = {
+        .name = "BITMAP",
+        .flags = AT_CMD_SET,
+        .handler = cmd_bitmap_handler,
+    };
+    err = at_server_register_cmd(&bitmap_cmd);
+    if (err) return err;
 
     static const struct at_command clear_cmd = {
         .name = "CLEAR",

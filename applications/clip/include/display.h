@@ -130,7 +130,10 @@ bool display_is_ready(void);
  */
 int display_post_event(enum ui_event event);
 
-/** Queue one or two printable ASCII lines separated by | while idle. */
+#define DISPLAY_PAGE_BYTES 88
+#define DISPLAY_PAGE_COUNT 6
+int display_post_bitmap(const uint8_t *pixels, uint8_t seconds);
+
 int display_post_text(const char *text, uint8_t seconds);
 
 /**

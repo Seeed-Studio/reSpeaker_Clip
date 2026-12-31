@@ -1100,6 +1100,28 @@ priority and can interrupt a message. Retry a busy response when idle.
 Messages do not change brightness or saved settings. Send `AT+CLEAR` to dismiss
 custom content early. Other screens are unaffected.
 
+### AT+BITMAP - Custom OLED image
+
+Use `AT+BITMAP=<seconds>,<page>,<hex>` for an 88 × 48 monochrome image.
+Send pages 0 through 5 in order on the same transport with the same
+duration (1–60 seconds). Wait for a successful reply to each page.
+Each page is 88 bytes encoded as 176 hex digits. Page 0 starts a new
+upload. Allow less than ten seconds between pages. Restart at page 0 on
+failure. The last page queues the entire frame. `AT+CLEAR` cancels a
+partial upload and dismisses custom content.
+
+For pixel (x, y) from the upper left, set bit `y % 8` of byte
+`88 * (y // 8) + x` to light it. Render fonts on the host to support
+Chinese without adding a font to firmware. From the repository root
+with Pillow installed, print the six commands with either example.
+
+```sh
+python sdk/examples/oled_bitmap.py --text 你好 --font /path/to/font.ttf --seconds 10
+python sdk/examples/oled_bitmap.py --image icon.png
+```
+
+Add `--address <BLE-address>` with the BLE SDK installed to send directly.
+
 ### AT+BRIGHTNESS - OLED Brightness
 
 Get or set the OLED display brightness (contrast). The value is saved to NVS and applied automatically on every boot.
@@ -2157,6 +2179,7 @@ Every command links to its section on this page.
 | [AT+FORMAT](#atformat---format-sd-card) | EXEC | Format the SD card |
 | [AT+AUTODEL](#atautodel---auto-delete-policy) | SET/QUERY/EXEC | Auto-delete policy (stored, never enforced) |
 | [AT+MODE](#atmode---recording-mode) | SET/QUERY/EXEC | Recording mode |
+| [AT+BITMAP](#atbitmap---custom-oled-image) | SET | Upload OLED pixels |
 | [AT+CLEAR](#attext---temporary-oled-message) | EXEC | Clear custom content |
 | [AT+TEXTFOR](#attext---temporary-oled-message) | SET | Timed OLED message |
 | [AT+TEXT](#attext---temporary-oled-message) | SET | Temporary OLED message |

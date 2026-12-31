@@ -155,7 +155,12 @@ static char g_prompt_l2[PROMPT_LEN + 1];
 #define TEXT_MAX 64
 #define SCROLL_STEP_MS 40
 
+BUILD_ASSERT(DISPLAY_PAGE_BYTES == OLED_WIDTH);
+BUILD_ASSERT(DISPLAY_PAGE_COUNT * DISPLAY_PAGE_BYTES == OLED_BUF_SIZE);
+static uint8_t pending_pixels[OLED_BUF_SIZE], active_pixels[OLED_BUF_SIZE];
+
 struct text_lines {
+	bool bitmap;
 	bool scroll;
 	uint8_t seconds;
 	char line[2][TEXT_MAX + 1];
@@ -1126,6 +1131,29 @@ static bool can_show_text(void)
 		g_ui_state == UI_STATE_TEXT);
 }
 
+static int queue_content(const struct text_lines *msg, const uint8_t *pixels)
+{
+	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
+		return -EBUSY;
+	}
+	pending_text = *msg;
+	if (pixels) {
+		memcpy(pending_pixels, pixels, OLED_BUF_SIZE);
+	}
+	int err = display_post_event(UI_EVENT_TEXT);
+	if (err) {
+		atomic_clear(&text_pending);
+	}
+	return err;
+}
+
+int display_post_bitmap(const uint8_t *pixels, uint8_t seconds)
+{
+	const struct text_lines msg = {.bitmap = true, .seconds = seconds};
+
+	return queue_content(&msg, pixels);
+}
+
 int display_post_text(const char *text, uint8_t seconds)
 {
 	struct text_lines msg = {.seconds = seconds};
@@ -1152,15 +1180,7 @@ int display_post_text(const char *text, uint8_t seconds)
 	if (!visible) {
 		return -EINVAL;
 	}
-	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
-		return -EBUSY;
-	}
-	pending_text = msg;
-	int err = display_post_event(UI_EVENT_TEXT);
-	if (err) {
-		atomic_clear(&text_pending);
-	}
-	return err;
+	return queue_content(&msg, NULL);
 }
 
 static void handle_event(enum ui_event event)
@@ -1356,6 +1376,9 @@ static void handle_event(enum ui_event event)
 		/* A higher priority page may have opened while this was queued. */
 		if (can_show_text()) {
 			active_text = pending_text;
+			if (active_text.bitmap) {
+				memcpy(active_pixels, pending_pixels, OLED_BUF_SIZE);
+			}
 			text_until = k_uptime_get() + active_text.seconds * 1000;
 			k_work_cancel_delayable(&display_timeout_work);
 			set_ui_state(UI_STATE_TEXT);
@@ -1635,6 +1658,11 @@ static void render_current_state(void)
 	}
 
 	case UI_STATE_TEXT: {
+		if (active_text.bitmap) {
+			memcpy(display_buffer, active_pixels, OLED_BUF_SIZE);
+			flush_display();
+			break;
+		}
 		int lines = active_text.line[1][0] ? 2 : 1;
 
 		clear_screen(display_buffer);

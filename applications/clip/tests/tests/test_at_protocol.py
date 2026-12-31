@@ -51,6 +51,7 @@ COMMANDS = {
     "VERSION": "E",
     "TIME": "SQE",
     "MODE": "SQE",
+    "BITMAP": "S",
     "CLEAR": "E",
     "TEXTFOR": "S",
     "TEXT": "S",
@@ -491,6 +492,17 @@ class TestMode:
 
 
 class TestText:
+    async def test_bitmap(self, device: ClipDevice):
+        page = "aa55" * 44
+        refused(await device.send_command("AT+BITMAP=5,0,00"), "176")
+        refused(await device.send_command("AT+BITMAP=5,0," + "gg" * 88), "hex")
+        ok(await device.send_command("AT+BITMAP=5,0," + page))
+        ok(await device.send_command("AT+CLEAR"))
+        refused(await device.send_command("AT+BITMAP=5,1," + page), "Restart")
+        for i in range(6):
+            ok(await device.send_command(f"AT+BITMAP=5,{i}," + page))
+        ok(await device.send_command("AT+CLEAR"))
+
     async def test_clear(self, device: ClipDevice):
         ok(await device.send_command("AT+TEXTFOR=60,Clear me"))
         for _ in range(2):
