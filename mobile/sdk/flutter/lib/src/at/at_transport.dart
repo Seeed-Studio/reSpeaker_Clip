@@ -7,6 +7,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../ble/mtu_manager.dart';
 import '../utils/sdk_log.dart';
 import 'json_object_framer.dart';
+import 'oled.dart';
 
 /// AT(JSON) protocol transport over BLE (GATT) for SenseCraft Voice Clip
 /// devices.
@@ -73,6 +74,41 @@ class AtTransport {
 
   final _SerialQueue _sendQueue = _SerialQueue();
 
+  List<int>? _oledBase;
+  int _frameId = 0;
+
+  Future<Map<String, dynamic>> showText(String text, {int seconds = 5}) =>
+      send(Oled.text(text, seconds));
+
+  Future<Map<String, dynamic>> clearDisplay() => send('AT+CLEAR');
+
+  Future<Map<String, dynamic>> showBitmap(List<int> pixels, {int seconds = 5}) {
+    final frame = List<int>.of(pixels);
+    return _sendQueue.run(() async {
+      final previous = _oledBase;
+      _oledBase = null;
+      late Map<String, dynamic> reply;
+      for (final base in [previous, null]) {
+        final packets =
+            Oled.packets(frame, base, seconds, _frameId++, mtu.payloadSize);
+        for (final packet in packets) {
+          reply = await _exchange('OLED', packet: packet);
+          if (reply['ok'] != true) break;
+        }
+        if (reply['ok'] == true) {
+          _oledBase = frame;
+          break;
+        }
+        if (packets.first[2] != 18 ||
+            !['OLED base mismatch', 'Invalid OLED frame']
+                .contains(reply['msg'])) {
+          break;
+        }
+      }
+      return reply;
+    });
+  }
+
   /// Send a single AT command and await its JSON reply.
   ///
   /// Commands are serialised; concurrent callers are queued. The reply
@@ -85,110 +121,132 @@ class AtTransport {
     Duration interChunkDelay = const Duration(milliseconds: 16),
   }) {
     return _sendQueue.run(() async {
-      final completer = Completer<Map<String, dynamic>>();
-      late final StreamSubscription<Map<String, dynamic>> sub;
+      if (atCommand.startsWith('AT+TEXT') ||
+          atCommand.startsWith('AT+CLEAR') ||
+          atCommand.startsWith('AT+BITMAP')) {
+        _oledBase = null;
+      }
+      return _exchange(atCommand,
+          timeout: timeout,
+          withoutResponse: withoutResponse,
+          interChunkDelay: interChunkDelay);
+    });
+  }
 
-      // AT+STOP: firmware may emit `state_change` first, then a separate
-      // message with `session`. Using the wrong message as the STOP reply
-      // causes "Session not found" on the subsequent AT+DOWNLOAD.
-      final waitForSession = atCommand.toUpperCase().startsWith('AT+STOP');
+  Future<Map<String, dynamic>> _exchange(
+    String atCommand, {
+    List<int>? packet,
+    Duration timeout = const Duration(seconds: 5),
+    bool withoutResponse = false,
+    Duration interChunkDelay = const Duration(milliseconds: 16),
+  }) async {
+    final completer = Completer<Map<String, dynamic>>();
+    late final StreamSubscription<Map<String, dynamic>> sub;
 
-      // AT+START: firmware may notify AT+GSTAT while START is still being
-      // processed — the first JSON on the wire could be GSTAT, not the
-      // START ack.
-      final waitForStartAck = atCommand.toUpperCase().startsWith('AT+START');
+    // AT+STOP: firmware may emit `state_change` first, then a separate
+    // message with `session`. Using the wrong message as the STOP reply
+    // causes "Session not found" on the subsequent AT+DOWNLOAD.
+    final waitForSession = atCommand.toUpperCase().startsWith('AT+STOP');
 
-      // AT+DOWNLOAD ack can be preceded/followed by GSTAT on the same notify
-      // stream; taking an "IDLE" GSTAT as the download reply causes timeouts
-      // and wrong progress.
-      final waitForDownloadAck =
-          atCommand.toUpperCase().startsWith('AT+DOWNLOAD');
-      final waitForGstatAck = atCommand.toUpperCase().startsWith('AT+GSTAT');
+    // AT+START: firmware may notify AT+GSTAT while START is still being
+    // processed — the first JSON on the wire could be GSTAT, not the
+    // START ack.
+    final waitForStartAck = atCommand.toUpperCase().startsWith('AT+START');
 
-      // AT+PAUSE / AT+RESUME: iOS BLE often delivers a stale AT+GSTAT notify
-      // (`ok:true`, `data.state: recording`) before the real pause/resume ack.
-      // Treating that as success made the App show "paused" while the device
-      // kept capturing for several more seconds (Android timing usually hid it).
-      final waitForPauseAck = atCommand.toUpperCase().startsWith('AT+PAUSE');
-      final waitForResumeAck = atCommand.toUpperCase().startsWith('AT+RESUME');
+    // AT+DOWNLOAD ack can be preceded/followed by GSTAT on the same notify
+    // stream; taking an "IDLE" GSTAT as the download reply causes timeouts
+    // and wrong progress.
+    final waitForDownloadAck =
+        atCommand.toUpperCase().startsWith('AT+DOWNLOAD');
+    final waitForGstatAck = atCommand.toUpperCase().startsWith('AT+GSTAT');
 
-      // AT+CANCEL is the *only* command whose reply looks like a cancel ack
-      // (`data.canceled` / "No active transfer"). When the firmware is busy
-      // streaming a file over the file-data characteristic it cannot answer
-      // AT+CANCEL in time, so the App's send() times out and moves on — yet the
-      // firmware still delivers that cancel reply seconds later. Without command
-      // IDs in the protocol, a *later* command (notably AT+START) would then
-      // match that stale cancel reply and report a bogus failure
-      // ("START failed (No active transfer)") even though recording actually
-      // started. Only AT+CANCEL may consume a cancel-shaped reply; every other
-      // in-flight command skips it and keeps waiting for its real ack.
-      final isCancelCommand = atCommand.toUpperCase().startsWith('AT+CANCEL');
+    // AT+PAUSE / AT+RESUME: iOS BLE often delivers a stale AT+GSTAT notify
+    // (`ok:true`, `data.state: recording`) before the real pause/resume ack.
+    // Treating that as success made the App show "paused" while the device
+    // kept capturing for several more seconds (Android timing usually hid it).
+    final waitForPauseAck = atCommand.toUpperCase().startsWith('AT+PAUSE');
+    final waitForResumeAck = atCommand.toUpperCase().startsWith('AT+RESUME');
 
-      sub = jsonMessages.listen((m) {
-        // Binary / garbage on the response notify characteristic
-        // (iOS stack quirks or mis-routed packets) shows up as
-        // `ok:false + JSON decode failed`. Must not complete send().
-        if (_isSyntheticFramerFailure(m)) return;
-        // Drop stale/late AT+CANCEL replies for any non-cancel command.
-        if (!isCancelCommand && _isCancelReply(m)) return;
-        // Push notifications (`event:"state"`, `event:"mark"`, etc.) are
-        // NEVER an AT-command reply — even though `event:"state"` carries a
-        // `session` id that superficially looks like an AT+STOP ack.
-        //
-        // The previous heuristic ("accept event when it has session, on
-        // STOP") fired on the device's own IDLE push that the firmware
-        // emits right before the real STOP ack, so `at.send('AT+STOP')`
-        // returned a payload with `ok:null` / no `data.frames`, and the
-        // App treated stop as failed. UX symptom: a "stop failed" toast right
-        // after stop, and the post-stop transfer pipeline launched with
-        // `sizeBytes=0`. See log line "stopRecording: AT+STOP reply
-        // ok=null keys=[event, state, session, duration]" — the matched
-        // payload was the IDLE event, not the ack.
-        //
-        // A real ack always carries `ok` (true/false) and no `event` field;
-        // require that to disambiguate.
-        if (_isEventMessage(m)) return;
-        if (waitForSession && !_hasSession(m) && !_isStopFailureReply(m)) {
-          return;
-        }
-        if (waitForSession &&
-            m['ok'] == true &&
-            _hasSession(m) &&
-            !isStopAckShape(m)) {
-          return;
-        }
-        if (isCancelCommand && !_isCancelReply(m)) return;
-        if (waitForStartAck && looksLikeGstatOkReply(m)) return;
-        if (waitForDownloadAck && looksLikeGstatOkReply(m)) return;
-        if (waitForPauseAck && looksLikeGstatOkReply(m)) return;
-        if (waitForResumeAck && looksLikeGstatOkReply(m)) return;
-        if (waitForGstatAck && !looksLikeGstatOkReply(m)) return;
-        if (!completer.isCompleted) completer.complete(m);
-        sub.cancel();
-      }, onError: (Object e, StackTrace st) {
-        if (!completer.isCompleted) completer.completeError(e, st);
-        sub.cancel();
-      });
+    // AT+CANCEL is the *only* command whose reply looks like a cancel ack
+    // (`data.canceled` / "No active transfer"). When the firmware is busy
+    // streaming a file over the file-data characteristic it cannot answer
+    // AT+CANCEL in time, so the App's send() times out and moves on — yet the
+    // firmware still delivers that cancel reply seconds later. Without command
+    // IDs in the protocol, a *later* command (notably AT+START) would then
+    // match that stale cancel reply and report a bogus failure
+    // ("START failed (No active transfer)") even though recording actually
+    // started. Only AT+CANCEL may consume a cancel-shaped reply; every other
+    // in-flight command skips it and keeps waiting for its real ack.
+    final isCancelCommand = atCommand.toUpperCase().startsWith('AT+CANCEL');
 
-      final writeSw = Stopwatch()..start();
-      try {
+    sub = jsonMessages.listen((m) {
+      // Binary / garbage on the response notify characteristic
+      // (iOS stack quirks or mis-routed packets) shows up as
+      // `ok:false + JSON decode failed`. Must not complete send().
+      if (_isSyntheticFramerFailure(m)) return;
+      // Drop stale/late AT+CANCEL replies for any non-cancel command.
+      if (!isCancelCommand && _isCancelReply(m)) return;
+      // Push notifications (`event:"state"`, `event:"mark"`, etc.) are
+      // NEVER an AT-command reply — even though `event:"state"` carries a
+      // `session` id that superficially looks like an AT+STOP ack.
+      //
+      // The previous heuristic ("accept event when it has session, on
+      // STOP") fired on the device's own IDLE push that the firmware
+      // emits right before the real STOP ack, so `at.send('AT+STOP')`
+      // returned a payload with `ok:null` / no `data.frames`, and the
+      // App treated stop as failed. UX symptom: a "stop failed" toast right
+      // after stop, and the post-stop transfer pipeline launched with
+      // `sizeBytes=0`. See log line "stopRecording: AT+STOP reply
+      // ok=null keys=[event, state, session, duration]" — the matched
+      // payload was the IDLE event, not the ack.
+      //
+      // A real ack always carries `ok` (true/false) and no `event` field;
+      // require that to disambiguate.
+      if (_isEventMessage(m)) return;
+      if (waitForSession && !_hasSession(m) && !_isStopFailureReply(m)) {
+        return;
+      }
+      if (waitForSession &&
+          m['ok'] == true &&
+          _hasSession(m) &&
+          !isStopAckShape(m)) {
+        return;
+      }
+      if (isCancelCommand && !_isCancelReply(m)) return;
+      if (waitForStartAck && looksLikeGstatOkReply(m)) return;
+      if (waitForDownloadAck && looksLikeGstatOkReply(m)) return;
+      if (waitForPauseAck && looksLikeGstatOkReply(m)) return;
+      if (waitForResumeAck && looksLikeGstatOkReply(m)) return;
+      if (waitForGstatAck && !looksLikeGstatOkReply(m)) return;
+      if (!completer.isCompleted) completer.complete(m);
+      sub.cancel();
+    }, onError: (Object e, StackTrace st) {
+      if (!completer.isCompleted) completer.completeError(e, st);
+      sub.cancel();
+    });
+
+    final writeSw = Stopwatch()..start();
+    try {
+      if (packet != null) {
+        await commandRx.write(packet, withoutResponse: true);
+      } else {
         await _writeCommand(
           atCommand,
           withoutResponse: withoutResponse,
           interChunkDelay: interChunkDelay,
         );
-        _logAtWriteTiming(atCommand, writeSw.elapsed, withoutResponse);
-        final replySw = Stopwatch()..start();
-        final reply = await completer.future.timeout(timeout, onTimeout: () {
-          throw TimeoutException('AT command timeout: $atCommand', timeout);
-        });
-        _logAtReplyTiming(atCommand, replySw.elapsed);
-        return reply;
-      } finally {
-        // Safe even if already cancelled.
-        unawaited(sub.cancel());
       }
-    });
+      _logAtWriteTiming(atCommand, writeSw.elapsed, withoutResponse);
+      final replySw = Stopwatch()..start();
+      final reply = await completer.future.timeout(timeout, onTimeout: () {
+        throw TimeoutException('AT command timeout: $atCommand', timeout);
+      });
+      _logAtReplyTiming(atCommand, replySw.elapsed);
+      return reply;
+    } finally {
+      // Safe even if already cancelled.
+      unawaited(sub.cancel());
+    }
   }
 
   /// Write an AT command without registering a JSON reply waiter and without
