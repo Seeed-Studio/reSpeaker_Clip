@@ -160,3 +160,7 @@ The complete reference, with every model and exception, lives with the SDK:
   `clip.sync-server` (or embed `LanSyncServer`) on a host on the same LAN.
   `auto_delete_days()` works (`AT+AUTODEL` is accepted again), but the
   firmware only stores that policy; nothing is deleted automatically.
+
+## OLED control
+
+See [Custom OLED content](oled.md) for messages, priorities, bitmap layout and differential updates.

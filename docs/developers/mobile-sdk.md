@@ -155,3 +155,7 @@ cd mobile/sdk/ios && swift test && swift run SenseCraftVoiceVerifyCLI smoke
   knowledge of transcription services.
 
 The SDKs are licensed under the Apache License 2.0, like the firmware.
+
+## OLED control
+
+See [Custom OLED content](oled.md) for messages, priorities, bitmap layout and differential updates.

@@ -96,6 +96,7 @@ const developers: Item[] = [
   { text: 'Python SDK', link: '/developers/python-sdk' },
   { text: 'Python library and tools', link: '/developers/python-lib' },
   { text: 'Mobile SDK', link: '/developers/mobile-sdk' },
+  { text: 'Custom OLED content', link: '/developers/oled' },
   { text: 'RTC live streaming', link: '/developers/rtc-streaming' },
   { text: 'Tutorials', link: '/developers/tutorials' },
 ]

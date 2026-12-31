@@ -97,3 +97,11 @@ set from 0 to 255 with `AT+BRIGHTNESS` (the default is 32).
 | Two short pulses | A recording stopped, or the device is switching off |
 | One short pulse | A recording was paused or resumed, or a bookmark was set — the gesture was accepted |
 | Alert pattern | A recording could not be started, or one was stopped — the screen says why. Also while the button is held at a critical battery level. |
+
+## Custom messages
+
+A connected app can show temporary [text or graphics](../developers/oled.md).
+Normal messages appear while idle. A high-priority message can replace
+the entire recording page, including the recording dot. Recording continues.
+When the message expires or is cleared, the recording dot returns if
+recording is still active.
