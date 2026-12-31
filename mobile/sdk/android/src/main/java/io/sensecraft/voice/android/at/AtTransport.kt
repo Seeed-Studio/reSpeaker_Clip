@@ -32,17 +32,56 @@ class AtTransport(
         }
     }
 
+    private var oledBase: ByteArray? = null
+    private var frameId = 0
+
+    suspend fun showText(text: String, seconds: Int = 5) = send(Oled.text(text, seconds))
+    suspend fun clearDisplay() = send("AT+CLEAR")
+
+    suspend fun showBitmap(pixels: ByteArray, seconds: Int = 5): JsonObject {
+        val frame = pixels.copyOf()
+        return sendMutex.withLock {
+            val previous = oledBase
+            oledBase = null
+            var reply = JSONObject()
+            for (base in listOf(previous, null)) {
+                val packets = Oled.packets(frame, base, seconds, frameId++, connection.mtu.writePayloadSize(false))
+                for (packet in packets) {
+                    reply = exchange("OLED", 5000, true, 0, packet)
+                    if (!reply.optBoolean("ok")) break
+                }
+                if (reply.optBoolean("ok")) {
+                    oledBase = frame
+                    break
+                }
+                if (packets.first()[2].toInt() != 18 ||
+                    reply.optString("msg") !in listOf("OLED base mismatch", "Invalid OLED frame")) break
+            }
+            reply
+        }
+    }
+
     suspend fun send(
         atCommand: String,
         timeoutMs: Long = 5_000,
         withoutResponse: Boolean = false,
         interChunkDelayMs: Long = 16,
     ): JsonObject = sendMutex.withLock {
+        if (atCommand.startsWith("AT+TEXT") || atCommand.startsWith("AT+CLEAR") ||
+            atCommand.startsWith("AT+BITMAP")) oledBase = null
+        exchange(atCommand, timeoutMs, withoutResponse, interChunkDelayMs, null)
+    }
+
+    private suspend fun exchange(
+        atCommand: String, timeoutMs: Long, withoutResponse: Boolean,
+        interChunkDelayMs: Long, packet: ByteArray?,
+    ): JsonObject {
         val replyDeferred = scope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             jsonMessages.first { shouldAccept(it, atCommand) }
         }
-        try {
-            connection.writeCommand(
+        return try {
+            if (packet != null) connection.writeOled(packet)
+            else connection.writeCommand(
                 atCommand,
                 withoutResponse = withoutResponse,
                 interChunkDelayMs = interChunkDelayMs,

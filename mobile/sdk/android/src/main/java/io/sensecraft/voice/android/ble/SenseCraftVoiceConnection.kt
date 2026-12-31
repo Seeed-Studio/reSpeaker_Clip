@@ -70,6 +70,11 @@ class SenseCraftVoiceConnection internal constructor(
     }
 
     @SuppressLint("MissingPermission")
+    internal suspend fun writeOled(packet: ByteArray) {
+        require(packet.size <= mtu.writePayloadSize(false))
+        writeChunk(packet, true)
+    }
+
     suspend fun writeCommand(
         command: String,
         withoutResponse: Boolean = false,
