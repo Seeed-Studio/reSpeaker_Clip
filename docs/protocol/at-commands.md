@@ -1137,7 +1137,7 @@ within the negotiated ATT MTU minus three bytes. The SDK defaults to
 | Byte | Meaning |
 | --- | --- |
 | 0–1 | Magic bytes `89 4F` in hex |
-| 2 | `10` hex for raw, `11` hex for RLE |
+| 2 | `10` hex for raw, `11` hex for RLE, `12` hex for delta |
 | 3 | Frame ID, constant across all fragments |
 | 4 | Sequence from zero in bits 0–6, bit 7 set on the last fragment |
 | 5 | Display time in seconds, 1–60 |
@@ -1153,6 +1153,22 @@ Wait for each JSON success response before writing the next fragment.
 Do not interleave uploads. Sequence zero starts a new upload. Keep the
 encoding, ID and duration fixed and gaps below ten seconds. Restart from
 zero after a rejection. After a timeout, reconnect before retrying.
+
+#### Differential updates
+
+Mode `12` hex encodes changes relative to the current custom bitmap.
+Prefix the payload with the four-byte little-endian IEEE CRC32 of the
+previous **uncompressed** 528 bytes. Then append zero or more sorted,
+non-overlapping records. Each contains a two-byte little-endian offset,
+one nonzero byte count and that many replacement bytes. A CRC alone
+renews the timer. Only use this format if it saves bytes.
+
+The device assembles and validates the entire frame before showing it.
+If the base expired, changed or was interrupted, the device can respond
+with `OLED base mismatch`. Retry once with a full raw or RLE image.
+An older binary implementation can reply `Invalid OLED frame` to this
+mode. Retry with a full frame in that case too. Never reuse cached
+frames across connections.
 
 ### AT+BRIGHTNESS - OLED Brightness
 

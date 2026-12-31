@@ -830,7 +830,7 @@ static struct {
  * The shared staging area holds either six AT pages or one binary frame. */
 int at_bitmap_packet(const uint8_t *p, size_t size, char *response, size_t len)
 {
-    if (size <= 6 || size > 182 || (p[2] != 0x10 && p[2] != 0x11) ||
+    if (size <= 6 || size > 182 || (p[2] < DISPLAY_RAW || p[2] > DISPLAY_DELTA) ||
         !p[5] || p[5] > 60) {
         goto invalid;
     }
@@ -854,7 +854,10 @@ int at_bitmap_packet(const uint8_t *p, size_t size, char *response, size_t len)
     if (final) {
         bitmap_upload.next = 0;
         int err = display_post_frame(bitmap_upload.pixels, bitmap_upload.used,
-                                     p[2] == 0x11, p[5]);
+                                     p[2], p[5]);
+        if (err == -ESTALE) {
+            return create_json_response(false, "OLED base mismatch", NULL, response, len);
+        }
         if (err == -EINVAL) {
             goto invalid;
         }
@@ -897,7 +900,7 @@ static int cmd_bitmap_handler(struct at_cmd_ctx *ctx, char *response, size_t len
         return create_json_response(false, "Invalid hex", NULL, response, len);
     }
     if (page + 1 == DISPLAY_PAGE_COUNT) {
-        if (display_post_frame(bitmap_upload.pixels, sizeof(bitmap_upload.pixels), false, seconds)) {
+        if (display_post_frame(bitmap_upload.pixels, sizeof(bitmap_upload.pixels), DISPLAY_RAW, seconds)) {
             return create_json_response(false, "Display busy", NULL, response, len);
         }
     } else {

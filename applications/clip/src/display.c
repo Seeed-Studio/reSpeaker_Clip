@@ -5,6 +5,8 @@
  */
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/crc.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/display.h>
 #include <zephyr/pm/device.h>
@@ -157,6 +159,7 @@ static char g_prompt_l2[PROMPT_LEN + 1];
 
 BUILD_ASSERT(DISPLAY_PAGE_BYTES == OLED_WIDTH);
 BUILD_ASSERT(DISPLAY_PAGE_COUNT * DISPLAY_PAGE_BYTES == OLED_BUF_SIZE);
+static bool bitmap_drawn;
 static uint8_t pending_pixels[OLED_BUF_SIZE], active_pixels[OLED_BUF_SIZE];
 
 struct text_lines {
@@ -1106,6 +1109,7 @@ static void set_ui_state(enum ui_state new_state)
 		/* Cancel any pending animation work to prevent duplicate execution */
 		k_work_cancel_delayable(&display_anim_work);
 
+		bitmap_drawn = false;
 		g_ui_state = new_state;
 
 		/* Reset animation counters */
@@ -1157,19 +1161,59 @@ static bool unpack_pixels(const uint8_t *src, size_t size)
 	return out == OLED_BUF_SIZE;
 }
 
-static int queue_content(const struct text_lines *msg, const uint8_t *pixels, size_t size, bool rle)
+/* text_pending excludes another frame swap while the AT worker copies the base. */
+static int prepare_pixels(const uint8_t *pixels, size_t size, enum display_encoding encoding)
+{
+	if (encoding == DISPLAY_RLE) {
+		return unpack_pixels(pixels, size) ? 0 : -EINVAL;
+	}
+	if (encoding == DISPLAY_RAW) {
+		if (size != OLED_BUF_SIZE) {
+			return -EINVAL;
+		}
+		memcpy(pending_pixels, pixels, size);
+		return 0;
+	}
+	if (encoding != DISPLAY_DELTA || size < 4) {
+		return -EINVAL;
+	}
+	if (g_ui_state != UI_STATE_TEXT || !active_text.bitmap ||
+	    k_uptime_get() >= text_until ||
+	    sys_get_le32(pixels) != crc32_ieee(active_pixels, OLED_BUF_SIZE)) {
+		return -ESTALE;
+	}
+	memcpy(pending_pixels, active_pixels, OLED_BUF_SIZE);
+	size_t end = 0;
+	for (size_t pos = 4; pos < size;) {
+		if (size - pos < 3) {
+			return -EINVAL;
+		}
+		size_t start = sys_get_le16(pixels + pos);
+		size_t count = pixels[pos + 2];
+
+		pos += 3;
+		if (!count || start < end || start + count > OLED_BUF_SIZE || count > size - pos) {
+			return -EINVAL;
+		}
+		memcpy(pending_pixels + start, pixels + pos, count);
+		end = start + count;
+		pos += count;
+	}
+	return 0;
+}
+
+static int queue_content(const struct text_lines *msg, const uint8_t *pixels, size_t size,
+			 enum display_encoding encoding)
 {
 	if (!can_show_text() || !atomic_cas(&text_pending, 0, 1)) {
 		return -EBUSY;
 	}
 	pending_text = *msg;
 	if (pixels) {
-		if (rle ? !unpack_pixels(pixels, size) : size != OLED_BUF_SIZE) {
+		int err = prepare_pixels(pixels, size, encoding);
+		if (err) {
 			atomic_clear(&text_pending);
-			return -EINVAL;
-		}
-		if (!rle) {
-			memcpy(pending_pixels, pixels, OLED_BUF_SIZE);
+			return err;
 		}
 	}
 	int err = display_post_event(UI_EVENT_TEXT);
@@ -1179,11 +1223,11 @@ static int queue_content(const struct text_lines *msg, const uint8_t *pixels, si
 	return err;
 }
 
-int display_post_frame(const uint8_t *pixels, size_t size, bool rle, uint8_t seconds)
+int display_post_frame(const uint8_t *pixels, size_t size, enum display_encoding encoding, uint8_t seconds)
 {
 	const struct text_lines msg = {.bitmap = true, .seconds = seconds};
 
-	return queue_content(&msg, pixels, size, rle);
+	return queue_content(&msg, pixels, size, encoding);
 }
 
 int display_post_text(const char *text, uint8_t seconds)
@@ -1212,7 +1256,7 @@ int display_post_text(const char *text, uint8_t seconds)
 	if (!visible) {
 		return -EINVAL;
 	}
-	return queue_content(&msg, NULL, 0, false);
+	return queue_content(&msg, NULL, 0, DISPLAY_RAW);
 }
 
 static void handle_event(enum ui_event event)
@@ -1488,6 +1532,39 @@ static void handle_event(enum ui_event event)
 	}
 }
 
+/* CH1115 addresses eight rows per page. Keep the last successful image
+ * for comparison and force a full redraw after a page change or I/O error. */
+static void render_bitmap(void)
+{
+	for (int y = 0; y < OLED_HEIGHT; y += 8) {
+		int base = y / 8 * OLED_WIDTH;
+		int left = 0, right = OLED_WIDTH;
+
+		if (bitmap_drawn) {
+			while (left < right && active_pixels[base + left] == display_buffer[base + left]) {
+				left++;
+			}
+			while (right > left && active_pixels[base + right - 1] == display_buffer[base + right - 1]) {
+				right--;
+			}
+		}
+		if (left == right) {
+			continue;
+		}
+		int width = right - left;
+		struct display_buffer_descriptor desc = {
+			.width = width, .height = 8, .pitch = width, .buf_size = width,
+		};
+		if (!display_dev || display_write(display_dev, left, y, &desc,
+						 active_pixels + base + left)) {
+			bitmap_drawn = false;
+			return;
+		}
+		memcpy(display_buffer + base + left, active_pixels + base + left, width);
+	}
+	bitmap_drawn = true;
+}
+
 static void render_text_line(const char *line, int y)
 {
 	int width = (int)strlen(line) * 6;
@@ -1691,10 +1768,10 @@ static void render_current_state(void)
 
 	case UI_STATE_TEXT: {
 		if (active_text.bitmap) {
-			memcpy(display_buffer, active_pixels, OLED_BUF_SIZE);
-			flush_display();
+			render_bitmap();
 			break;
 		}
+		bitmap_drawn = false;
 		int lines = active_text.line[1][0] ? 2 : 1;
 
 		clear_screen(display_buffer);
