@@ -292,11 +292,42 @@ static int ch1115_hw_init(const struct device *dev)
         0x8B,
         0x33,
         0xA4,
-        0xA6,
-        0xAF,
+        0xA6,  /* Keep panel off until all active RAM has been cleared. */
     };
 
     return ch1115_write_cmds(dev, init_cmds, sizeof(init_cmds));
+}
+
+static int ch1115_clear_and_enable(const struct device *dev)
+{
+    const struct ch1115_config *config = dev->config;
+
+    /*
+     * Clear ALL activated COM lines to prevent random RAM display on startup.
+     *
+     * Hardware context:
+     * - multiplex_ratio activates all (ratio+1) COM lines
+     * - OLED panel may have fewer physical rows than activated COM lines
+     * - Unclear rows show random RAM content (garbage)
+     */
+    {
+        const int total_com_lines = config->multiplex_ratio + 1;
+        const size_t full_clear_size = config->width * total_com_lines / 8U;
+
+        memset(config->clear_buf, 0x00, full_clear_size);
+        struct display_buffer_descriptor full_desc = {
+            .buf_size = full_clear_size,
+            .width = config->width,
+            .height = total_com_lines,
+            .pitch = config->width,
+        };
+        int ret = ch1115_write(dev, 0, 0, &full_desc, config->clear_buf);
+        if (ret < 0) {
+            return ret;
+        }
+    }
+
+    return ch1115_blanking_off(dev);
 }
 
 static int ch1115_init(const struct device *dev)
@@ -338,29 +369,7 @@ static int ch1115_init(const struct device *dev)
         return ret;
     }
 
-    /*
-     * Clear ALL activated COM lines to prevent random RAM display on startup.
-     *
-     * Hardware context:
-     * - multiplex_ratio activates all (ratio+1) COM lines
-     * - OLED panel may have fewer physical rows than activated COM lines
-     * - Unclear rows show random RAM content (garbage)
-     */
-    {
-        const int total_com_lines = config->multiplex_ratio + 1;
-        const size_t full_clear_size = config->width * total_com_lines / 8U;
-
-        memset(config->clear_buf, 0x00, full_clear_size);
-        struct display_buffer_descriptor full_desc = {
-            .buf_size = full_clear_size,
-            .width = config->width,
-            .height = total_com_lines,
-            .pitch = config->width,
-        };
-        ch1115_write(dev, 0, 0, &full_desc, config->clear_buf);
-    }
-
-    return 0;
+    return ch1115_clear_and_enable(dev);
 }
 
 #ifdef CONFIG_PM_DEVICE
@@ -393,6 +402,10 @@ static int ch1115_pm_action(const struct device *dev, enum pm_device_action acti
         ret = ch1115_hw_init(dev);
         if (ret == 0) {
             data->suspended = false;
+            ret = ch1115_clear_and_enable(dev);
+            if (ret < 0) {
+                data->suspended = true;
+            }
         }
         return ret;
     case PM_DEVICE_ACTION_TURN_OFF:
